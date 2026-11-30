@@ -26,17 +26,34 @@ jobs:
           python3 experiments/occt-step-fix/patch_autobind.py /tmp/opencascade.js/embind/autobind.py
           grep -n -A5 'STEPControl_Writer.*Write' /tmp/opencascade.js/embind/autobind.py
 
+      - name: Point legacy Debian Buster image to archive
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          dockerfile = Path("/tmp/opencascade.js/Dockerfile")
+          source = dockerfile.read_text()
+          old = "RUN apt update -y"
+          new = """RUN rm -f /etc/apt/sources.list.d/* && \\
+              printf 'deb http://archive.debian.org/debian buster main\\n' > /etc/apt/sources.list && \\
+              printf 'Acquire::Check-Valid-Until "false";\\n' > /etc/apt/apt.conf.d/99no-check-valid-until && \\
+              apt-get update -y"""
+          if old not in source:
+              raise SystemExit("Expected apt update command not found in upstream Dockerfile")
+          dockerfile.write_text(source.replace(old, new, 1))
+          PY
+          grep -n -A4 'archive.debian.org' /tmp/opencascade.js/Dockerfile
+
       - name: Build patched OpenCascade.js Docker image
         run: docker build -t opencascade-step-fixed /tmp/opencascade.js
 
       - name: Build WebAssembly module
         run: |
           mkdir -p /tmp/occt-output/dist /tmp/occt-output/build /tmp/occt-output/emscripten-cache
-          docker run --rm \
-            -v /tmp/occt-output/build:/opencascade/build \
-            -v /tmp/occt-output/dist:/opencascade/dist \
-            -v /tmp/occt-output/emscripten-cache:/emscripten/upstream/emscripten/cache \
-            -v /tmp/opencascade.js/embind:/opencascade/embind \
+          docker run --rm \\
+            -v /tmp/occt-output/build:/opencascade/build \\
+            -v /tmp/occt-output/dist:/opencascade/dist \\
+            -v /tmp/occt-output/emscripten-cache:/emscripten/upstream/emscripten/cache \\
+            -v /tmp/opencascade.js/embind:/opencascade/embind \\
             opencascade-step-fixed
           test -s /tmp/occt-output/dist/opencascade.wasm.js
           test -s /tmp/occt-output/dist/opencascade.wasm.wasm
