@@ -77,7 +77,7 @@ function exportStep(){
   const mode=oc.STEPControl_StepModelType?.STEPControl_AsIs ?? 0;
   let transfer;
   if(typeof writer.Transfer_1==='function') transfer=writer.Transfer_1(cadShape,mode);
-  else if(typeof writer.Transfer==='function') transfer=writer.Transfer(cadShape,mode);
+  else if(typeof writer.Transfer==='function') transfer=writer.Transfer(cadShape,mode,true);
   else throw new Error('В сборке не найден метод STEP Transfer.');
   const path='/stela-test.step';
   const result=writer.Write(path);
