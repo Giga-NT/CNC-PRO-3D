@@ -37,10 +37,11 @@ function showParametricPreview(w,h,d){
 }
 async function loadKernel(){
   if(oc) return oc;
-  status('Загружаю OpenCascade.js и WebAssembly-ядро. Первый запуск скачает около 9 МБ с учётом сжатия…');
+  status('Загружаю OpenCascade.js и WebAssembly-ядро. Первый запуск скачает WASM-файл (около 66 МБ без сжатия; фактический сетевой объём зависит от CDN-сжатия)…');
   $('load').disabled=true;
   try{
     const wasm='https://unpkg.com/opencascade.js@1.1.1/dist/opencascade.wasm.wasm';
+    // The Emscripten factory is a function, not a constructor.
     oc=await initOpenCascade({locateFile:path=>path.endsWith('.wasm')?wasm:path});
     $('kernel').textContent='OCCT загружено · версия сборки 1.1.1 (ядро OCCT 7.4.0)';
     $('build').disabled=false;
@@ -123,7 +124,7 @@ small{color:#9da9b9;line-height:1.5;display:block;margin-top:12px}
 <button id="export" class="secondary" disabled>3. Экспорт STEP</button>
 <div id="kernel">Ядро ещё не загружено.</div>
 <div id="modelinfo"></div>
-<small>Тестовая версия OCCT 7.4.0 в WebAssembly. Загрузка WASM может занять время. STEP — обменный CAD-формат, не Parasolid.</small>
+<small>Тестовая версия OCCT 7.4.0 в WebAssembly. WASM-файл большой, первый запуск может занять время. STEP — обменный CAD-формат, не Parasolid.</small>
 </section>
 <section class="panel"><div id="preview"></div><div id="status" data-kind="info">Ожидаю запуска CAD-ядра.</div></section>
 </div>
