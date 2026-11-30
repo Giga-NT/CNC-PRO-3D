@@ -75,19 +75,22 @@ function exportStep(){
   if(!oc||!cadShape) throw new Error('Сначала создай CAD-тело.');
   const writer=new oc.STEPControl_Writer_1();
   const mode=oc.STEPControl_StepModelType?.STEPControl_AsIs ?? 0;
-  let transfer;
-  if(typeof writer.Transfer_1==='function') transfer=writer.Transfer_1(cadShape,mode);
-  else if(typeof writer.Transfer==='function') transfer=writer.Transfer(cadShape,mode,true);
-  else throw new Error('В сборке не найден метод STEP Transfer.');
-  const path='/stela-test.step';
-  const result=writer.Write(path);
-  const bytes=oc.FS.readFile(path);
-  if(!bytes || !bytes.length) throw new Error('OCCT не вернул STEP-файл. Код записи: '+result);
+  const progress=new oc.Message_ProgressRange_1();
+  const transfer=writer.Transfer(cadShape,mode,true,progress);
+  // IFSelect_RetDone is 1 in OCCT. Check both stages before reading MEMFS.
+  if(transfer!==1) throw new Error('OCCT не передал B-rep в STEP (код Transfer: '+transfer+').');
+  const filename='stela-test.step';
+  const result=writer.Write(filename);
+  if(result!==1) throw new Error('OCCT не записал STEP (код Write: '+result+').');
+  const bytes=oc.FS.readFile('/'+filename);
+  if(!bytes || !bytes.length) throw new Error('STEP-файл создан, но пуст.');
   const blob=new Blob([bytes],{type:'application/step'});
   const url=URL.createObjectURL(blob);
-  const a=document.createElement('a');a.href=url;a.download='stela-test.step';a.click();
+  const a=document.createElement('a');a.href=url;a.download=filename;a.click();
   setTimeout(()=>URL.revokeObjectURL(url),2000);
   status('STEP экспортирован из B-rep ядра OCCT ('+Math.round(bytes.length/1024)+' КБ).','ok');
+  oc.FS.unlink('/'+filename);
+  progress.delete?.();
   writer.delete?.();
 }
 $('load').addEventListener('click',()=>loadKernel().catch(()=>{}));
