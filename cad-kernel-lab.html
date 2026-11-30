@@ -82,24 +82,35 @@ function exportStep(){
     catch(_){return String(value)+'; keys='+Object.keys(value||{}).join(',');}
   };
   try{
-    // In this OCCT.js build enum/status results may be Embind objects, not JS numbers.
     const transfer=writer.Transfer(cadShape,mode,true);
     console.info('[CAD Lab] STEP Transfer result:',transfer,describe(transfer));
-    const filename='/stela-test.step';
+    // Emscripten's current working directory can differ between builds.
+    // Write a relative path, then search the known MEMFS locations.
+    const filename='stela-test.step';
+    const cwd=oc.FS.cwd();
     const write=writer.Write(filename);
-    console.info('[CAD Lab] STEP Write result:',write,describe(write));
-    let bytes;
-    try{bytes=oc.FS.readFile(filename);}
-    catch(fsError){
-      throw new Error('OCCT вызвал Transfer и Write, но файл не найден в MEMFS. Transfer='+describe(transfer)+'; Write='+describe(write)+'; FS='+fsError.message);
+    console.info('[CAD Lab] STEP Write result:',write,describe(write),'cwd=',cwd);
+    const candidates=[filename,cwd.replace(/\\/$/,'')+'/'+filename,'/'+filename];
+    let bytes=null, foundPath=null, errors=[];
+    for(const path of [...new Set(candidates)]){
+      try{
+        const data=oc.FS.readFile(path);
+        if(data&&data.length){bytes=data;foundPath=path;break;}
+      }catch(error){errors.push(path+': '+(error?.message||error));}
     }
-    if(!bytes||!bytes.length) throw new Error('OCCT создал пустой STEP. Transfer='+describe(transfer)+'; Write='+describe(write));
+    if(!bytes){
+      let rootListing='unavailable';
+      try{rootListing=oc.FS.readdir('/').join(', ');}catch(error){rootListing='readdir failed: '+error.message;}
+      let cwdListing='unavailable';
+      try{cwdListing=oc.FS.readdir(cwd).join(', ');}catch(error){cwdListing='readdir failed: '+error.message;}
+      throw new Error('Transfer='+describe(transfer)+'; Write='+describe(write)+'; cwd='+cwd+'; проверены '+candidates.join(' | ')+'; ошибки='+errors.join(' | ')+'; /=['+rootListing+']; cwd=['+cwdListing+']');
+    }
     const blob=new Blob([bytes],{type:'application/step'});
     const url=URL.createObjectURL(blob);
     const a=document.createElement('a');a.href=url;a.download='stela-test.step';a.click();
     setTimeout(()=>URL.revokeObjectURL(url),2000);
     status('STEP экспортирован из B-rep ядра OCCT ('+Math.round(bytes.length/1024)+' КБ).','ok');
-    try{oc.FS.unlink(filename);}catch(_){}
+    try{oc.FS.unlink(foundPath);}catch(_){}
   }finally{
     writer.delete?.();
   }
