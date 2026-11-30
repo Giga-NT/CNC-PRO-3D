@@ -75,44 +75,27 @@ function exportStep(){
   if(!oc||!cadShape) throw new Error('Сначала создай CAD-тело.');
   const writer=new oc.STEPControl_Writer_1();
   const mode=oc.STEPControl_StepModelType?.STEPControl_AsIs ?? 0;
-  const describe=value=>{
-    if(value===null) return 'null';
-    if(value===undefined) return 'undefined';
-    try{return JSON.stringify(value,Object.getOwnPropertyNames(value));}
-    catch(_){return String(value)+'; keys='+Object.keys(value||{}).join(',');}
-  };
+  let pathPtr=0;
   try{
     const transfer=writer.Transfer(cadShape,mode,true);
-    console.info('[CAD Lab] STEP Transfer result:',transfer,describe(transfer));
-    // Emscripten's current working directory can differ between builds.
-    // Write a relative path, then search the known MEMFS locations.
-    const filename='stela-test.step';
-    const cwd=oc.FS.cwd();
-    const write=writer.Write(filename);
-    console.info('[CAD Lab] STEP Write result:',write,describe(write),'cwd=',cwd);
-    const normalizedCwd=cwd.endsWith('/')?cwd.slice(0,-1):cwd;
-    const candidates=[filename,normalizedCwd+'/'+filename,'/'+filename];
-    let bytes=null, foundPath=null, errors=[];
-    for(const path of [...new Set(candidates)]){
-      try{
-        const data=oc.FS.readFile(path);
-        if(data&&data.length){bytes=data;foundPath=path;break;}
-      }catch(error){errors.push(path+': '+(error?.message||error));}
-    }
-    if(!bytes){
-      let rootListing='unavailable';
-      try{rootListing=oc.FS.readdir('/').join(', ');}catch(error){rootListing='readdir failed: '+error.message;}
-      let cwdListing='unavailable';
-      try{cwdListing=oc.FS.readdir(cwd).join(', ');}catch(error){cwdListing='readdir failed: '+error.message;}
-      throw new Error('Transfer='+describe(transfer)+'; Write='+describe(write)+'; cwd='+cwd+'; проверены '+candidates.join(' | ')+'; ошибки='+errors.join(' | ')+'; /=['+rootListing+']; cwd=['+cwdListing+']');
-    }
+    console.info('[CAD Lab] STEP Transfer result:',transfer);
+    // STEPControl_Writer::Write accepts const char*. This OCCT.js build exposes
+    // the C-string pointer overload, so pass an explicitly allocated UTF-8 pointer.
+    if(typeof oc.allocateUTF8!=='function') throw new Error('В сборке OCCT не экспортирована функция allocateUTF8; нельзя безопасно передать имя STEP-файла.');
+    pathPtr=oc.allocateUTF8('stela-test.step');
+    if(!pathPtr) throw new Error('Не удалось выделить память под имя STEP-файла.');
+    const write=writer.Write(pathPtr);
+    console.info('[CAD Lab] STEP Write result:',write);
+    const bytes=oc.FS.readFile('/stela-test.step');
+    if(!bytes||!bytes.length) throw new Error('OCCT вернул Write='+String(write)+', но файл /stela-test.step не найден или пуст.');
     const blob=new Blob([bytes],{type:'application/step'});
     const url=URL.createObjectURL(blob);
     const a=document.createElement('a');a.href=url;a.download='stela-test.step';a.click();
     setTimeout(()=>URL.revokeObjectURL(url),2000);
     status('STEP экспортирован из B-rep ядра OCCT ('+Math.round(bytes.length/1024)+' КБ).','ok');
-    try{oc.FS.unlink(foundPath);}catch(_){}
+    try{oc.FS.unlink('/stela-test.step');}catch(_){}
   }finally{
+    if(pathPtr&&typeof oc._free==='function') oc._free(pathPtr);
     writer.delete?.();
   }
 }
