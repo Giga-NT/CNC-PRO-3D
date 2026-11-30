@@ -90,7 +90,8 @@ function exportStep(){
     const cwd=oc.FS.cwd();
     const write=writer.Write(filename);
     console.info('[CAD Lab] STEP Write result:',write,describe(write),'cwd=',cwd);
-    const candidates=[filename,cwd.replace(/\\/$/,'')+'/'+filename,'/'+filename];
+    const normalizedCwd=cwd.endsWith('/')?cwd.slice(0,-1):cwd;
+    const candidates=[filename,normalizedCwd+'/'+filename,'/'+filename];
     let bytes=null, foundPath=null, errors=[];
     for(const path of [...new Set(candidates)]){
       try{
