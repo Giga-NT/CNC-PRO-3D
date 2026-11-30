@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CNC PRO 3D — OCCT CAD Lab</title>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import initOpenCascade from 'https://unpkg.com/opencascade.js@1.1.1/dist/opencascade.wasm.js';
+
+const $ = id => document.getElementById(id);
+const status = (message, kind='info') => { $('status').textContent=message; $('status').dataset.kind=kind; };
+let oc=null, cadShape=null, renderer=null, scene=null, camera=null, controls=null, mesh=null;
+
+function initPreview(){
+  const host=$('preview');
+  scene=new THREE.Scene(); scene.background=new THREE.Color(0x20242b);
+  camera=new THREE.PerspectiveCamera(42,host.clientWidth/host.clientHeight,0.01,100);
+  camera.position.set(2.6,2.4,3.8);
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(host.clientWidth,host.clientHeight);
+  host.appendChild(renderer.domElement);
+  scene.add(new THREE.HemisphereLight(0xffffff,0x596273,2));
+  const light=new THREE.DirectionalLight(0xffffff,2.2); light.position.set(3,5,4); scene.add(light);
+  const grid=new THREE.GridHelper(3,30,0x596273,0x343a44); grid.position.y=-0.01; scene.add(grid);
+  function frame(){requestAnimationFrame(frame); if(mesh) mesh.rotation.y += 0.0007; renderer.render(scene,camera);}
+  frame();
+  addEventListener('resize',()=>{camera.aspect=host.clientWidth/host.clientHeight;camera.updateProjectionMatrix();renderer.setSize(host.clientWidth,host.clientHeight);});
+}
+function showParametricPreview(w,h,d){
+  if(mesh){scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();}
+  const geometry=new THREE.BoxGeometry(w/1000,h/1000,d/1000);
+  const material=new THREE.MeshStandardMaterial({color:0x777d86,roughness:.78,metalness:.08});
+  mesh=new THREE.Mesh(geometry,material); mesh.position.y=h/2000; scene.add(mesh);
+  mesh.rotation.y=0;
+}
+async function loadKernel(){
+  if(oc) return oc;
+  status('Загружаю OpenCascade.js и WebAssembly-ядро. Первый запуск скачает около 9 МБ с учётом сжатия…');
+  $('load').disabled=true;
+  try{
+    const wasm='https://unpkg.com/opencascade.js@1.1.1/dist/opencascade.wasm.wasm';
+    oc=await initOpenCascade({locateFile:path=>path.endsWith('.wasm')?wasm:path});
+    $('kernel').textContent='OCCT загружено · версия сборки 1.1.1 (ядро OCCT 7.4.0)';
+    $('build').disabled=false;
+    status('CAD-ядро готово. Задай размеры стелы и создай B-rep-тело.','ok');
+    return oc;
+  }catch(error){
+    $('load').disabled=false;
+    status('Не удалось загрузить CAD-ядро: '+(error?.message||error),'error');
+    throw error;
+  }
+}
+function createCadSolid(){
+  if(!oc) throw new Error('Сначала загрузи CAD-ядро.');
+  const w=Number($('width').value), h=Number($('height').value), d=Number($('depth').value);
+  if(!(w>0&&h>0&&d>0)) throw new Error('Размеры должны быть больше нуля.');
+  // OCCT coordinates use millimetres here. This is a true analytic B-rep box,
+  // not a triangle mesh. The visual preview is a Three.js proxy of its dimensions.
+  let maker;
+  if(typeof oc.BRepPrimAPI_MakeBox_1==='function') maker=new oc.BRepPrimAPI_MakeBox_1(w,h,d);
+  else if(typeof oc.BRepPrimAPI_MakeBox_2==='function') maker=new oc.BRepPrimAPI_MakeBox_2(w,h,d);
+  else throw new Error('В этой сборке не найден конструктор BRepPrimAPI_MakeBox.');
+  cadShape=maker.Shape();
+  if(!cadShape || cadShape.IsNull?.()) throw new Error('OCCT не создал тело.');
+  showParametricPreview(w,h,d);
+  $('export').disabled=false;
+  $('modelinfo').textContent='B-rep тело создано в OCCT: '+w+' × '+h+' × '+d+' мм. Это CAD-геометрия, не STL/GLB-сетка.';
+  status('Успех: стела создана как CAD solid в ядре OCCT. Следующий шаг — профиль с аркой и обработка рельефа.','ok');
+  maker.delete?.();
+}
+function exportStep(){
+  if(!oc||!cadShape) throw new Error('Сначала создай CAD-тело.');
+  const writer=new oc.STEPControl_Writer_1();
+  const mode=oc.STEPControl_StepModelType?.STEPControl_AsIs ?? 0;
+  let transfer;
+  if(typeof writer.Transfer_1==='function') transfer=writer.Transfer_1(cadShape,mode);
+  else if(typeof writer.Transfer==='function') transfer=writer.Transfer(cadShape,mode);
+  else throw new Error('В сборке не найден метод STEP Transfer.');
+  const path='/stela-test.step';
+  const result=writer.Write(path);
+  const bytes=oc.FS.readFile(path);
+  if(!bytes || !bytes.length) throw new Error('OCCT не вернул STEP-файл. Код записи: '+result);
+  const blob=new Blob([bytes],{type:'application/step'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download='stela-test.step';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+  status('STEP экспортирован из B-rep ядра OCCT ('+Math.round(bytes.length/1024)+' КБ).','ok');
+  writer.delete?.();
+}
+$('load').addEventListener('click',()=>loadKernel().catch(()=>{}));
+$('build').addEventListener('click',()=>{try{createCadSolid();}catch(e){status('Ошибка построения: '+e.message,'error');}});
+$('export').addEventListener('click',()=>{try{exportStep();}catch(e){status('Ошибка STEP-экспорта: '+e.message,'error');}});
+initPreview();
+</script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171a20;color:#e8eaf0;font:14px Segoe UI,Arial,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:24px}.sub{color:#aab2c0;line-height:1.5}
+.layout{display:grid;grid-template-columns:300px 1fr;gap:18px;margin-top:18px}
+.panel{background:#222731;border:1px solid #394150;border-radius:10px;padding:16px}
+label{display:block;color:#bfc7d4;margin:12px 0 5px}input{width:100%;padding:10px;background:#151920;color:white;border:1px solid #485365;border-radius:6px}
+button{width:100%;padding:11px;margin-top:10px;border:0;border-radius:6px;background:#3478c8;color:white;font-weight:600;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#424b59}
+#preview{height:480px;border-radius:8px;overflow:hidden;background:#20242b}
+#status{margin-top:14px;padding:12px;background:#151920;border-radius:7px;line-height:1.5}#status[data-kind=ok]{color:#8ce0a2}#status[data-kind=error]{color:#ff9999}
+#kernel{font-size:12px;color:#9da9b9;margin-top:12px;line-height:1.5}#modelinfo{margin-top:12px;color:#b9d8ff;line-height:1.5}
+small{color:#9da9b9;line-height:1.5;display:block;margin-top:12px}
+@media(max-width:760px){.layout{grid-template-columns:1fr}#preview{height:360px}main{padding:14px}}
+</style>
+</head>
+<body><main>
+<h1>CAD Lab — Open CASCADE</h1>
+<p class="sub">Изолированный эксперимент. Основная геометрия твоего приложения и существующий CSG не затрагиваются. Первый этап проверяет загрузку CAD-ядра, создание настоящего B-rep-тела и экспорт STEP.</p>
+<div class="layout">
+<section class="panel">
+<h3>Параметры тестовой стелы</h3>
+<label>Ширина, мм</label><input id="width" type="number" min="100" max="2000" value="800">
+<label>Высота, мм</label><input id="height" type="number" min="200" max="3000" value="1400">
+<label>Толщина, мм</label><input id="depth" type="number" min="20" max="500" value="120">
+<button id="load">1. Загрузить CAD-ядро</button>
+<button id="build" disabled>2. Создать CAD-тело</button>
+<button id="export" class="secondary" disabled>3. Экспорт STEP</button>
+<div id="kernel">Ядро ещё не загружено.</div>
+<div id="modelinfo"></div>
+<small>Тестовая версия OCCT 7.4.0 в WebAssembly. Загрузка WASM может занять время. STEP — обменный CAD-формат, не Parasolid.</small>
+</section>
+<section class="panel"><div id="preview"></div><div id="status" data-kind="info">Ожидаю запуска CAD-ядра.</div></section>
+</div>
+</main></body></html>
