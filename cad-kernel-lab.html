@@ -75,21 +75,12 @@ function exportStep(){
   if(!oc||!cadShape) throw new Error('Сначала создай CAD-тело.');
   const writer=new oc.STEPControl_Writer_1();
   const mode=oc.STEPControl_StepModelType?.STEPControl_AsIs ?? 0;
-  let pathPtr=0;
   try{
     const transfer=writer.Transfer(cadShape,mode,true);
     console.info('[CAD Lab] STEP Transfer result:',transfer);
-    // This OCCT.js build does not export allocateUTF8. Allocate a C string
-    // through the Emscripten heap explicitly; STEPControl_Writer::Write takes const char*.
-    const filenameBytes=new TextEncoder().encode('stela-test.step');
-    if(typeof oc._malloc!=='function' || !oc.HEAPU8) {
-      throw new Error('Сборка OCCT не предоставляет _malloc/HEAPU8 для передачи C-строки.');
-    }
-    pathPtr=oc._malloc(filenameBytes.length+1);
-    if(!pathPtr) throw new Error('Не удалось выделить память под имя STEP-файла.');
-    oc.HEAPU8.set(filenameBytes,pathPtr);
-    oc.HEAPU8[pathPtr+filenameBytes.length]=0;
-    const write=writer.Write(pathPtr);
+    // This generated binding marshals STEPControl_Writer::Write filename as std::string.
+    // Pass a JavaScript string; a WASM char* pointer is the wrong type for this overload.
+    const write=writer.Write('stela-test.step');
     console.info('[CAD Lab] STEP Write result:',write);
     const bytes=oc.FS.readFile('/stela-test.step');
     if(!bytes||!bytes.length) throw new Error('OCCT вернул Write='+String(write)+', но файл /stela-test.step не найден или пуст.');
@@ -100,7 +91,6 @@ function exportStep(){
     status('STEP экспортирован из B-rep ядра OCCT ('+Math.round(bytes.length/1024)+' КБ).','ok');
     try{oc.FS.unlink('/stela-test.step');}catch(_){}
   }finally{
-    if(pathPtr&&typeof oc._free==='function') oc._free(pathPtr);
     writer.delete?.();
   }
 }
