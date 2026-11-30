@@ -2,6 +2,12 @@ name: OCCT STEP filename adapter
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - cam-native-rebuild
+    paths:
+      - "experiments/occt-step-fix/**"
+      - ".github/workflows/occt-step-adapter.yml"
 
 jobs:
   build:
