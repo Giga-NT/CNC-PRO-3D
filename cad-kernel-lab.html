@@ -75,8 +75,7 @@ function exportStep(){
   if(!oc||!cadShape) throw new Error('Сначала создай CAD-тело.');
   const writer=new oc.STEPControl_Writer_1();
   const mode=oc.STEPControl_StepModelType?.STEPControl_AsIs ?? 0;
-  const progress=new oc.Message_ProgressRange_1();
-  const transfer=writer.Transfer(cadShape,mode,true,progress);
+  const transfer=writer.Transfer(cadShape,mode,true);
   // IFSelect_RetDone is 1 in OCCT. Check both stages before reading MEMFS.
   if(transfer!==1) throw new Error('OCCT не передал B-rep в STEP (код Transfer: '+transfer+').');
   const filename='stela-test.step';
@@ -90,7 +89,6 @@ function exportStep(){
   setTimeout(()=>URL.revokeObjectURL(url),2000);
   status('STEP экспортирован из B-rep ядра OCCT ('+Math.round(bytes.length/1024)+' КБ).','ok');
   oc.FS.unlink('/'+filename);
-  progress.delete?.();
   writer.delete?.();
 }
 $('load').addEventListener('click',()=>loadKernel().catch(()=>{}));
