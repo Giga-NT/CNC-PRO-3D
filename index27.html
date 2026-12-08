@@ -628,7 +628,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
 
         <div class="btn-row" style="margin-top:8px;">
             <button id="btn-cut" class="danger">✂️ Вырезать контур</button>
-            <button id="btn-cut-all" class="danger">✂️ Вырезать все контуры</button>
+            <button id="btn-cut-all" class="danger">✂️ ВЫРЕЗАТЬ SVG/ОРНАМЕНТ ИЗ СТЕЛЫ</button>
             <button id="btn-reset-mesh">↺ Сброс модели</button>
             <button id="btn-undo" disabled>↶ Отменить</button>
         </div>
@@ -1319,15 +1319,7 @@ async function loadOCCTKernel() {
                         report.resultIsNull = !resultShape || (typeof resultShape.IsNull === 'function' && resultShape.IsNull());
                         if (!report.isDone || report.resultIsNull) throw new Error('OCCT Boolean CUT не вернул корректное тело');
 
-                        // Show a matching Three.js CSG preview in the viewport.
-                        // The authoritative Boolean above remains the OCCT B-rep result.
-                        stage = '3D preview';
-                        try {
-                            report.preview = showSvgCutPreview(pts, cfg);
-                        } catch (previewError) {
-                            report.preview = { visible: false, error: previewError?.message || String(previewError) };
-                        }
-
+                        // This remains an isolated kernel diagnostic. Never add its test box to the user's model scene.
                         stage = 'STEP export';
                         writer = new occtKernel.STEPControl_Writer_1();
                         const mode = occtKernel.STEPControl_StepModelType?.STEPControl_AsIs ?? 0;
@@ -1352,7 +1344,7 @@ async function loadOCCTKernel() {
                         report.stepStatus = 'Write Done';
                         try { occtKernel.FS.unlink('/' + filename); } catch (_) {}
                         report.success = bytes.length > 0;
-                        report.note = 'Результат — отдельная тестовая B-rep коробка 100×100×20 мм; исходная сцена не менялась. Пока поддерживается один внешний контур без отверстий.';
+                        report.note = 'Изолированный тест OCCT: STEP содержит тестовую коробку 100×100×20 мм, а не стелу. Для реальной работы с моделью используйте импорт SVG и команду «ВЫРЕЗАТЬ SVG/ОРНАМЕНТ ИЗ СТЕЛЫ»; она применяет существующий CSG к геометрии стелы.';
                     } catch (error) {
                         report.success = false;
                         report.stage = stage;
@@ -3502,9 +3494,26 @@ document.getElementById('inp-ornament-svg')?.addEventListener('change', async (e
             for(let oi=0;oi<imported.length;oi++) if(oi!==ii && contourArea(imported[oi])>area && pointInPolygon(probe,imported[oi])) { contourHoles.add(activeContourIndex+ii); break; }
         });
         activeParametricArea=null; refreshDrawPointsRef(); redrawDrawCanvas();
+
+        // SVG arrives centered on the drawing canvas. Center the cutter on the
+        // actual stella and use the SVG's imported physical scale as-is.
+        const cxInput = document.getElementById('inp-cx');
+        const cyInput = document.getElementById('inp-cy');
+        const scaleInput = document.getElementById('inp-cs');
+        if (cxInput) cxInput.value = '0';
+        if (cyInput) cyInput.value = String(Math.max(0, Math.min(2.5, params.height / 2)));
+        if (scaleInput) scaleInput.value = '1';
+        const cxLabel = document.getElementById('val-cx');
+        const cyLabel = document.getElementById('val-cy');
+        const scaleLabel = document.getElementById('val-cs');
+        if (cxLabel) cxLabel.textContent = '0.00';
+        if (cyLabel) cyLabel.textContent = (params.height / 2).toFixed(2);
+        if (scaleLabel) scaleLabel.textContent = '1.00';
+        updateCutZHint();
+
         document.getElementById('btn-draw-finish').disabled=false;
         document.getElementById('btn-draw-finish-all').disabled=false;
-        setStatus(`SVG импортирован: ${imported.length} контур(ов). Используйте «Вырезать все контуры» для целого орнамента`);
+        setStatus(`SVG импортирован: ${imported.length} контур(ов). Контуры размещены по центру стелы. Нажмите «ВЫРЕЗАТЬ SVG/ОРНАМЕНТ ИЗ СТЕЛЫ» — материал будет вычитаться из текущей стелы, без создания отдельного тела.`);
     } catch(err) { document.querySelectorAll('svg').forEach(el=>{if(el.style.position==='fixed' && el.style.left==='-10000px') el.remove();}); setStatus('Ошибка SVG: '+err.message); console.error(err); }
     ev.target.value='';
 });
