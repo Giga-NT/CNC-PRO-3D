@@ -1264,11 +1264,22 @@ async function loadOCCTKernel() {
                         if (done === undefined) throw new Error('STEP enum IFSelect_RetDone недоступен');
                         const transfer = writer.Transfer(resultShape, mode, true);
                         if (transfer !== done) throw new Error('STEP Transfer завершился с кодом ' + transfer);
-                        const writeStatus = writer.Write('svg-cut.step');
+                        // opencascade.js 1.1.1 has a filename-marshalling issue
+                        // with longer names; the CAD lab verified this short filename.
+                        const filename = 't.step';
+                        const writeStatus = writer.Write(filename);
                         if (writeStatus !== done) throw new Error('STEP Write завершился с кодом ' + writeStatus);
-                        const bytes = occtKernel.FS.readFile('/svg-cut.step');
+                        let bytes;
+                        try {
+                            bytes = occtKernel.FS.readFile('/' + filename);
+                        } catch (readError) {
+                            let files = [];
+                            try { files = occtKernel.FS.readdir('/').filter(name => name !== '.' && name !== '..'); } catch (_) {}
+                            throw new Error('OCCT сообщил Write Done, но STEP-файл не найден в MEMFS. Файлы в корне: ' + files.join(', ') + '. Причина: ' + (readError?.message || readError));
+                        }
                         report.stepBytes = bytes.length;
                         report.stepStatus = 'Write Done';
+                        try { occtKernel.FS.unlink('/' + filename); } catch (_) {}
                         report.success = bytes.length > 0;
                         report.note = 'Результат — отдельная тестовая B-rep коробка 100×100×20 мм; исходная сцена не менялась. Пока поддерживается один внешний контур без отверстий.';
                     } catch (error) {
