@@ -76,11 +76,20 @@ function exportStep(){
   const writer=new oc.STEPControl_Writer_1();
   const mode=oc.STEPControl_StepModelType?.STEPControl_AsIs ?? 0;
   const transfer=writer.Transfer(cadShape,mode,true);
-  // IFSelect_RetDone is 1 in OCCT. Check both stages before reading MEMFS.
-  if(transfer!==1) throw new Error('OCCT не передал B-rep в STEP (код Transfer: '+transfer+').');
+  // Embind exposes OCCT enum values as enum objects, not plain JS numbers.
+  // Compare against the enum exported by this exact OpenCascade.js build.
+  const retDone=oc.IFSelect_ReturnStatus?.IFSelect_RetDone;
+  if(retDone===undefined) throw new Error('В сборке OCCT не найден enum IFSelect_ReturnStatus.IFSelect_RetDone.');
+  if(transfer!==retDone) {
+    const detail=transfer?.toString?.() || Object.keys(transfer||{}).join(', ') || String(transfer);
+    throw new Error('OCCT не передал B-rep в STEP. Статус Transfer: '+detail+'.');
+  }
   const filename='stela-test.step';
   const result=writer.Write(filename);
-  if(result!==1) throw new Error('OCCT не записал STEP (код Write: '+result+').');
+  if(result!==retDone) {
+    const detail=result?.toString?.() || Object.keys(result||{}).join(', ') || String(result);
+    throw new Error('OCCT не записал STEP. Статус Write: '+detail+'.');
+  }
   const bytes=oc.FS.readFile('/'+filename);
   if(!bytes || !bytes.length) throw new Error('STEP-файл создан, но пуст.');
   const blob=new Blob([bytes],{type:'application/step'});
