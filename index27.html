@@ -980,6 +980,64 @@ async function loadOCCTKernel() {
                 available,
                 signatures,
                 apiSummary,
+                inspectCutApi: function () {
+                    const report = {
+                        constructors: {},
+                        cutObjectMethods: [],
+                        buildVariants: [],
+                        listMethods: [],
+                        error: null
+                    };
+                    const names = [
+                        'BRepAlgoAPI_Cut_1',
+                        'BRepAlgoAPI_Cut_2',
+                        'BRepAlgoAPI_Cut_3',
+                        'TopTools_ListOfShape_1',
+                        'TopTools_ListOfShape_2',
+                        'Message_ProgressRange_1'
+                    ];
+                    for (const name of names) report.constructors[name] = typeof occtKernel[name];
+                    let cut = null;
+                    let list = null;
+                    try {
+                        if (typeof occtKernel.BRepAlgoAPI_Cut_1 === 'function') {
+                            cut = new occtKernel.BRepAlgoAPI_Cut_1();
+                            const seen = new Set();
+                            let proto = Object.getPrototypeOf(cut);
+                            while (proto && proto !== Object.prototype) {
+                                for (const name of Object.getOwnPropertyNames(proto)) {
+                                    if (name !== 'constructor' && !seen.has(name)) {
+                                        seen.add(name);
+                                        report.cutObjectMethods.push(name);
+                                    }
+                                }
+                                proto = Object.getPrototypeOf(proto);
+                            }
+                            report.buildVariants = report.cutObjectMethods.filter(name => /^Build(_\\d+)?$/.test(name));
+                        }
+                        if (typeof occtKernel.TopTools_ListOfShape_1 === 'function') {
+                            list = new occtKernel.TopTools_ListOfShape_1();
+                            const seen = new Set();
+                            let proto = Object.getPrototypeOf(list);
+                            while (proto && proto !== Object.prototype) {
+                                for (const name of Object.getOwnPropertyNames(proto)) {
+                                    if (name !== 'constructor' && !seen.has(name)) {
+                                        seen.add(name);
+                                        report.listMethods.push(name);
+                                    }
+                                }
+                                proto = Object.getPrototypeOf(proto);
+                            }
+                        }
+                    } catch (error) {
+                        report.error = error && error.message ? error.message : String(error);
+                    } finally {
+                        if (list && typeof list.delete === 'function') list.delete();
+                        if (cut && typeof cut.delete === 'function') cut.delete();
+                    }
+                    log('OCCT CUT API inspection: ' + JSON.stringify(report));
+                    return report;
+                },
                 runBoxCutTest: function () {
                     const report = {
                         test: 'isolated OCCT B-rep box subtraction',
