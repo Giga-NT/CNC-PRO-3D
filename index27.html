@@ -1081,6 +1081,29 @@ async function loadOCCTKernel() {
                     log('OCCT SVG CUT API inspection: ' + JSON.stringify(report));
                     return report;
                 },
+                probeSvgVertexApi: function () {
+                    const report = { constructor: typeof occtKernel.BRepBuilderAPI_MakeVertex, constructorWorked: false, vertexMethod: null, polygonAdd: null, error: null };
+                    const owned = [];
+                    try {
+                        const point = new occtKernel.gp_Pnt_3(1, 2, 0); owned.push(point);
+                        const maker = new occtKernel.BRepBuilderAPI_MakeVertex(point); owned.push(maker);
+                        report.constructorWorked = true;
+                        const methods = Object.getOwnPropertyNames(Object.getPrototypeOf(maker));
+                        report.vertexMethod = methods.filter(name => /Vertex|Shape|IsDone/.test(name));
+                        const vertex = typeof maker.Vertex === 'function' ? maker.Vertex() : maker.Shape();
+                        const polygon = new occtKernel.BRepBuilderAPI_MakePolygon_1(); owned.push(polygon);
+                        polygon.Add_2(vertex);
+                        report.polygonAdd = { accepted: true, isDone: polygon.IsDone() };
+                    } catch (error) {
+                        report.error = error?.message || String(error);
+                    } finally {
+                        for (const obj of owned.reverse()) {
+                            try { if (obj && typeof obj.delete === 'function') obj.delete(); } catch (_) {}
+                        }
+                    }
+                    log('OCCT vertex constructor probe: ' + JSON.stringify(report));
+                    return report;
+                },
                 runSvgCutTest: function (svgText, options) {
                     const report = {
                         test: 'SVG contour -> OCCT prism -> B-rep subtraction -> STEP',
