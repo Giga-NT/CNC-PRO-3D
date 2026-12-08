@@ -911,6 +911,68 @@ try {
    ============================================================ */
 let occtKernel = null;
 let occtLoadPromise = null;
+let occtSvgPreviewMesh = null;
+
+function showSvgCutPreview(points, cfg) {
+    if (!THREE || !Brush || !evaluator || !SUBTRACTION) throw new Error('Three.js CSG preview is unavailable');
+    const scale = 0.02;
+    const shape = new THREE.Shape();
+    shape.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) shape.lineTo(points[i].x, points[i].y);
+    shape.closePath();
+
+    const baseGeometry = new THREE.BoxGeometry(cfg.bodyWidth, cfg.bodyHeight, cfg.bodyDepth);
+    const cutterGeometry = new THREE.ExtrudeGeometry(shape, {
+        depth: cfg.cutDepth, bevelEnabled: false, curveSegments: 12, steps: 1
+    });
+    cutterGeometry.translate(0, 0, -cfg.cutDepth / 2);
+    const scaleMatrix = new THREE.Matrix4().makeScale(scale, scale, scale);
+    baseGeometry.applyMatrix4(scaleMatrix);
+    cutterGeometry.applyMatrix4(scaleMatrix);
+    ensureCSGUV(baseGeometry);
+    ensureCSGUV(cutterGeometry);
+
+    const material = new THREE.MeshStandardMaterial({
+        color: 0x9aa6b2, metalness: 0.18, roughness: 0.48,
+        side: THREE.DoubleSide
+    });
+    const baseBrush = new Brush(baseGeometry, material);
+    const cutterBrush = new Brush(cutterGeometry, material);
+    baseBrush.updateMatrixWorld(true);
+    cutterBrush.updateMatrixWorld(true);
+    let resultBrush = null;
+    try {
+        resultBrush = evaluator.evaluate(baseBrush, cutterBrush, SUBTRACTION);
+        if (!resultBrush?.geometry?.getAttribute('position')?.count) {
+            throw new Error('Three.js не смог построить геометрию предпросмотра');
+        }
+        if (occtSvgPreviewMesh) {
+            scene.remove(occtSvgPreviewMesh);
+            occtSvgPreviewMesh.geometry?.dispose();
+            if (occtSvgPreviewMesh.material?.dispose) occtSvgPreviewMesh.material.dispose();
+        }
+        const previewMaterial = new THREE.MeshStandardMaterial({
+            color: 0x9aa6b2, metalness: 0.18, roughness: 0.48
+        });
+        occtSvgPreviewMesh = new THREE.Mesh(resultBrush.geometry, previewMaterial);
+        occtSvgPreviewMesh.name = 'OCCT SVG CUT preview (Three.js tessellation)';
+        occtSvgPreviewMesh.castShadow = true;
+        occtSvgPreviewMesh.receiveShadow = true;
+        scene.add(occtSvgPreviewMesh);
+        resultBrush.geometry = null;
+
+        controls.target.set(0, 0, 0);
+        camera.position.set(3.2, 2.5, 3.8);
+        camera.lookAt(0, 0, 0);
+        controls.update();
+        return { visible: true, object: 'test box with SVG through-cut', scale };
+    } finally {
+        if (resultBrush?.geometry) resultBrush.geometry.dispose();
+        baseGeometry.dispose();
+        cutterGeometry.dispose();
+        material.dispose();
+    }
+}
 
 async function loadOCCTKernel() {
     if (occtKernel) return occtKernel;
@@ -1256,6 +1318,15 @@ async function loadOCCTKernel() {
                         const resultShape = cut.Shape();
                         report.resultIsNull = !resultShape || (typeof resultShape.IsNull === 'function' && resultShape.IsNull());
                         if (!report.isDone || report.resultIsNull) throw new Error('OCCT Boolean CUT не вернул корректное тело');
+
+                        // Show a matching Three.js CSG preview in the viewport.
+                        // The authoritative Boolean above remains the OCCT B-rep result.
+                        stage = '3D preview';
+                        try {
+                            report.preview = showSvgCutPreview(pts, cfg);
+                        } catch (previewError) {
+                            report.preview = { visible: false, error: previewError?.message || String(previewError) };
+                        }
 
                         stage = 'STEP export';
                         writer = new occtKernel.STEPControl_Writer_1();
