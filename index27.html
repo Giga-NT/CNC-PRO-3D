@@ -976,7 +976,58 @@ async function loadOCCTKernel() {
             status.textContent = 'OCCT загружено · B-rep API и STEP Writer доступны';
             details.textContent = 'OCCT 7.4.0 / opencascade.js 1.1.1. Проверка API для следующего этапа: ' + apiSummary + '. Текущая модель и CSG не изменены.';
             log('OCCT API probe: ' + apiSummary);
-            window.CNC_OCCT_DIAGNOSTICS = { available, signatures, apiSummary };
+            window.CNC_OCCT_DIAGNOSTICS = {
+                available,
+                signatures,
+                apiSummary,
+                runBoxCutTest: function () {
+                    const report = {
+                        test: 'isolated OCCT B-rep box subtraction',
+                        constructor: null,
+                        isDone: null,
+                        hasErrors: null,
+                        resultIsNull: null,
+                        error: null
+                    };
+                    let baseMaker = null;
+                    let toolMaker = null;
+                    let cut = null;
+                    let resultShape = null;
+                    try {
+                        if (typeof occtKernel.BRepPrimAPI_MakeBox_1 !== 'function') {
+                            throw new Error('BRepPrimAPI_MakeBox_1 is unavailable');
+                        }
+                        if (typeof occtKernel.BRepAlgoAPI_Cut_2 !== 'function') {
+                            throw new Error('BRepAlgoAPI_Cut_2 is unavailable');
+                        }
+
+                        // Two temporary analytic B-rep solids. These are never added
+                        // to the Three.js scene and do not reference or modify stellaMesh.
+                        baseMaker = new occtKernel.BRepPrimAPI_MakeBox_1(20, 20, 20);
+                        toolMaker = new occtKernel.BRepPrimAPI_MakeBox_1(10, 10, 30);
+                        const baseShape = baseMaker.Shape();
+                        const toolShape = toolMaker.Shape();
+
+                        cut = new occtKernel.BRepAlgoAPI_Cut_2(baseShape, toolShape);
+                        report.constructor = 'BRepAlgoAPI_Cut_2(baseShape, toolShape)';
+                        report.isDone = typeof cut.IsDone === 'function' ? cut.IsDone() : 'IsDone unavailable';
+                        report.hasErrors = typeof cut.HasErrors === 'function' ? cut.HasErrors() : 'HasErrors unavailable';
+                        resultShape = cut.Shape();
+                        report.resultIsNull = !resultShape || (typeof resultShape.IsNull === 'function' && resultShape.IsNull());
+                        report.success = report.isDone === true && report.resultIsNull === false;
+                    } catch (error) {
+                        report.success = false;
+                        report.error = error && error.message ? error.message : String(error);
+                    } finally {
+                        if (resultShape && typeof resultShape.delete === 'function') resultShape.delete();
+                        if (cut && typeof cut.delete === 'function') cut.delete();
+                        if (toolMaker && typeof toolMaker.delete === 'function') toolMaker.delete();
+                        if (baseMaker && typeof baseMaker.delete === 'function') baseMaker.delete();
+                    }
+                    log('OCCT isolated box CUT test: ' + JSON.stringify(report));
+                    return report;
+                }
+            };
 
             return occtKernel;
         } catch (error) {
