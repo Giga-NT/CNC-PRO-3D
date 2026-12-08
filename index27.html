@@ -1001,7 +1001,8 @@ async function loadOCCTKernel() {
                     let list = null;
                     try {
                         if (typeof occtKernel.BRepAlgoAPI_Cut_1 === 'function') {
-                            cut = new occtKernel.BRepAlgoAPI_Cut_1();
+                            stage = 'boolean subtraction';
+                        cut = new occtKernel.BRepAlgoAPI_Cut_1();
                             const seen = new Set();
                             let proto = Object.getPrototypeOf(cut);
                             while (proto && proto !== Object.prototype) {
@@ -1030,6 +1031,7 @@ async function loadOCCTKernel() {
                             }
                         }
                     } catch (error) {
+                        report.stage = stage;
                         report.error = error && error.message ? error.message : String(error);
                     } finally {
                         if (list && typeof list.delete === 'function') list.delete();
@@ -1043,6 +1045,7 @@ async function loadOCCTKernel() {
                         symbols: [],
                         constructors: {},
                         objectMethods: {},
+                        constructorProbes: {},
                         errors: []
                     };
                     const pattern = /^(gp_Pnt|gp_Vec|BRepBuilderAPI_MakePolygon|BRepBuilderAPI_MakeFace|BRepPrimAPI_MakePrism|BRepBuilderAPI_MakeEdge|TopAbs|TopExp|TopoDS)/;
@@ -1072,6 +1075,36 @@ async function loadOCCTKernel() {
                             report.errors.push(name + ': ' + (error?.message || String(error)));
                         }
                     }
+                    // Probe concrete overloads without assuming that suffix numbers
+                    // correspond to C++ signatures in this generated build.
+                    for (const [family, names] of Object.entries({
+                        point: ['gp_Pnt_1', 'gp_Pnt_2', 'gp_Pnt_3'],
+                        vector: ['gp_Vec_1', 'gp_Vec_2', 'gp_Vec_3', 'gp_Vec_4', 'gp_Vec_5']
+                    })) {
+                        report.constructorProbes[family] = {};
+                        for (const name of names) {
+                            if (typeof occtKernel[name] !== 'function') {
+                                report.constructorProbes[family][name] = { available: false };
+                                continue;
+                            }
+                            let probe = null;
+                            try {
+                                probe = new occtKernel[name](1, 2, 3);
+                                const read = family === 'point'
+                                    ? { x: probe.X(), y: probe.Y(), z: probe.Z() }
+                                    : { x: probe.X(), y: probe.Y(), z: probe.Z(), magnitude: probe.Magnitude() };
+                                report.constructorProbes[family][name] = { available: true, xyz: read };
+                            } catch (error) {
+                                report.constructorProbes[family][name] = {
+                                    available: true,
+                                    failed: true,
+                                    error: error && error.message ? error.message : String(error)
+                                };
+                            } finally {
+                                if (probe && typeof probe.delete === 'function') probe.delete();
+                            }
+                        }
+                    }
                     for (const [label, obj] of Object.entries(objects)) {
                         if (obj && typeof obj.delete === 'function') obj.delete();
                     }
@@ -1090,6 +1123,7 @@ async function loadOCCTKernel() {
                     const cfg = Object.assign({ width: 80, height: 80, bodyWidth: 100, bodyHeight: 100, bodyDepth: 20, cutDepth: 22, samples: 160 }, options || {});
                     const owned = [];
                     let cut = null, args = null, tools = null, writer = null;
+                    let stage = 'parse SVG';
                     try {
                         if (typeof svgText !== 'string' || !svgText.trim()) {
                             throw new Error('Передай SVG строкой: CNC_OCCT_DIAGNOSTICS.runSvgCutTest(svgText)');
@@ -1144,6 +1178,7 @@ async function loadOCCTKernel() {
                         }));
                         report.contourPoints = pts.length;
 
+                        stage = 'construct polygon';
                         const polygon = new occtKernel.BRepBuilderAPI_MakePolygon_1(); owned.push(polygon);
                         for (const p of pts) {
                             // gp_Pnt_1 is the empty constructor in this
@@ -1151,18 +1186,23 @@ async function loadOCCTKernel() {
                             const point = new occtKernel.gp_Pnt_3(p.x, p.y, -1); owned.push(point);
                             polygon.Add_1(point);
                         }
+                        stage = 'close polygon';
                         polygon.Close();
                         if (!polygon.IsDone()) throw new Error('OCCT не смог замкнуть SVG-контур');
 
+                        stage = 'construct face';
                         const face = new occtKernel.BRepBuilderAPI_MakeFace_1(); owned.push(face);
                         face.Add(polygon.Wire());
                         if (!face.IsDone()) throw new Error('OCCT не смог создать плоскую грань из SVG-контура');
 
                         // gp_Vec_3 is the XYZ overload in this build.
+                        stage = 'construct extrusion vector';
                         const vector = new occtKernel.gp_Vec_3(0, 0, cfg.cutDepth); owned.push(vector);
+                        stage = 'extrude contour';
                         const prism = new occtKernel.BRepPrimAPI_MakePrism_1(face.Face(), vector, true, true); owned.push(prism);
                         if (!prism.IsDone()) throw new Error('OCCT не смог выдавить режущий инструмент');
 
+                        stage = 'create base solid';
                         const base = new occtKernel.BRepPrimAPI_MakeBox_1(cfg.bodyWidth, cfg.bodyHeight, cfg.bodyDepth); owned.push(base);
                         const toolShape = prism.Shape();
                         const baseShape = base.Shape();
@@ -1179,6 +1219,7 @@ async function loadOCCTKernel() {
                         report.resultIsNull = !resultShape || (typeof resultShape.IsNull === 'function' && resultShape.IsNull());
                         if (!report.isDone || report.resultIsNull) throw new Error('OCCT Boolean CUT не вернул корректное тело');
 
+                        stage = 'STEP export';
                         writer = new occtKernel.STEPControl_Writer_1();
                         const mode = occtKernel.STEPControl_StepModelType?.STEPControl_AsIs ?? 0;
                         const done = occtKernel.IFSelect_ReturnStatus?.IFSelect_RetDone;
