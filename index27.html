@@ -1013,7 +1013,7 @@ async function loadOCCTKernel() {
                                 }
                                 proto = Object.getPrototypeOf(proto);
                             }
-                            report.buildVariants = report.cutObjectMethods.filter(name => /^Build(_\\d+)?$/.test(name));
+                            report.buildVariants = report.cutObjectMethods.filter(name => /^Build(_\d+)?$/.test(name));
                         }
                         if (typeof occtKernel.TopTools_ListOfShape_1 === 'function') {
                             list = new occtKernel.TopTools_ListOfShape_1();
@@ -1049,7 +1049,7 @@ async function loadOCCTKernel() {
                     };
                     const pattern = /^(gp_Pnt|gp_Vec|BRepBuilderAPI_MakePolygon|BRepBuilderAPI_MakeFace|BRepPrimAPI_MakePrism|BRepBuilderAPI_MakeEdge|TopAbs|TopExp|TopoDS)/;
                     report.symbols = Object.keys(occtKernel).filter(name => pattern.test(name)).sort();
-                    report.vertexBuilderSymbols = Object.keys(occtKernel).filter(name => /^BRepBuilderAPI_MakeVertex(_\\d+)?$/.test(name)).sort();
+                    report.vertexBuilderSymbols = Object.keys(occtKernel).filter(name => /^BRepBuilderAPI_MakeVertex(_\d+)?$/.test(name)).sort();
                     const probes = [
                         ['polygon', 'BRepBuilderAPI_MakePolygon_1'],
                         ['face', 'BRepBuilderAPI_MakeFace_1'],
