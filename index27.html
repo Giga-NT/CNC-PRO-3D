@@ -1111,7 +1111,9 @@ async function loadOCCTKernel() {
                         isDone: false,
                         resultIsNull: null,
                         stepBytes: 0,
-                        error: null
+                        error: null,
+                        stage: 'initializing',
+                        pointsAdded: 0
                     };
                     const cfg = Object.assign({ width: 80, height: 80, bodyWidth: 100, bodyHeight: 100, bodyDepth: 20, cutDepth: 22, samples: 160 }, options || {});
                     const owned = [];
@@ -1181,6 +1183,7 @@ async function loadOCCTKernel() {
                             if (!vertexMaker.IsDone()) throw new Error('OCCT не смог создать вершину SVG-контура');
                             const vertex = vertexMaker.Vertex(); owned.push(vertex);
                             polygon.Add_2(vertex);
+                            report.pointsAdded++;
                         }
                         stage = 'close polygon';
                         polygon.Close();
@@ -1231,6 +1234,7 @@ async function loadOCCTKernel() {
                         report.note = 'Результат — отдельная тестовая B-rep коробка 100×100×20 мм; исходная сцена не менялась. Пока поддерживается один внешний контур без отверстий.';
                     } catch (error) {
                         report.success = false;
+                        report.stage = stage;
                         report.error = error && error.message ? error.message : String(error);
                     } finally {
                         if (writer && typeof writer.delete === 'function') writer.delete();
