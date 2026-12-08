@@ -942,9 +942,32 @@ async function loadOCCTKernel() {
                 throw new Error('Ядро загрузилось, но обязательные B-rep/STEP классы недоступны в этой сборке.');
             }
 
+            // Probe the exact symbols exported by this pinned WASM build before
+            // attempting to convert the editor mesh or call any boolean API.
+            // opencascade.js bindings differ between generated builds; never
+            // assume a class/overload exists merely because OCCT C++ has it.
+            const apiProbe = {
+                cut: ['BRepAlgoAPI_Cut_1', 'BRepAlgoAPI_Cut_2', 'BRepAlgoAPI_Cut_3'],
+                face: ['BRepBuilderAPI_MakeFace_1', 'BRepBuilderAPI_MakeFace_2'],
+                polygon: ['BRepBuilderAPI_MakePolygon_1'],
+                prism: ['BRepPrimAPI_MakePrism_1', 'BRepPrimAPI_MakePrism_2'],
+                mesh: ['BRepMesh_IncrementalMesh_1'],
+                explorer: ['TopExp_Explorer_1'],
+                triangulation: ['BRep_Tool']
+            };
+            const available = {};
+            for (const [group, names] of Object.entries(apiProbe)) {
+                available[group] = names.filter(name => typeof occtKernel[name] === 'function');
+            }
+            const apiSummary = Object.entries(available)
+                .map(([group, names]) => group + ': ' + (names.length ? names.join(', ') : 'нет'))
+                .join(' | ');
+
             status.textContent = 'OCCT загружено · B-rep API и STEP Writer доступны';
-            details.textContent = 'OCCT 7.4.0 / opencascade.js 1.1.1. Текущий редактор и CSG не изменены; ядро работает параллельно.';
-            log('OCCT загружено: BRepPrimAPI_MakeBox и STEPControl_Writer доступны');
+            details.textContent = 'OCCT 7.4.0 / opencascade.js 1.1.1. Проверка API для следующего этапа: ' + apiSummary + '. Текущая модель и CSG не изменены.';
+            log('OCCT API probe: ' + apiSummary);
+            window.CNC_OCCT_DIAGNOSTICS = { available, apiSummary };
+
             return occtKernel;
         } catch (error) {
             occtKernel = null;
