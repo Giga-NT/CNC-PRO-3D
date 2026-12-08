@@ -1227,8 +1227,10 @@ async function loadOCCTKernel() {
                         if (!polygon.IsDone()) throw new Error('OCCT не смог замкнуть SVG-контур');
 
                         stage = 'construct face';
-                        const face = new occtKernel.BRepBuilderAPI_MakeFace_1(); owned.push(face);
-                        face.Add(polygon.Wire());
+                        // This opencascade.js build exposes the Wire + planarOnly
+                        // overload as MakeFace_15(wire, true); runtime probe confirmed IsDone().
+                        const contourWire = polygon.Wire(); owned.push(contourWire);
+                        const face = new occtKernel.BRepBuilderAPI_MakeFace_15(contourWire, true); owned.push(face);
                         if (!face.IsDone()) throw new Error('OCCT не смог создать плоскую грань из SVG-контура');
 
                         // Runtime probe confirmed gp_Vec_4 is the XYZ overload in this build.
