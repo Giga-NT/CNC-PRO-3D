@@ -1081,6 +1081,43 @@ async function loadOCCTKernel() {
                     log('OCCT SVG CUT API inspection: ' + JSON.stringify(report));
                     return report;
                 },
+                probeSvgFaceApi: function () {
+                    const report = { candidates: [], wireBuilt: false, error: null };
+                    const owned = [];
+                    try {
+                        const polygon = new occtKernel.BRepBuilderAPI_MakePolygon_1(); owned.push(polygon);
+                        for (const p of [[0,0,0],[10,0,0],[10,10,0],[0,10,0]]) {
+                            const point = new occtKernel.gp_Pnt_3(p[0],p[1],p[2]); owned.push(point);
+                            const maker = new occtKernel.BRepBuilderAPI_MakeVertex(point); owned.push(maker);
+                            polygon.Add_2(maker.Vertex());
+                        }
+                        polygon.Close();
+                        if (!polygon.IsDone()) throw new Error('Probe polygon is not done');
+                        const wire = polygon.Wire(); owned.push(wire);
+                        report.wireBuilt = true;
+                        const names = Object.keys(occtKernel).filter(n => /^BRepBuilderAPI_MakeFace_\\d+$/.test(n)).sort((a,b) => Number(a.split('_').pop()) - Number(b.split('_').pop()));
+                        for (const name of names) {
+                            for (const args of [[wire], [wire, true]]) {
+                                try {
+                                    const face = new occtKernel[name](...args);
+                                    const done = typeof face.IsDone === 'function' ? face.IsDone() : null;
+                                    report.candidates.push({ name, arity: args.length, constructed: true, isDone: done });
+                                    if (face && typeof face.delete === 'function') face.delete();
+                                } catch (error) {
+                                    report.candidates.push({ name, arity: args.length, constructed: false, error: error?.message || String(error) });
+                                }
+                            }
+                        }
+                    } catch (error) {
+                        report.error = error?.message || String(error);
+                    } finally {
+                        for (const obj of owned.reverse()) {
+                            try { if (obj && typeof obj.delete === 'function') obj.delete(); } catch (_) {}
+                        }
+                    }
+                    log('OCCT face constructor probe: ' + JSON.stringify(report));
+                    return report;
+                },
                 probeSvgVertexApi: function () {
                     const report = { constructor: typeof occtKernel.BRepBuilderAPI_MakeVertex, constructorWorked: false, vertexMethod: null, polygonAdd: null, error: null };
                     const owned = [];
