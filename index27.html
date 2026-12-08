@@ -1044,7 +1044,6 @@ async function loadOCCTKernel() {
                         symbols: [],
                         constructors: {},
                         objectMethods: {},
-                        constructorProbes: {},
                         errors: []
                     };
                     const pattern = /^(gp_Pnt|gp_Vec|BRepBuilderAPI_MakePolygon|BRepBuilderAPI_MakeFace|BRepPrimAPI_MakePrism|BRepBuilderAPI_MakeEdge|TopAbs|TopExp|TopoDS)/;
@@ -1153,7 +1152,7 @@ async function loadOCCTKernel() {
                             // gp_Pnt_1 is the empty constructor in this
                             // opencascade.js build; gp_Pnt_3 is the XYZ overload.
                             const point = new occtKernel.gp_Pnt_3(p.x, p.y, -1); owned.push(point);
-                            polygon.Add_1(point);
+                            polygon.Add_2(point);
                         }
                         stage = 'close polygon';
                         polygon.Close();
@@ -1164,9 +1163,9 @@ async function loadOCCTKernel() {
                         face.Add(polygon.Wire());
                         if (!face.IsDone()) throw new Error('OCCT не смог создать плоскую грань из SVG-контура');
 
-                        // gp_Vec_3 is the XYZ overload in this build.
+                        // Runtime probe confirmed gp_Vec_4 is the XYZ overload in this build.
                         stage = 'construct extrusion vector';
-                        const vector = new occtKernel.gp_Vec_3(0, 0, cfg.cutDepth); owned.push(vector);
+                        const vector = new occtKernel.gp_Vec_4(0, 0, cfg.cutDepth); owned.push(vector);
                         stage = 'extrude contour';
                         const prism = new occtKernel.BRepPrimAPI_MakePrism_1(face.Face(), vector, true, true); owned.push(prism);
                         if (!prism.IsDone()) throw new Error('OCCT не смог выдавить режущий инструмент');
