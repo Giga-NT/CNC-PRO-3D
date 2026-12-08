@@ -1042,43 +1042,48 @@ async function loadOCCTKernel() {
                     const report = {
                         test: 'isolated OCCT B-rep box subtraction',
                         constructor: null,
+                        argumentList: null,
+                        toolList: null,
                         isDone: null,
-                        hasErrors: null,
                         resultIsNull: null,
                         error: null
                     };
                     let baseMaker = null;
                     let toolMaker = null;
+                    let argumentsList = null;
+                    let toolsList = null;
                     let cut = null;
-                    let resultShape = null;
                     try {
-                        if (typeof occtKernel.BRepPrimAPI_MakeBox_1 !== 'function') {
-                            throw new Error('BRepPrimAPI_MakeBox_1 is unavailable');
-                        }
-                        if (typeof occtKernel.BRepAlgoAPI_Cut_2 !== 'function') {
-                            throw new Error('BRepAlgoAPI_Cut_2 is unavailable');
-                        }
-
-                        // Two temporary analytic B-rep solids. These are never added
-                        // to the Three.js scene and do not reference or modify stellaMesh.
                         baseMaker = new occtKernel.BRepPrimAPI_MakeBox_1(20, 20, 20);
                         toolMaker = new occtKernel.BRepPrimAPI_MakeBox_1(10, 10, 30);
                         const baseShape = baseMaker.Shape();
                         const toolShape = toolMaker.Shape();
 
-                        cut = new occtKernel.BRepAlgoAPI_Cut_2(baseShape, toolShape);
-                        report.constructor = 'BRepAlgoAPI_Cut_2(baseShape, toolShape)';
-                        report.isDone = typeof cut.IsDone === 'function' ? cut.IsDone() : 'IsDone unavailable';
-                        report.hasErrors = typeof cut.HasErrors === 'function' ? cut.HasErrors() : 'HasErrors unavailable';
-                        resultShape = cut.Shape();
+                        // This build exposes the empty Cut constructor and the
+                        // inherited SetArguments/SetTools API. Feed each shape
+                        // through TopTools_ListOfShape, then run Build().
+                        cut = new occtKernel.BRepAlgoAPI_Cut_1();
+                        argumentsList = new occtKernel.TopTools_ListOfShape_1();
+                        toolsList = new occtKernel.TopTools_ListOfShape_1();
+                        argumentsList.Append_1(baseShape);
+                        toolsList.Append_1(toolShape);
+                        cut.SetArguments(argumentsList);
+                        cut.SetTools(toolsList);
+                        report.constructor = 'BRepAlgoAPI_Cut_1()';
+                        report.argumentList = 'TopTools_ListOfShape with one base shape';
+                        report.toolList = 'TopTools_ListOfShape with one tool shape';
+                        cut.Build();
+                        report.isDone = cut.IsDone();
+                        const resultShape = cut.Shape();
                         report.resultIsNull = !resultShape || (typeof resultShape.IsNull === 'function' && resultShape.IsNull());
                         report.success = report.isDone === true && report.resultIsNull === false;
                     } catch (error) {
                         report.success = false;
                         report.error = error && error.message ? error.message : String(error);
                     } finally {
-                        if (resultShape && typeof resultShape.delete === 'function') resultShape.delete();
                         if (cut && typeof cut.delete === 'function') cut.delete();
+                        if (toolsList && typeof toolsList.delete === 'function') toolsList.delete();
+                        if (argumentsList && typeof argumentsList.delete === 'function') argumentsList.delete();
                         if (toolMaker && typeof toolMaker.delete === 'function') toolMaker.delete();
                         if (baseMaker && typeof baseMaker.delete === 'function') baseMaker.delete();
                     }
