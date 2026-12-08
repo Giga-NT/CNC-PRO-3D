@@ -1095,7 +1095,7 @@ async function loadOCCTKernel() {
                         if (!polygon.IsDone()) throw new Error('Probe polygon is not done');
                         const wire = polygon.Wire(); owned.push(wire);
                         report.wireBuilt = true;
-                        const names = Object.keys(occtKernel).filter(n => /^BRepBuilderAPI_MakeFace_\\d+$/.test(n)).sort((a,b) => Number(a.split('_').pop()) - Number(b.split('_').pop()));
+                        const names = Object.keys(occtKernel).filter(n => /^BRepBuilderAPI_MakeFace_\d+$/.test(n)).sort((a,b) => Number(a.split('_').pop()) - Number(b.split('_').pop()));
                         for (const name of names) {
                             for (const args of [[wire], [wire, true]]) {
                                 try {
