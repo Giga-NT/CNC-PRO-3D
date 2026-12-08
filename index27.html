@@ -1042,12 +1042,14 @@ async function loadOCCTKernel() {
                 inspectSvgCutApi: function () {
                     const report = {
                         symbols: [],
+                        vertexBuilderSymbols: [],
                         constructors: {},
                         objectMethods: {},
                         errors: []
                     };
                     const pattern = /^(gp_Pnt|gp_Vec|BRepBuilderAPI_MakePolygon|BRepBuilderAPI_MakeFace|BRepPrimAPI_MakePrism|BRepBuilderAPI_MakeEdge|TopAbs|TopExp|TopoDS)/;
                     report.symbols = Object.keys(occtKernel).filter(name => pattern.test(name)).sort();
+                    report.vertexBuilderSymbols = Object.keys(occtKernel).filter(name => /^BRepBuilderAPI_MakeVertex(_\\d+)?$/.test(name)).sort();
                     const probes = [
                         ['polygon', 'BRepBuilderAPI_MakePolygon_1'],
                         ['face', 'BRepBuilderAPI_MakeFace_1'],
