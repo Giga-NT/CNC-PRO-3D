@@ -402,6 +402,16 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         </div>
     </div>
 
+    <div class="control-group" id="occt-kernel-panel">
+        <h3>⚙️ CAD-ядро OCCT (эксперимент)</h3>
+        <div class="draw-instructions">
+            Three.js/CSG пока остаётся основным редактором. OCCT подключается параллельно для следующего этапа точных CAD-операций. Существующая модель автоматически не меняется.
+        </div>
+        <button id="btn-load-occt" class="primary">Подключить OCCT (WebAssembly)</button>
+        <div id="occt-kernel-status" class="import-status">OCCT не загружено · загрузка по запросу</div>
+        <small id="occt-kernel-details" style="display:block;margin-top:5px;opacity:.8">После подключения проверим доступность B-rep и STEP API. Конвертация текущей сетки в B-rep будет отдельным следующим этапом.</small>
+    </div>
+
     <div class="control-group">
         <h3>📂 Импорт модели</h3>
         <div class="btn-row">
@@ -895,6 +905,65 @@ try {
     csgAvailable = true;
     log('three-bvh-csg загружен (SUBTRACTION, ADDITION, INTERSECTION)');
 } catch (e) { log(`three-bvh-csg: ${e.message}`); }
+
+/* ============================================================
+   OCCT PARALLEL KERNEL — lazy-loaded, does not replace Three.js/CSG
+   ============================================================ */
+let occtKernel = null;
+let occtLoadPromise = null;
+
+async function loadOCCTKernel() {
+    if (occtKernel) return occtKernel;
+    if (occtLoadPromise) return occtLoadPromise;
+
+    const button = document.getElementById('btn-load-occt');
+    const status = document.getElementById('occt-kernel-status');
+    const details = document.getElementById('occt-kernel-details');
+    button.disabled = true;
+    status.textContent = 'Загрузка OpenCascade.js и WASM…';
+    details.textContent = 'Первичная загрузка может занять время: WebAssembly-модуль большой.';
+
+    occtLoadPromise = (async () => {
+        try {
+            const module = await import('https://unpkg.com/opencascade.js@1.1.1/dist/opencascade.wasm.js');
+            const initOpenCascade = module.default;
+            if (typeof initOpenCascade !== 'function') {
+                throw new Error('Не найден factory initOpenCascade в opencascade.wasm.js');
+            }
+            const wasmUrl = 'https://unpkg.com/opencascade.js@1.1.1/dist/opencascade.wasm.wasm';
+            occtKernel = await initOpenCascade({
+                locateFile: path => path.endsWith('.wasm') ? wasmUrl : path
+            });
+
+            const hasBox = typeof occtKernel.BRepPrimAPI_MakeBox_1 === 'function'
+                || typeof occtKernel.BRepPrimAPI_MakeBox_2 === 'function';
+            const hasStepWriter = typeof occtKernel.STEPControl_Writer_1 === 'function';
+            if (!hasBox || !hasStepWriter) {
+                throw new Error('Ядро загрузилось, но обязательные B-rep/STEP классы недоступны в этой сборке.');
+            }
+
+            status.textContent = 'OCCT загружено · B-rep API и STEP Writer доступны';
+            details.textContent = 'OCCT 7.4.0 / opencascade.js 1.1.1. Текущий редактор и CSG не изменены; ядро работает параллельно.';
+            log('OCCT загружено: BRepPrimAPI_MakeBox и STEPControl_Writer доступны');
+            return occtKernel;
+        } catch (error) {
+            occtKernel = null;
+            status.textContent = 'Ошибка загрузки OCCT: ' + (error?.message || error);
+            details.textContent = 'Редактор продолжает работать на существующем Three.js/CSG ядре.';
+            log('OCCT load error: ' + (error?.stack || error));
+            throw error;
+        } finally {
+            button.disabled = false;
+            occtLoadPromise = null;
+        }
+    })();
+
+    return occtLoadPromise;
+}
+
+document.getElementById('btn-load-occt').addEventListener('click', () => {
+    loadOCCTKernel().catch(() => {});
+});
 
 /* ============================================================
    2. DATABASE / PRICING
