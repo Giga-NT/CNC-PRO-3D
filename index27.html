@@ -956,8 +956,16 @@ async function loadOCCTKernel() {
                 triangulation: ['BRep_Tool']
             };
             const available = {};
+            const signatures = {};
             for (const [group, names] of Object.entries(apiProbe)) {
                 available[group] = names.filter(name => typeof occtKernel[name] === 'function');
+                for (const name of available[group]) {
+                    signatures[name] = {
+                        arity: occtKernel[name].length,
+                        prototypeMethods: Object.getOwnPropertyNames(occtKernel[name].prototype || {})
+                            .filter(method => method !== 'constructor')
+                    };
+                }
             }
             const apiSummary = Object.entries(available)
                 .map(([group, names]) => group + ': ' + (names.length ? names.join(', ') : 'нет'))
@@ -966,7 +974,7 @@ async function loadOCCTKernel() {
             status.textContent = 'OCCT загружено · B-rep API и STEP Writer доступны';
             details.textContent = 'OCCT 7.4.0 / opencascade.js 1.1.1. Проверка API для следующего этапа: ' + apiSummary + '. Текущая модель и CSG не изменены.';
             log('OCCT API probe: ' + apiSummary);
-            window.CNC_OCCT_DIAGNOSTICS = { available, apiSummary };
+            window.CNC_OCCT_DIAGNOSTICS = { available, signatures, apiSummary };
 
             return occtKernel;
         } catch (error) {
