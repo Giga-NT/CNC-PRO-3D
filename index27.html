@@ -1078,6 +1078,135 @@ async function loadOCCTKernel() {
                     log('OCCT SVG CUT API inspection: ' + JSON.stringify(report));
                     return report;
                 },
+                runSvgCutTest: function (svgText, options) {
+                    const report = {
+                        test: 'SVG contour -> OCCT prism -> B-rep subtraction -> STEP',
+                        contourPoints: 0,
+                        isDone: false,
+                        resultIsNull: null,
+                        stepBytes: 0,
+                        error: null
+                    };
+                    const cfg = Object.assign({ width: 80, height: 80, bodyWidth: 100, bodyHeight: 100, bodyDepth: 20, cutDepth: 22, samples: 160 }, options || {});
+                    const owned = [];
+                    let cut = null, args = null, tools = null, writer = null;
+                    try {
+                        if (typeof svgText !== 'string' || !svgText.trim()) {
+                            throw new Error('Передай SVG строкой: CNC_OCCT_DIAGNOSTICS.runSvgCutTest(svgText)');
+                        }
+                        const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+                        if (doc.querySelector('parsererror')) throw new Error('Некорректный SVG');
+                        const root = doc.documentElement;
+                        const vb = (root.getAttribute('viewBox') || '0 0 100 100').trim().split(/[ ,]+/).map(Number);
+                        if (vb.length !== 4 || !vb.every(Number.isFinite) || vb[2] <= 0 || vb[3] <= 0) throw new Error('SVG должен иметь корректный viewBox');
+                        const ns = 'http://www.w3.org/2000/svg';
+                        const liveSvg = document.createElementNS(ns, 'svg');
+                        liveSvg.setAttribute('viewBox', vb.join(' '));
+                        liveSvg.style.cssText = 'position:absolute;left:-10000px;top:-10000px;width:1000px;height:1000px';
+                        const sourceShape = doc.querySelector('path[d], polygon[points], polyline[points], rect, circle, ellipse');
+                        if (!sourceShape) throw new Error('Не найден path, polygon, polyline, rect, circle или ellipse');
+                        const shape = document.importNode(sourceShape, true);
+                        liveSvg.appendChild(shape);
+                        document.body.appendChild(liveSvg);
+                        let raw = [];
+                        try {
+                            if (shape.tagName.toLowerCase() === 'path' && typeof shape.getTotalLength === 'function') {
+                                const total = shape.getTotalLength();
+                                if (!(total > 0)) throw new Error('SVG path пустой');
+                                const count = Math.max(24, Math.min(600, cfg.samples));
+                                for (let i = 0; i < count; i++) {
+                                    const p = shape.getPointAtLength(total * i / count);
+                                    raw.push({ x: p.x, y: p.y });
+                                }
+                            } else if (shape.tagName.toLowerCase() === 'polygon' || shape.tagName.toLowerCase() === 'polyline') {
+                                const nums = (shape.getAttribute('points') || '').trim().split(/[ ,]+/).map(Number);
+                                for (let i = 0; i + 1 < nums.length; i += 2) raw.push({ x: nums[i], y: nums[i + 1] });
+                            } else {
+                                const b = shape.getBBox();
+                                const count = Math.max(48, Math.min(600, cfg.samples));
+                                for (let i = 0; i < count; i++) {
+                                    const a = Math.PI * 2 * i / count;
+                                    raw.push({ x: b.x + b.width / 2 + Math.cos(a) * b.width / 2, y: b.y + b.height / 2 + Math.sin(a) * b.height / 2 });
+                                }
+                            }
+                        } finally {
+                            liveSvg.remove();
+                        }
+                        if (raw.length > 1 && Math.hypot(raw[0].x - raw[raw.length - 1].x, raw[0].y - raw[raw.length - 1].y) < 1e-7) raw.pop();
+                        if (raw.length < 3) throw new Error('Для вычитания нужен замкнутый контур минимум из 3 точек');
+                        const minX = Math.min(...raw.map(p => p.x)), maxX = Math.max(...raw.map(p => p.x));
+                        const minY = Math.min(...raw.map(p => p.y)), maxY = Math.max(...raw.map(p => p.y));
+                        if (!(maxX > minX && maxY > minY)) throw new Error('Контур имеет нулевой размер');
+                        const scale = Math.min(cfg.width / (maxX - minX), cfg.height / (maxY - minY));
+                        const pts = raw.map(p => ({
+                            x: (p.x - (minX + maxX) / 2) * scale,
+                            y: -((p.y - (minY + maxY) / 2) * scale)
+                        }));
+                        report.contourPoints = pts.length;
+
+                        const polygon = new occtKernel.BRepBuilderAPI_MakePolygon_1(); owned.push(polygon);
+                        for (const p of pts) {
+                            const point = new occtKernel.gp_Pnt_1(); owned.push(point);
+                            point.SetXYZ(p.x, p.y, -1);
+                            polygon.Add_1(point);
+                        }
+                        polygon.Close();
+                        if (!polygon.IsDone()) throw new Error('OCCT не смог замкнуть SVG-контур');
+
+                        const face = new occtKernel.BRepBuilderAPI_MakeFace_1(); owned.push(face);
+                        face.Add(polygon.Wire());
+                        if (!face.IsDone()) throw new Error('OCCT не смог создать плоскую грань из SVG-контура');
+
+                        const vector = new occtKernel.gp_Vec_1(); owned.push(vector);
+                        vector.SetXYZ(0, 0, cfg.cutDepth);
+                        const prism = new occtKernel.BRepPrimAPI_MakePrism_1(face.Face(), vector, true, true); owned.push(prism);
+                        if (!prism.IsDone()) throw new Error('OCCT не смог выдавить режущий инструмент');
+
+                        const base = new occtKernel.BRepPrimAPI_MakeBox_1(cfg.bodyWidth, cfg.bodyHeight, cfg.bodyDepth); owned.push(base);
+                        const toolShape = prism.Shape();
+                        const baseShape = base.Shape();
+                        cut = new occtKernel.BRepAlgoAPI_Cut_1();
+                        args = new occtKernel.TopTools_ListOfShape_1();
+                        tools = new occtKernel.TopTools_ListOfShape_1();
+                        args.Append_1(baseShape);
+                        tools.Append_1(toolShape);
+                        cut.SetArguments(args);
+                        cut.SetTools(tools);
+                        cut.Build();
+                        report.isDone = cut.IsDone();
+                        const resultShape = cut.Shape();
+                        report.resultIsNull = !resultShape || (typeof resultShape.IsNull === 'function' && resultShape.IsNull());
+                        if (!report.isDone || report.resultIsNull) throw new Error('OCCT Boolean CUT не вернул корректное тело');
+
+                        writer = new occtKernel.STEPControl_Writer_1();
+                        const mode = occtKernel.STEPControl_StepModelType?.STEPControl_AsIs ?? 0;
+                        const done = occtKernel.IFSelect_ReturnStatus?.IFSelect_RetDone;
+                        if (done === undefined) throw new Error('STEP enum IFSelect_RetDone недоступен');
+                        const transfer = writer.Transfer(resultShape, mode, true);
+                        if (transfer !== done) throw new Error('STEP Transfer завершился с кодом ' + transfer);
+                        const writeStatus = writer.Write('svg-cut.step');
+                        if (writeStatus !== done) throw new Error('STEP Write завершился с кодом ' + writeStatus);
+                        const bytes = occtKernel.FS.readFile('/svg-cut.step');
+                        report.stepBytes = bytes.length;
+                        report.stepStatus = 'Write Done';
+                        report.success = bytes.length > 0;
+                        report.note = 'Результат — отдельная тестовая B-rep коробка 100×100×20 мм; исходная сцена не менялась. Пока поддерживается один внешний контур без отверстий.';
+                    } catch (error) {
+                        report.success = false;
+                        report.error = error && error.message ? error.message : String(error);
+                    } finally {
+                        if (writer && typeof writer.delete === 'function') writer.delete();
+                        if (tools && typeof tools.delete === 'function') tools.delete();
+                        if (args && typeof args.delete === 'function') args.delete();
+                        if (cut && typeof cut.delete === 'function') cut.delete();
+                        for (let i = owned.length - 1; i >= 0; i--) {
+                            const obj = owned[i];
+                            if (obj && typeof obj.delete === 'function' && !obj.isDeleted?.()) obj.delete();
+                        }
+                    }
+                    log('OCCT SVG contour CUT test: ' + JSON.stringify(report));
+                    return report;
+                },
                 runBoxCutTest: function () {
                     const report = {
                         test: 'isolated OCCT B-rep box subtraction',
