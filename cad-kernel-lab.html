@@ -84,13 +84,23 @@ function exportStep(){
     const detail=transfer?.toString?.() || Object.keys(transfer||{}).join(', ') || String(transfer);
     throw new Error('OCCT не передал B-rep в STEP. Статус Transfer: '+detail+'.');
   }
-  const filename='stela-test.step';
+  // IMPORTANT: opencascade.js 1.1.1 has a known filename-marshalling
+  // issue for STEPControl_Writer.Write with longer names. Keep the internal
+  // Emscripten filename very short, then give the downloaded file a friendly name.
+  const filename='t.step';
   const result=writer.Write(filename);
   if(result!==retDone) {
     const detail=result?.toString?.() || Object.keys(result||{}).join(', ') || String(result);
     throw new Error('OCCT не записал STEP. Статус Write: '+detail+'.');
   }
-  const bytes=oc.FS.readFile('/'+filename);
+  let bytes;
+  try {
+    bytes=oc.FS.readFile('/'+filename);
+  } catch(readError) {
+    let files=[];
+    try { files=oc.FS.readdir('/').filter(name=>name!=='.'&&name!=='..'); } catch(_) {}
+    throw new Error('OCCT сообщил Write Done, но файл '+filename+' не найден в MEMFS. Файлы в корне: '+files.join(', ')+'. Причина: '+(readError?.message||readError));
+  }
   if(!bytes || !bytes.length) throw new Error('STEP-файл создан, но пуст.');
   const blob=new Blob([bytes],{type:'application/step'});
   const url=URL.createObjectURL(blob);
