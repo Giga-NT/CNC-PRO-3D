@@ -1038,6 +1038,46 @@ async function loadOCCTKernel() {
                     log('OCCT CUT API inspection: ' + JSON.stringify(report));
                     return report;
                 },
+                inspectSvgCutApi: function () {
+                    const report = {
+                        symbols: [],
+                        constructors: {},
+                        objectMethods: {},
+                        errors: []
+                    };
+                    const pattern = /^(gp_Pnt|gp_Vec|BRepBuilderAPI_MakePolygon|BRepBuilderAPI_MakeFace|BRepPrimAPI_MakePrism|BRepBuilderAPI_MakeEdge|TopAbs|TopExp|TopoDS)/;
+                    report.symbols = Object.keys(occtKernel).filter(name => pattern.test(name)).sort();
+                    const probes = [
+                        ['polygon', 'BRepBuilderAPI_MakePolygon_1'],
+                        ['face', 'BRepBuilderAPI_MakeFace_1'],
+                        ['point', 'gp_Pnt_1'],
+                        ['vector', 'gp_Vec_1']
+                    ];
+                    const objects = {};
+                    for (const [label, name] of probes) {
+                        report.constructors[name] = typeof occtKernel[name];
+                        if (typeof occtKernel[name] !== 'function') continue;
+                        try {
+                            objects[label] = new occtKernel[name]();
+                            const methods = new Set();
+                            let proto = Object.getPrototypeOf(objects[label]);
+                            while (proto && proto !== Object.prototype) {
+                                for (const method of Object.getOwnPropertyNames(proto)) {
+                                    if (method !== 'constructor') methods.add(method);
+                                }
+                                proto = Object.getPrototypeOf(proto);
+                            }
+                            report.objectMethods[label] = [...methods];
+                        } catch (error) {
+                            report.errors.push(name + ': ' + (error?.message || String(error)));
+                        }
+                    }
+                    for (const [label, obj] of Object.entries(objects)) {
+                        if (obj && typeof obj.delete === 'function') obj.delete();
+                    }
+                    log('OCCT SVG CUT API inspection: ' + JSON.stringify(report));
+                    return report;
+                },
                 runBoxCutTest: function () {
                     const report = {
                         test: 'isolated OCCT B-rep box subtraction',
