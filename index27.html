@@ -919,7 +919,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <label>Понижение за проход, мм <span class="val" id="cam-stepdown-val">0.5</span></label>
       <input type="range" id="cam-stepdown" min="0.1" max="5" step="0.1" value="0.5">
       <label>Перекрытие проходов, % <span class="val" id="cam-stepover-val">40</span></label>
-      <input type="range" id="cam-stеpover" min="5" max="80" step="5" value="40">
+      <input type="range" id="cam-stepover" min="5" max="80" step="5" value="40">
       <label>Подача, мм/мин</label><input type="number" id="cam-feed" min="10" max="10000" step="10" value="600">
       <label>Операция</label>
       <select id="cam-operation"><option value="pocket">Карман / выборка</option><option value="engrave">Гравировка</option><option value="contour">Контурная обработка</option><option value="finish">Зачистка поверхности</option></select>
@@ -7172,7 +7172,7 @@ function camZoneSetMode(mode){
 document.querySelectorAll('#cam-zone-modes [data-zone-mode]').forEach(b=>b.addEventListener('click',()=>camZoneSetMode(b.dataset.zoneMode)));
 document.getElementById('cam-zone-clear').addEventListener('click',()=>{camZoneState.history.push(new Set(camZoneState.faces));camZoneState.faces.clear();camZoneRefreshOverlay();setStatus('CAM: выделение очищено.');});
 document.getElementById('cam-zone-undo').addEventListener('click',()=>{if(camZoneState.history.length)camZoneState.faces=camZoneState.history.pop();camZoneRefreshOverlay();setStatus('CAM: предыдущее выделение восстановлено.');});
-[['cam-tool-diameter','cam-tool-diameter-val'],['cam-depth','cam-depth-val'],['cam-stepdown','cam-stepdown-val'],['cam-stеpover','cam-stеpover-val']].forEach(([id,out])=>{const el=document.getElementById(id);el.addEventListener('input',()=>document.getElementById(out).textContent=el.value);});
+[['cam-tool-diameter','cam-tool-diameter-val'],['cam-depth','cam-depth-val'],['cam-stepdown','cam-stepdown-val'],['cam-stepover','cam-stepover-val']].forEach(([id,out])=>{const el=document.getElementById(id);el.addEventListener('input',()=>document.getElementById(out).textContent=el.value);});
 camZoneCanvas.addEventListener('pointerdown',e=>{
   if(!stellaMesh || e.button!==0 || !['surface','face','draw'].includes(camZoneState.mode))return;
   e.stopImmediatePropagation();
