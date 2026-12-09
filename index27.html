@@ -7181,7 +7181,7 @@ document.getElementById('cam-zone-undo').addEventListener('click',()=>{if(camZon
 [['cam-tool-diameter','cam-tool-diameter-val'],['cam-depth','cam-depth-val'],['cam-stepdown','cam-stepdown-val'],['cam-stepover','cam-stepover-val']].forEach(([id,out])=>{const el=document.getElementById(id);el.addEventListener('input',()=>document.getElementById(out).textContent=el.value);});
 let camToolpathObject=null;
 function camZoneClearToolpath(){
-  if(camToolpathObject){scene.remove(camToolpathObject);camToolpathObject.geometry.dispose();camToolpathObject.material.dispose();camToolpathObject=null;}
+  if(camToolpathObject){camToolpathObject.parent?.remove(camToolpathObject);camToolpathObject.geometry.dispose();camToolpathObject.material.dispose();camToolpathObject=null;}
   const status=document.getElementById('cam-toolpath-status');
   if(status)status.textContent='3D-превью траектории скрыто.';
 }
@@ -7235,7 +7235,7 @@ function camZoneBuildToolpath(){
       sampleCount++;
       const hit=hits.find(h=>selected.has(h.faceIndex));
       if(hit){
-        line.push(hit.point.clone());accepted++;
+        line.push(stellaMesh.worldToLocal(hit.point.clone()));accepted++;
       }else if(line.length>1){
         for(let k=1;k<line.length;k++){segments.push(line[k-1].x,line[k-1].y,line[k-1].z,line[k].x,line[k].y,line[k].z);totalLength+=line[k].distanceTo(line[k-1]);}
         line.length=0;
@@ -7247,9 +7247,9 @@ function camZoneBuildToolpath(){
   if(!segments.length){status.textContent='Не удалось построить проходы на выбранной зоне. Попробуй выделить более крупный непрерывный участок.';return;}
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(segments,3));
-  const material=new THREE.LineBasicMaterial({color:0x00e5ff,transparent:true,opacity:0.95,depthTest:true});
+  const material=new THREE.LineBasicMaterial({color:0x00e5ff,transparent:true,opacity:0.95,depthTest:false});
   camToolpathObject=new THREE.LineSegments(geometry,material);
-  camToolpathObject.name='CAM_Toolpath_Preview_ONLY';camToolpathObject.renderOrder=12;scene.add(camToolpathObject);
+  camToolpathObject.name='CAM_Toolpath_Preview_ONLY';camToolpathObject.renderOrder=20;stellaMesh.add(camToolpathObject);
   const passes=Math.max(1,Math.ceil(readSlider('cam-depth',2)/Math.max(0.1,readSlider('cam-stepdown',0.5))));
   status.textContent='Построено сегментов: '+(segments.length/6).toLocaleString('ru-RU')+
     '\\nСэмплов: '+sampleCount.toLocaleString('ru-RU')+' · точек на поверхности: '+accepted.toLocaleString('ru-RU')+
