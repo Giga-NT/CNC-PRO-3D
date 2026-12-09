@@ -237,6 +237,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
 #cam-zones-panel .btn-row button { min-width:0; }
 #cam-zone-count { margin-top:6px; color:var(--accent); }
 #cam-zones-panel input[type=number] { width:100%; text-align:left; }
+#cam-toolpath-status { margin-top:6px; white-space:pre-line; }
 
 </style>
 
@@ -923,7 +924,12 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <label>Подача, мм/мин</label><input type="number" id="cam-feed" min="10" max="10000" step="10" value="600">
       <label>Операция</label>
       <select id="cam-operation"><option value="pocket">Карман / выборка</option><option value="engrave">Гравировка</option><option value="contour">Контурная обработка</option><option value="finish">Зачистка поверхности</option></select>
-      <div class="draw-instructions">На этом этапе доступны выбор и визуальная фиксация зон. Траектории и G-code не формируются, пока не проверены границы зоны и безопасные перемещения фрезы.</div>
+      <div class="btn-row" style="margin-top:7px">
+        <button type="button" id="cam-build-toolpath" class="primary">〰 Построить 3D-превью</button>
+        <button type="button" id="cam-clear-toolpath">Скрыть траекторию</button>
+      </div>
+      <div id="cam-toolpath-status" class="draw-instructions">Траектория ещё не построена.</div>
+      <div class="draw-instructions">Важно: это геометрическое превью проходов по выбранной поверхности, а не готовая управляющая программа. Компенсация радиуса, безопасные высоты, столкновения и снятие материала пока не рассчитываются. Единицы модели предполагаются в метрах (1 мм = 0,001 м).</div>
     </div>
 
     <div id="status-bar">✅ Готово к работе</div>
@@ -7173,6 +7179,89 @@ document.querySelectorAll('#cam-zone-modes [data-zone-mode]').forEach(b=>b.addEv
 document.getElementById('cam-zone-clear').addEventListener('click',()=>{camZoneState.history.push(new Set(camZoneState.faces));camZoneState.faces.clear();camZoneRefreshOverlay();setStatus('CAM: выделение очищено.');});
 document.getElementById('cam-zone-undo').addEventListener('click',()=>{if(camZoneState.history.length)camZoneState.faces=camZoneState.history.pop();camZoneRefreshOverlay();setStatus('CAM: предыдущее выделение восстановлено.');});
 [['cam-tool-diameter','cam-tool-diameter-val'],['cam-depth','cam-depth-val'],['cam-stepdown','cam-stepdown-val'],['cam-stepover','cam-stepover-val']].forEach(([id,out])=>{const el=document.getElementById(id);el.addEventListener('input',()=>document.getElementById(out).textContent=el.value);});
+let camToolpathObject=null;
+function camZoneClearToolpath(){
+  if(camToolpathObject){scene.remove(camToolpathObject);camToolpathObject.geometry.dispose();camToolpathObject.material.dispose();camToolpathObject=null;}
+  const status=document.getElementById('cam-toolpath-status');
+  if(status)status.textContent='3D-превью траектории скрыто.';
+}
+function camZoneBuildToolpath(){
+  const status=document.getElementById('cam-toolpath-status');
+  if(!stellaMesh || !camZoneState.faces.size){status.textContent='Сначала выбери одну или несколько зон поверхности.';return;}
+  const faces=camZoneGeometryFaces(stellaMesh).filter(f=>camZoneState.faces.has(f.id));
+  if(!faces.length){status.textContent='Не удалось прочитать выбранные треугольники.';return;}
+  const normal=new THREE.Vector3();
+  const bounds=new THREE.Box3();
+  faces.forEach(f=>{normal.add(f.normal);bounds.expandByPoint(f.a);bounds.expandByPoint(f.b);bounds.expandByPoint(f.c);});
+  if(normal.lengthSq()<1e-10){status.textContent='У выбранной зоны нет устойчивого среднего направления поверхности. Выбери более однородный участок.';return;}
+  normal.normalize();
+  const seed=Math.abs(normal.z)<0.85?new THREE.Vector3(0,0,1):new THREE.Vector3(0,1,0);
+  const u=new THREE.Vector3().crossVectors(seed,normal).normalize();
+  const v=new THREE.Vector3().crossVectors(normal,u).normalize();
+  const origin=bounds.getCenter(new THREE.Vector3());
+  let minU=Infinity,maxU=-Infinity,minV=Infinity,maxV=-Infinity;
+  faces.forEach(f=>[f.a,f.b,f.c].forEach(p=>{
+    const d=p.clone().sub(origin), a=d.dot(u), b=d.dot(v);
+    minU=Math.min(minU,a);maxU=Math.max(maxU,a);minV=Math.min(minV,b);maxV=Math.max(maxV,b);
+  }));
+  const diameterMm=readSlider('cam-tool-diameter',6);
+  const overlap=readSlider('cam-stepover',40)/100;
+  const spacing=Math.max(0.00025,diameterMm*0.001*(1-overlap));
+  const span=Math.max(bounds.getSize(new THREE.Vector3()).length(),0.01);
+  const rows=Math.min(180,Math.max(1,Math.ceil((maxV-minV)/spacing)));
+  const cols=Math.min(180,Math.max(1,Math.ceil((maxU-minU)/spacing)));
+  const du=(maxU-minU)/Math.max(1,cols-1), dv=(maxV-minV)/Math.max(1,rows-1);
+  const selected=new Set(camZoneState.faces), segments=[], ray=new THREE.Raycaster();
+  stellaMesh.updateMatrixWorld(true);scene.updateMatrixWorld(true);
+  const normalMatrix=new THREE.Matrix3().getNormalMatrix(stellaMesh.matrixWorld);
+  const worldNormal=normal.clone().applyMatrix3(normalMatrix).normalize();
+  const localStart=origin.clone().addScaledVector(normal,span+0.01);
+  const worldStart=stellaMesh.localToWorld(localStart.clone());
+  const worldU=u.clone().transformDirection(stellaMesh.matrixWorld);
+  const worldV=v.clone().transformDirection(stellaMesh.matrixWorld);
+  const localNormal=normal.clone();
+  ray.far=span*3+0.1;
+  let accepted=0, totalLength=0, sampleCount=0;
+  for(let row=0;row<rows;row++){
+    const rowV=minV+row*dv, line=[];
+    for(let col=0;col<cols;col++){
+      const scanCol=row%2===0?col:cols-1-col;
+      const coordU=minU+scanCol*du;
+      const localPoint=origin.clone().addScaledVector(u,coordU).addScaledVector(v,rowV);
+      const rayLocal=localPoint.clone().addScaledVector(localNormal,span+0.01);
+      const rayOrigin=stellaMesh.localToWorld(rayLocal);
+      ray.set(rayOrigin,worldNormal.clone().negate());
+      const hits=ray.intersectObject(stellaMesh,false);
+      sampleCount++;
+      const hit=hits.find(h=>selected.has(h.faceIndex));
+      if(hit){
+        line.push(hit.point.clone());accepted++;
+      }else if(line.length>1){
+        for(let k=1;k<line.length;k++){segments.push(line[k-1].x,line[k-1].y,line[k-1].z,line[k].x,line[k].y,line[k].z);totalLength+=line[k].distanceTo(line[k-1]);}
+        line.length=0;
+      }else line.length=0;
+    }
+    if(line.length>1)for(let k=1;k<line.length;k++){segments.push(line[k-1].x,line[k-1].y,line[k-1].z,line[k].x,line[k].y,line[k].z);totalLength+=line[k].distanceTo(line[k-1]);}
+  }
+  camZoneClearToolpath();
+  if(!segments.length){status.textContent='Не удалось построить проходы на выбранной зоне. Попробуй выделить более крупный непрерывный участок.';return;}
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(segments,3));
+  const material=new THREE.LineBasicMaterial({color:0x00e5ff,transparent:true,opacity:0.95,depthTest:true});
+  camToolpathObject=new THREE.LineSegments(geometry,material);
+  camToolpathObject.name='CAM_Toolpath_Preview_ONLY';camToolpathObject.renderOrder=12;scene.add(camToolpathObject);
+  const passes=Math.max(1,Math.ceil(readSlider('cam-depth',2)/Math.max(0.1,readSlider('cam-stepdown',0.5))));
+  status.textContent='Построено сегментов: '+(segments.length/6).toLocaleString('ru-RU')+
+    '\\nСэмплов: '+sampleCount.toLocaleString('ru-RU')+' · точек на поверхности: '+accepted.toLocaleString('ru-RU')+
+    '\\nДлина показанных проходов: '+(totalLength*1000).toFixed(1)+' мм · расчётных уровней глубины: '+passes+
+    '\\nГолубые линии — только поверхностная схема проходов; глубинные уровни пока не смоделированы.';
+  setStatus('CAM: построено предварительное 3D-превью траектории. Исходная геометрия не изменена.');
+}
+document.getElementById('cam-build-toolpath').addEventListener('click',()=>{
+  try{camZoneBuildToolpath();}catch(error){document.getElementById('cam-toolpath-status').textContent='Ошибка построения превью: '+error.message;log('[CAM TOOLPATH PREVIEW] '+(error.stack||error.message));}
+});
+document.getElementById('cam-clear-toolpath').addEventListener('click',camZoneClearToolpath);
+
 camZoneCanvas.addEventListener('pointerdown',e=>{
   if(!stellaMesh || e.button!==0 || !['surface','face','draw'].includes(camZoneState.mode))return;
   e.stopImmediatePropagation();
