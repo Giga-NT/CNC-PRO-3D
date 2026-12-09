@@ -924,6 +924,12 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <label>Подача, мм/мин</label><input type="number" id="cam-feed" min="10" max="10000" step="10" value="600">
       <label>Операция</label>
       <select id="cam-operation"><option value="pocket">Карман / выборка</option><option value="engrave">Гравировка</option><option value="contour">Контурная обработка</option><option value="finish">Зачистка поверхности</option></select>
+      <label>Направление реального вырезания</label>
+      <select id="cam-cut-direction"><option value="normal">По нормали к выбранной поверхности</option><option value="z">По оси Z (сверху вниз)</option></select>
+      <div class="btn-row" style="margin-top:7px">
+        <button type="button" id="cam-apply-cut" class="danger">⛏ Реально вырезать материал</button>
+      </div>
+      <div id="cam-cut-status" class="draw-instructions">Выбери зону, направление и нажми «Реально вырезать материал». Результат изменит сетку модели; отмена доступна общей кнопкой Undo.</div>
       <div class="btn-row" style="margin-top:7px">
         <button type="button" id="cam-build-toolpath" class="primary">〰 Построить 3D-превью</button>
         <button type="button" id="cam-clear-toolpath">Скрыть траекторию</button>
@@ -7261,6 +7267,71 @@ document.getElementById('cam-build-toolpath').addEventListener('click',()=>{
   try{camZoneBuildToolpath();}catch(error){document.getElementById('cam-toolpath-status').textContent='Ошибка построения превью: '+error.message;log('[CAM TOOLPATH PREVIEW] '+(error.stack||error.message));}
 });
 document.getElementById('cam-clear-toolpath').addEventListener('click',camZoneClearToolpath);
+
+// Real mesh subtraction: closed cylindrical cutter solids are applied as a
+// bounded set of plunges. Every cutter is watertight (CylinderGeometry has caps),
+// and the existing CSG pipeline performs actual SUBTRACTION on the model mesh.
+async function camZoneApplyRealCut(){
+  const status=document.getElementById('cam-cut-status');
+  if(!csgAvailable){status.textContent='CSG-модуль не загружен — вырезание недоступно.';return;}
+  if(!stellaMesh || !camZoneState.faces.size){status.textContent='Сначала выдели зону поверхности.';return;}
+  const direction=document.getElementById('cam-cut-direction')?.value||'normal';
+  const faces=camZoneGeometryFaces(stellaMesh).filter(f=>camZoneState.faces.has(f.id));
+  if(!faces.length){status.textContent='Не удалось прочитать выбранные грани.';return;}
+  const diameter=readSlider('cam-tool-diameter',6)*0.001;
+  const depth=readSlider('cam-depth',2)*0.001;
+  const extension=Math.max(0.00015,diameter*0.04);
+  const minSpacing=Math.max(diameter*0.58,0.0005);
+  // Greedy spatial sampling keeps the Boolean batch bounded for large lasso
+  // selections. This first native pass is a set of real plunge cuts, not a
+  // continuous swept cutter / production-ready raster milling strategy.
+  const selected=[];
+  for(const f of faces){
+    if(selected.every(p=>p.distanceToSquared(f.center)>minSpacing*minSpacing)){
+      selected.push(f.center.clone());
+      if(selected.length>=32)break;
+    }
+  }
+  if(!selected.length){status.textContent='В выбранной зоне нет подходящих точек для резания.';return;}
+  const cutters=[];
+  const axisZ=new THREE.Vector3(0,0,1), axisY=new THREE.Vector3(0,1,0);
+  try{
+    for(let i=0;i<selected.length;i++){
+      const point=selected[i];
+      const face=faces.reduce((best,f)=>f.center.distanceToSquared(point)<best.center.distanceToSquared(point)?f:best,faces[0]);
+      const axis=direction==='z'?axisZ.clone():face.normal.clone().normalize();
+      if(direction==='z' && axis.z<0)axis.negate();
+      const center=point.clone().addScaledVector(axis,-(depth-extension)/2);
+      const geometry=new THREE.CylinderGeometry(diameter/2,diameter/2,depth+extension,16,1,false);
+      const cutter=createCutterBrush(geometry,new THREE.Vector3(),new THREE.Vector3(1,1,1),0);
+      geometry.dispose();
+      cutter.position.copy(center);
+      cutter.quaternion.setFromUnitVectors(axisY,axis);
+      cutter.updateMatrixWorld(true);
+      cutters.push(cutter);
+    }
+  }catch(error){
+    cutters.forEach(disposeCSGBrush);
+    status.textContent='Не удалось подготовить режущий инструмент: '+error.message;
+    return;
+  }
+  camZoneClearToolpath();
+  status.textContent='Выполняется Boolean SUBTRACTION: '+cutters.length+' замкнутых объёмов фрезы…';
+  setStatus('CAM: реальное вычитание материала…');
+  const ok=await runCSG(cutters,'CAM — реальное вырезание',count=>{
+    status.textContent='Материал действительно вычтен из сетки модели. Выполнено Boolean-операций: '+count+'. Нажми «Скачать GLB», чтобы сохранить обработанную геометрию.';
+    camZoneState.faces.clear();
+    camZoneState.history.length=0;
+    camZoneRefreshOverlay();
+  },SUBTRACTION,null,true);
+  if(!ok)status.textContent='Boolean-операция не завершилась. Исходная геометрия сохранена; проверь замкнутость сетки и попробуй меньшую глубину/диаметр.';
+}
+document.getElementById('cam-apply-cut').addEventListener('click',()=>{
+  camZoneApplyRealCut().catch(error=>{
+    document.getElementById('cam-cut-status').textContent='Ошибка CAM-вырезания: '+error.message;
+    log('[CAM REAL CUT] '+(error.stack||error.message));
+  });
+});
 
 camZoneCanvas.addEventListener('pointerdown',e=>{
   if(!stellaMesh || e.button!==0 || !['surface','face','draw'].includes(camZoneState.mode))return;
