@@ -7100,6 +7100,7 @@ function camZoneGeometryFaces(mesh) {
   return faces;
 }
 function camZoneRefreshOverlay(){
+  if(camToolpathObject)camZoneClearToolpath();
   if(camZoneState.overlay){ stellaMesh?.remove(camZoneState.overlay); camZoneState.overlay.geometry.dispose(); camZoneState.overlay=null; }
   if(!stellaMesh || !camZoneState.faces.size){ camZoneUpdateCount(); return; }
   const faces=camZoneGeometryFaces(stellaMesh), coords=[];
@@ -7178,7 +7179,7 @@ function camZoneSetMode(mode){
 document.querySelectorAll('#cam-zone-modes [data-zone-mode]').forEach(b=>b.addEventListener('click',()=>camZoneSetMode(b.dataset.zoneMode)));
 document.getElementById('cam-zone-clear').addEventListener('click',()=>{camZoneState.history.push(new Set(camZoneState.faces));camZoneState.faces.clear();camZoneRefreshOverlay();setStatus('CAM: выделение очищено.');});
 document.getElementById('cam-zone-undo').addEventListener('click',()=>{if(camZoneState.history.length)camZoneState.faces=camZoneState.history.pop();camZoneRefreshOverlay();setStatus('CAM: предыдущее выделение восстановлено.');});
-[['cam-tool-diameter','cam-tool-diameter-val'],['cam-depth','cam-depth-val'],['cam-stepdown','cam-stepdown-val'],['cam-stepover','cam-stepover-val']].forEach(([id,out])=>{const el=document.getElementById(id);el.addEventListener('input',()=>document.getElementById(out).textContent=el.value);});
+[['cam-tool-diameter','cam-tool-diameter-val'],['cam-depth','cam-depth-val'],['cam-stepdown','cam-stepdown-val'],['cam-stepover','cam-stepover-val']].forEach(([id,out])=>{const el=document.getElementById(id);el.addEventListener('input',()=>{document.getElementById(out).textContent=el.value;if(camToolpathObject)camZoneClearToolpath();});});
 let camToolpathObject=null;
 function camZoneClearToolpath(){
   if(camToolpathObject){camToolpathObject.parent?.remove(camToolpathObject);camToolpathObject.geometry.dispose();camToolpathObject.material.dispose();camToolpathObject=null;}
@@ -7250,11 +7251,10 @@ function camZoneBuildToolpath(){
   const material=new THREE.LineBasicMaterial({color:0x00e5ff,transparent:true,opacity:0.95,depthTest:false});
   camToolpathObject=new THREE.LineSegments(geometry,material);
   camToolpathObject.name='CAM_Toolpath_Preview_ONLY';camToolpathObject.renderOrder=20;stellaMesh.add(camToolpathObject);
-  const passes=Math.max(1,Math.ceil(readSlider('cam-depth',2)/Math.max(0.1,readSlider('cam-stepdown',0.5))));
   status.textContent='Построено сегментов: '+(segments.length/6).toLocaleString('ru-RU')+
     '\\nСэмплов: '+sampleCount.toLocaleString('ru-RU')+' · точек на поверхности: '+accepted.toLocaleString('ru-RU')+
-    '\\nДлина показанных проходов: '+(totalLength*1000).toFixed(1)+' мм · расчётных уровней глубины: '+passes+
-    '\\nГолубые линии — только поверхностная схема проходов; глубинные уровни пока не смоделированы.';
+    '\\nДлина показанных проходов: '+(totalLength*1000).toFixed(1)+' мм'+
+    '\\nГлубина/понижение: '+readSlider('cam-depth',2)+' / '+readSlider('cam-stepdown',0.5)+' мм — пока не отражены в геометрии превью.';
   setStatus('CAM: построено предварительное 3D-превью траектории. Исходная геометрия не изменена.');
 }
 document.getElementById('cam-build-toolpath').addEventListener('click',()=>{
