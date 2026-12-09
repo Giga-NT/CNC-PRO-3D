@@ -7322,13 +7322,17 @@ async function camZoneApplyRealCut(){
   camZoneClearToolpath();
   status.textContent='Выполняется Boolean SUBTRACTION: '+cutters.length+' замкнутых объёмов фрезы…';
   setStatus('CAM: реальное вычитание материала…');
-  const ok=await runCSG(cutters,'CAM — реальное вырезание',count=>{
-    status.textContent='Материал действительно вычтен из сетки модели. Выполнено Boolean-операций: '+count+'. Нажми «Скачать GLB», чтобы сохранить обработанную геометрию.';
-    camZoneState.faces.clear();
-    camZoneState.history.length=0;
-    camZoneRefreshOverlay();
-  },SUBTRACTION,null,true);
-  if(!ok)status.textContent='Boolean-операция не завершилась. Исходная геометрия сохранена; проверь замкнутость сетки и попробуй меньшую глубину/диаметр.';
+  const cutButton=document.getElementById('cam-apply-cut');
+  if(cutButton)cutButton.disabled=true;
+  try{
+    const ok=await runCSG(cutters,'CAM — реальное вырезание',count=>{
+      status.textContent='Материал действительно вычтен из сетки модели. Выполнено Boolean-операций: '+count+'. Нажми «Скачать GLB», чтобы сохранить обработанную геометрию.';
+      camZoneState.faces.clear();
+      camZoneState.history.length=0;
+      camZoneRefreshOverlay();
+    },SUBTRACTION,null,true);
+    if(!ok)status.textContent='Boolean-операция не завершилась. Исходная геометрия сохранена; проверь замкнутость сетки и попробуй меньшую глубину/диаметр.';
+  }finally{if(cutButton)cutButton.disabled=false;}
 }
 document.getElementById('cam-apply-cut').addEventListener('click',()=>{
   camZoneApplyRealCut().catch(error=>{
