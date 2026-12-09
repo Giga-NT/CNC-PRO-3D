@@ -7290,12 +7290,13 @@ async function camZoneApplyRealCut(){
   // continuous swept cutter / production-ready raster milling strategy.
   const selected=[];
   for(const f of faces){
-    if(selected.every(p=>p.distanceToSquared(f.center)>minSpacing*minSpacing)){
+    if((direction==='z' || f.normal.lengthSq()>1e-10) &&
+       selected.every(p=>p.distanceToSquared(f.center)>minSpacing*minSpacing)){
       selected.push(f.center.clone());
       if(selected.length>=32)break;
     }
   }
-  if(!selected.length){status.textContent='В выбранной зоне нет подходящих точек для резания.';return;}
+  if(!selected.length){status.textContent='В выбранной зоне нет подходящих точек/устойчивых нормалей для резания.';return;}
   const cutters=[];
   const axisZ=new THREE.Vector3(0,0,1), axisY=new THREE.Vector3(0,1,0);
   try{
