@@ -897,7 +897,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
     </div>
 
 
-    <div id="cam-zones-panel" class="control-group" style="margin-top:7px">
+    <div id="cam-zones-panel" style="margin-top:7px">
       <h3>🧭 CAM — зональная обработка</h3>
       <div class="draw-instructions">Выберите участки поверхности стелы одним из трёх способов. Выделение не изменяет исходную геометрию.</div>
       <div class="btn-row" id="cam-zone-modes">
@@ -918,7 +918,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <input type="range" id="cam-depth" min="0.2" max="20" step="0.2" value="2">
       <label>Понижение за проход, мм <span class="val" id="cam-stepdown-val">0.5</span></label>
       <input type="range" id="cam-stepdown" min="0.1" max="5" step="0.1" value="0.5">
-      <label>Перекрытие проходов, % <span class="val" id="cam-stеpover-val">40</span></label>
+      <label>Перекрытие проходов, % <span class="val" id="cam-stepover-val">40</span></label>
       <input type="range" id="cam-stеpover" min="5" max="80" step="5" value="40">
       <label>Подача, мм/мин</label><input type="number" id="cam-feed" min="10" max="10000" step="10" value="600">
       <label>Операция</label>
@@ -7079,7 +7079,7 @@ document.getElementById('chk-raycast').addEventListener('change', e => {
 /* ============================================================
    CAM ZONAL SELECTION — non-destructive surface regions
    ============================================================ */
-const camZoneState = { mode:'surface', faces:new Set(), history:[], overlay:null, drawing:false, points:[], pointerId:null };
+const camZoneState = { mode:'surface', faces:new Set(), history:[], overlay:null, drawing:false, points:[], pointerId:null, controlsWasEnabled:true };
 const camZoneCanvas = renderer.domElement;
 const camZoneMaterial = new THREE.MeshBasicMaterial({ color:0xffb300, transparent:true, opacity:0.62, side:THREE.DoubleSide, depthTest:true, polygonOffset:true, polygonOffsetFactor:-2 });
 function camZoneGeometryFaces(mesh) {
@@ -7178,7 +7178,7 @@ camZoneCanvas.addEventListener('pointerdown',e=>{
   e.stopImmediatePropagation();
   if(camZoneState.mode==='draw'){
     e.preventDefault(); camZoneState.drawing=true; camZoneState.pointerId=e.pointerId; camZoneState.points=[{x:e.clientX-camZoneCanvas.getBoundingClientRect().left,y:e.clientY-camZoneCanvas.getBoundingClientRect().top}];
-    controls.enabled=false; camZoneCanvas.setPointerCapture?.(e.pointerId);
+    camZoneState.controlsWasEnabled=controls.enabled; controls.enabled=false; camZoneCanvas.setPointerCapture?.(e.pointerId);
   }else{
     const hit=camZoneHit(e); if(hit)camZoneSelectSurface(hit,camZoneState.mode==='face');
   }
@@ -7190,7 +7190,7 @@ camZoneCanvas.addEventListener('pointermove',e=>{
 },true);
 function camZoneEndDraw(e){
   if(!camZoneState.drawing || (e && e.pointerId!==camZoneState.pointerId))return;
-  camZoneCanvas.releasePointerCapture?.(camZoneState.pointerId); camZoneState.pointerId=null; controls.enabled=true; camZoneFinishLasso();
+  camZoneCanvas.releasePointerCapture?.(camZoneState.pointerId); camZoneState.pointerId=null; controls.enabled=camZoneState.controlsWasEnabled; camZoneFinishLasso();
 }
 camZoneCanvas.addEventListener('pointerup',camZoneEndDraw,true);
 camZoneCanvas.addEventListener('pointercancel',camZoneEndDraw,true);
