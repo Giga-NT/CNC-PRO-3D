@@ -7125,8 +7125,8 @@ const camZoneState = { mode:'surface', faces:new Set(), history:[], overlay:null
 let camEndSelectedFace=null, camEndFaceOverlay=null, camEndPathObject=null;
 const camEndFaceNames={'x-':'−X · левый торец','x+':'+X · правый торец','y-':'−Y · нижний торец','y+':'+Y · верхний торец','z-':'−Z · задний торец','z+':'+Z · передний торец'};
 function camEndClearVisuals(){
-  if(camEndFaceOverlay){stellaMesh?.remove(camEndFaceOverlay);camEndFaceOverlay.geometry.dispose();camEndFaceOverlay.material.dispose();camEndFaceOverlay=null;}
-  if(camEndPathObject){stellaMesh?.remove(camEndPathObject);camEndPathObject.geometry.dispose();camEndPathObject.material.dispose();camEndPathObject=null;}
+  if(camEndFaceOverlay){camEndFaceOverlay.parent?.remove(camEndFaceOverlay);camEndFaceOverlay.geometry.dispose();camEndFaceOverlay.material.dispose();camEndFaceOverlay=null;}
+  if(camEndPathObject){camEndPathObject.parent?.remove(camEndPathObject);camEndPathObject.geometry.dispose();camEndPathObject.material.dispose();camEndPathObject=null;}
 }
 function camEndGetBounds(){
   if(!stellaMesh)return null;
@@ -7141,7 +7141,7 @@ function camEndSelectFace(id){
   const center=b.getCenter(new THREE.Vector3());
   const eps=Math.max(Math.min(size.x,size.y,size.z)*0.001,0.00002);
   let dims, pos;
-  if(id[0]==='x'){dims=new THREE.Vector3(eps,size.y,size.z);pos.set?0:0;}
+  if(id[0]==='x'){dims=new THREE.Vector3(eps,size.y,size.z);}
   if(id[0]==='y'){dims=new THREE.Vector3(size.x,eps,size.z);}
   if(id[0]==='z'){dims=new THREE.Vector3(size.x,size.y,eps);}
   pos=center.clone();
