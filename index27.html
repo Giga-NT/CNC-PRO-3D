@@ -7283,6 +7283,11 @@ async function camZoneApplyRealCut(){
   if(!faces.length){status.textContent='Не удалось прочитать выбранные грани.';return;}
   const diameter=readSlider('cam-tool-diameter',6)*0.001;
   const depth=readSlider('cam-depth',2)*0.001;
+  if(!(diameter>0) || !(depth>0)){
+    status.textContent='Диаметр и глубина должны быть больше нуля.';
+    return;
+  }
+  if(!stellaMesh.geometry.boundingBox)stellaMesh.geometry.computeBoundingBox();
   const extension=Math.max(0.00015,diameter*0.04);
   const minSpacing=Math.max(diameter*0.58,0.0005);
   // Greedy spatial sampling keeps the Boolean batch bounded for large lasso
@@ -7303,9 +7308,22 @@ async function camZoneApplyRealCut(){
     for(let i=0;i<selected.length;i++){
       const point=selected[i];
       const face=faces.reduce((best,f)=>f.center.distanceToSquared(point)<best.center.distanceToSquared(point)?f:best,faces[0]);
-      const axis=direction==='z'?axisZ.clone():face.normal.clone().normalize();
-      if(direction==='z' && axis.z<0)axis.negate();
-      const center=point.clone().addScaledVector(axis,-(depth-extension)/2);
+      let axis;
+      if(direction==='z'){
+        axis=axisZ.clone();
+      }else{
+        axis=face.normal.clone().normalize();
+        // Triangle winding in imported STL/GLB meshes is not always consistent.
+        // Orient the cutter toward the outside of the stock before plunging inward.
+        // For the usual stela/relief stock this radial test prevents the common
+        // failure where the cutter starts outside and only enters by the tiny extension.
+        const stockCenter=stellaMesh.geometry.boundingBox
+          ? stellaMesh.geometry.boundingBox.getCenter(new THREE.Vector3())
+          : new THREE.Box3().setFromObject(stellaMesh).getCenter(new THREE.Vector3());
+        const outward=new THREE.Vector3().subVectors(point,stockCenter);
+        if(outward.lengthSq()>1e-12 && axis.dot(outward)<0)axis.negate();
+      }
+      const center=point.clone().addScaledVector(axis,-(depth+extension)/2);
       const geometry=new THREE.CylinderGeometry(diameter/2,diameter/2,depth+extension,16,1,false);
       const cutter=createCutterBrush(geometry,new THREE.Vector3(),new THREE.Vector3(1,1,1),0);
       geometry.dispose();
@@ -7320,7 +7338,7 @@ async function camZoneApplyRealCut(){
     return;
   }
   camZoneClearToolpath();
-  status.textContent='Выполняется Boolean SUBTRACTION: '+cutters.length+' замкнутых объёмов фрезы…';
+  status.textContent='Подготовлено '+cutters.length+' режущих объёмов · направление: '+(direction==='z'?'ось Z':'нормаль поверхности')+' · проверяется пересечение со стелой…';
   setStatus('CAM: реальное вычитание материала…');
   const cutButton=document.getElementById('cam-apply-cut');
   if(cutButton)cutButton.disabled=true;
