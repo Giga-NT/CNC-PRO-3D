@@ -7433,12 +7433,109 @@ function camEdgeBuildCutter(){
   geometry.dispose(); cutter.updateMatrixWorld(true);
   return {cutter,amount,frame,profile,overlap};
 }
+
+function camEdgeOrderMeshPath(edges){
+  if(!edges||edges.length<2)throw new Error('Для профилирования нужна цепочка минимум из двух сегментов.');
+  const adjacency=new Map();
+  const add=(key,id)=>{if(!adjacency.has(key))adjacency.set(key,[]);adjacency.get(key).push(id);};
+  edges.forEach((edge,i)=>{edge._camId=i;add(edge.k0,i);add(edge.k1,i);});
+  const branch=[...adjacency.entries()].filter(([,ids])=>ids.length>2);
+  if(branch.length)throw new Error('Выбранная кромка разветвляется. Выбери отдельную непрерывную дугу без ответвлений.');
+  const ends=[...adjacency.entries()].filter(([,ids])=>ids.length===1);
+  if(ends.length!==2)throw new Error('Выбран замкнутый контур или неполная цепочка. Для безопасного резания пока нужны два конца открытой кромки.');
+  const ordered=[],used=new Set();
+  let key=ends[0][0],previous=-1;
+  while(true){
+    const choices=(adjacency.get(key)||[]).filter(id=>id!==previous&&!used.has(id));
+    if(!choices.length)break;
+    const id=choices[0],edge=edges[id];used.add(id);ordered.push(edge);
+    key=edge.k0===key?edge.k1:edge.k0;previous=id;
+  }
+  if(used.size!==edges.length)throw new Error('Не удалось однозначно упорядочить все сегменты выбранной кромки.');
+  const pos=stellaMesh.geometry.getAttribute('position');
+  const first=ordered[0],startKey=ends[0][0];
+  const startIndex=first.k0===startKey?first.i0:first.i1;
+  const points=[new THREE.Vector3().fromBufferAttribute(pos,startIndex)];
+  for(const edge of ordered){
+    const last=points[points.length-1];
+    const a=new THREE.Vector3().fromBufferAttribute(pos,edge.i0);
+    const b=new THREE.Vector3().fromBufferAttribute(pos,edge.i1);
+    points.push(last.distanceTo(a)<last.distanceTo(b)?b:a);
+  }
+  let length=0;for(let i=1;i<points.length;i++)length+=points[i].distanceTo(points[i-1]);
+  if(length<1e-5)throw new Error('Длина выбранной цепочки слишком мала.');
+  return {points,edges:ordered,length};
+}
+function camEdgeGetProfilePoints(profile,amount){
+  const pts=[[0,0]],steps=32;
+  if(profile==='chamfer')pts.push([amount,0],[0,amount]);
+  else if(profile==='roundover'){
+    pts.push([amount,0]);
+    for(let i=1;i<=steps;i++){const a=-Math.PI/2-(Math.PI/2)*(i/steps);pts.push([amount+Math.cos(a)*amount,amount+Math.sin(a)*amount]);}
+  }else throw new Error('Для криволинейной кромки сейчас доступны только фаска и радиусное скругление.');
+  return pts;
+}
+function camEdgeBuildMeshCutter(){
+  if(!stellaMesh||!camEdgeMeshSelection)throw new Error('Сначала выбери реальную кромку на модели.');
+  const path=camEdgeOrderMeshPath(camEdgeMeshSelection);
+  const amount=readSlider('cam-edge-size',4)*0.001;
+  if(!(amount>0))throw new Error('Размер профиля должен быть больше нуля.');
+  const profile=document.getElementById('cam-edge-profile').value;
+  const profilePts=camEdgeGetProfilePoints(profile,amount);
+  const bounds=camEndGetBounds(),center=bounds.getCenter(new THREE.Vector3());
+  const samples=[];
+  const maxStep=Math.max(amount*0.35,0.0005);
+  for(let i=0;i<path.points.length-1;i++){
+    const a=path.points[i],b=path.points[i+1],len=a.distanceTo(b),n=Math.max(1,Math.ceil(len/maxStep));
+    for(let j=0;j<n;j++)samples.push(a.clone().lerp(b,j/n));
+  }
+  samples.push(path.points[path.points.length-1].clone());
+  const positions=[],indices=[],frames=[];
+  let previousU=null;
+  for(let i=0;i<samples.length;i++){
+    const tangent=(i===0?samples[1].clone().sub(samples[0]):i===samples.length-1?samples[i].clone().sub(samples[i-1]):samples[i+1].clone().sub(samples[i-1])).normalize();
+    let inward=center.clone().sub(samples[i]);
+    inward.addScaledVector(tangent,-inward.dot(tangent));
+    if(inward.lengthSq()<1e-12){
+      const edge=path.edges[Math.min(path.edges.length-1,Math.floor(i*(path.edges.length/(samples.length-1))))];
+      inward=edge.normals[0]?.clone()||new THREE.Vector3(0,1,0);
+      inward.addScaledVector(tangent,-inward.dot(tangent));
+    }
+    if(inward.lengthSq()<1e-12)throw new Error('Не удалось определить направление внутрь материала для выбранной кромки.');
+    inward.normalize();
+    if(previousU){if(inward.dot(previousU)<0)inward.negate();inward.addScaledVector(tangent,-inward.dot(tangent)).normalize();}
+    const side=new THREE.Vector3().crossVectors(tangent,inward).normalize();
+    if(side.lengthSq()<1e-12)throw new Error('Не удалось построить устойчивую систему координат вдоль кромки.');
+    previousU=inward.clone();frames.push({tangent,inward,side});
+    for(const [x,y] of profilePts){
+      const v=samples[i].clone().addScaledVector(inward,x).addScaledVector(side,y);
+      positions.push(v.x,v.y,v.z);
+    }
+  }
+  const ring=profilePts.length;
+  for(let i=0;i<samples.length-1;i++)for(let j=0;j<ring;j++){
+    const a=i*ring+j,b=i*ring+(j+1)%ring,c=(i+1)*ring+(j+1)%ring,d=(i+1)*ring+j;
+    indices.push(a,b,d,b,c,d);
+  }
+  const cap=THREE.ShapeUtils.triangulateShape(profilePts.map(p=>new THREE.Vector2(p[0],p[1])),[]);
+  for(const tri of cap){indices.push(tri[0],tri[2],tri[1]);}
+  const offset=(samples.length-1)*ring;
+  for(const tri of cap){indices.push(offset+tri[0],offset+tri[1],offset+tri[2]);}
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setIndex(indices);geometry.addGroup(0,indices.length,0);
+  geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
+  const cutter=createCutterBrush(geometry,new THREE.Vector3(),new THREE.Vector3(1,1,1),0);
+  geometry.dispose();cutter.updateMatrixWorld(true);
+  return {cutter,amount,profile,path};
+}
+
 function camEdgeShowPreview(){
   let built=null, stock=null, intersection=null;
   try{
-    if(!camEdgeSelection)throw new Error('Сначала выбери кромку.');
+    if(!camEdgeSelection&&!camEdgeMeshSelection)throw new Error('Сначала выбери кромку.');
     camEdgeClearPreview();
-    built=camEdgeBuildCutter();
+    built=camEdgeMeshSelection?camEdgeBuildMeshCutter():camEdgeBuildCutter();
     if(!csgAvailable)throw new Error('CSG-модуль не загружен: точное превью пересечения недоступно.');
     // Preview the actual removed volume (stock ∩ cutter), not the full cutter
     // hanging outside the part. Use a private evaluator so preview cannot alter
@@ -7488,16 +7585,16 @@ function camEdgeShowPreview(){
 async function camEdgeApplyCut(){
   const button=document.getElementById('cam-edge-cut'), status=document.getElementById('cam-edge-status');
   if(!csgAvailable){status.textContent='CSG-модуль не загружен.';return;}
-  if(!camEdgeSelection){status.textContent='Сначала выбери кромку.';return;}
+  if(!camEdgeSelection&&!camEdgeMeshSelection){status.textContent='Сначала выбери кромку.';return;}
   if(selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh){status.textContent='Профилирование кромок пока доступно для основной прямоугольной стелы, а не для выбранного импортированного объекта.';return;}
   button.disabled=true;
   let cutter=null;
   try{
     camEdgeClearVisuals();
-    const built=camEdgeBuildCutter(); cutter=built.cutter;
-    status.textContent='Обрабатывается кромка: '+(built.profile==='chamfer'?'фаска':'скругление')+' '+(built.amount*1000).toFixed(1)+' мм…';
+    const built=camEdgeMeshSelection?camEdgeBuildMeshCutter():camEdgeBuildCutter(); cutter=built.cutter;
+    status.textContent='Обрабатывается '+(camEdgeMeshSelection?'криволинейная цепочка':'кромка')+': '+(built.profile==='chamfer'?'фаска':'скругление')+' '+(built.amount*1000).toFixed(1)+' мм…';
     const ok=await runCSG([cutter],'CAM — профилирование кромки',()=>{
-      camEdgeClearVisuals();camEdgeSelection=null;
+      camEdgeClearVisuals();camEdgeSelection=null;camEdgeMeshSelection=null;
       document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.classList.remove('active-tool'));
       status.textContent='Готово: профиль сформирован на выбранной кромке. Можно выбрать следующую.';
     },SUBTRACTION,null,true);
@@ -7610,7 +7707,8 @@ function camEdgePickMeshAtEvent(e){
   camEdgeHighlight.renderOrder=35;stellaMesh.add(camEdgeHighlight);
   camEdgeMeshPickMode=false;
   document.getElementById('cam-edge-pick-mesh').classList.remove('active-tool');
-  document.getElementById('cam-edge-status').textContent='Выбран участок реальной геометрии: '+best.length+' сегментов · длина '+(total*1000).toFixed(1)+' мм. Это контур сетки; профильный проход вдоль кривой — следующий этап.';
+  let chainInfo='';try{const ordered=camEdgeOrderMeshPath(best);chainInfo=' · открытая цепочка '+ordered.points.length+' точек';}catch(err){chainInfo=' · '+err.message;}
+  document.getElementById('cam-edge-status').textContent='Выбрана геометрическая цепочка: '+best.length+' сегментов · длина '+(total*1000).toFixed(1)+' мм'+chainInfo+'. Для криволинейной обработки доступны фаска и радиус.';
 }
 document.getElementById('cam-edge-pick-mesh').addEventListener('click',()=>{
   camEdgeClearSelection('Режим выбора реальной кромки включён. Щёлкни рядом с ребром модели.');
