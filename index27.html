@@ -7335,6 +7335,26 @@ function camEdgeBuildCutter(){
   const zAxis=new THREE.Vector3(); zAxis[sel.axis]=1;
   basis.makeBasis(xAxis,yAxis,zAxis);
   geometry.applyMatrix4(basis);
+  // A mirrored basis reverses triangle winding. Restore outward-facing
+  // triangles before handing the closed cutter to the CSG evaluator.
+  if(basis.determinant()<0){
+    const index=geometry.getIndex();
+    if(index){
+      for(let i=0;i+2<index.count;i+=3){
+        const a=index.getX(i+1), b=index.getX(i+2);
+        index.setX(i+1,b); index.setX(i+2,a);
+      }
+      index.needsUpdate=true;
+    }else{
+      const p=geometry.getAttribute('position');
+      for(let i=0;i+2<p.count;i+=3){
+        const a=[p.getX(i+1),p.getY(i+1),p.getZ(i+1)];
+        const b=[p.getX(i+2),p.getY(i+2),p.getZ(i+2)];
+        p.setXYZ(i+1,...b); p.setXYZ(i+2,...a);
+      }
+      p.needsUpdate=true;
+    }
+  }
   const origin=frame.start.clone();
   origin[sel.axis]-=amount;
   const corner=origin.clone();
@@ -7352,7 +7372,12 @@ function camEdgeShowPreview(){
     camEdgeClearVisuals();
     const built=camEdgeBuildCutter();
     const material=new THREE.MeshBasicMaterial({color:0xff6b35,transparent:true,opacity:0.38,depthWrite:false,side:THREE.DoubleSide});
-    camEdgePreviewObject=new THREE.Mesh(built.cutter.geometry.clone(),material);
+    const previewGeometry=built.cutter.geometry.clone();
+    // The CSG brush uses material slot 2; the preview has one material, so
+    // collapse geometry groups to slot 0 to keep the translucent volume visible.
+    const previewCount=previewGeometry.index?previewGeometry.index.count:previewGeometry.getAttribute('position').count;
+    previewGeometry.clearGroups(); previewGeometry.addGroup(0,previewCount,0);
+    camEdgePreviewObject=new THREE.Mesh(previewGeometry,material);
     camEdgePreviewObject.position.copy(built.cutter.position);
     camEdgePreviewObject.quaternion.copy(built.cutter.quaternion);
     camEdgePreviewObject.scale.copy(built.cutter.scale);
