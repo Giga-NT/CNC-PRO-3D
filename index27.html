@@ -928,8 +928,8 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
     <div id="cam-edge-profile-panel" style="margin-top:8px;padding:10px;border:1px solid #0ea5e9;border-radius:8px">
       <h3>🪚 CAM — профилирование кромок</h3>
       <div class="draw-instructions">Для прямоугольной стелы доступны 12 типовых рёбер. Для арочных и фигурных деталей включи выбор по реальной геометрии.</div>
-      <button type="button" id="cam-edge-pick-mesh" class="primary" style="width:100%;margin:7px 0" disabled title="Будет доступно после завершения аналитического Edge Profile Engine">Выбор аналитической кромки — скоро</button>
-      <div class="draw-instructions">Криволинейная обработка временно отключена: старый mesh-sweep вызывал зависания и некорректный Boolean. Собственные профили сохраняются как аналитические кривые; прямоугольный CAM продолжает работать.</div>
+      <button type="button" id="cam-edge-pick-mesh" class="primary" style="width:100%;margin:7px 0" title="Выбор кривой исходного CAD-профиля">Выбрать аналитическую кромку</button>
+      <div class="draw-instructions">Выбор работает по исходным CAD-кривым перед триангуляцией. Выделение доступно; построение резца и Boolean для криволинейных кромок пока заблокированы до проверки локального базиса.</div>
       <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0">
         <button type="button" data-cam-edge="x|y-|z-" class="cam-edge-select">X · низ/зад</button>
         <button type="button" data-cam-edge="x|y-|z+" class="cam-edge-select">X · низ/перед</button>
@@ -7355,6 +7355,7 @@ document.getElementById('cam-end-export').addEventListener('click',()=>document.
    CAM EDGE PROFILING — rectangular stock, 12 selectable edges
    ============================================================ */
 let camEdgeSelection=null, camEdgeHighlight=null, camEdgePreviewObject=null, camEdgePreviewOutline=null, camEdgeMeshPickMode=false, camEdgeMeshSelection=null;
+let camEdgeAnalyticSelection=null;
 function camEdgeClearVisuals(){
   if(camEdgeHighlight){camEdgeHighlight.parent?.remove(camEdgeHighlight);camEdgeHighlight.geometry.dispose();camEdgeHighlight.material.dispose();camEdgeHighlight=null;}
   if(camEdgePreviewObject){camEdgePreviewObject.parent?.remove(camEdgePreviewObject);camEdgePreviewObject.geometry.dispose();camEdgePreviewObject.material.dispose();camEdgePreviewObject=null;}
@@ -7381,6 +7382,7 @@ function camEdgeClearSelection(message='Выделение снято. Можн�
   camEdgeClearVisuals();
   camEdgeSelection=null;
   camEdgeMeshSelection=null;
+  camEdgeAnalyticSelection=null;
   camEdgeMeshPickMode=false;
   const pickButton=document.getElementById('cam-edge-pick-mesh');
   if(pickButton)pickButton.classList.remove('active-tool');
@@ -7769,6 +7771,44 @@ function camEdgeLocalizeClosedChain(edges,seed,targetLength){
   // left is walked away from seed.k0; reverse it to form one ordered chain.
   return [...left.reverse(),seed,...right];
 }
+function camEdgePickAnalyticAtEvent(e){
+  if(!stellaMesh||!camEdgeMeshPickMode)return;
+  const model=stellaMesh.userData?.cadAnalytic;
+  if(!model||model.schema!=='cnc-analytic-edge-v1'||!Array.isArray(model.segments)||!model.segments.length){
+    document.getElementById('cam-edge-status').textContent='У текущей модели нет сохранённых аналитических кривых. Перестрой модель штатным инструментом CAD.';return;
+  }
+  const rect=renderer.domElement.getBoundingClientRect();
+  pointerNDC.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
+  raycaster.setFromCamera(pointerNDC,camera);
+  const hits=raycaster.intersectObject(stellaMesh,false);if(!hits.length)return;
+  stellaMesh.updateMatrixWorld(true);
+  const hitDepth=hits[0].point.clone().project(camera).z;
+  const project=(p)=>{const v=p.clone().applyMatrix4(stellaMesh.matrixWorld).project(camera);return {x:rect.left+(v.x+1)*0.5*rect.width,y:rect.top+(1-v.y)*0.5*rect.height,z:v.z};};
+  let best=null,bestD=Infinity,bestT=0;
+  for(const segment of model.segments)for(const side of ['front','back']){
+    const z=side==='front'?model.zMin:model.zMax;let prev=project(camAnalyticEvaluateEdge(segment,0,z).point);
+    for(let i=1;i<=64;i++){
+      const t=i/64,cur=project(camAnalyticEvaluateEdge(segment,t,z).point);
+      const dx=cur.x-prev.x,dy=cur.y-prev.y,den=dx*dx+dy*dy||1;
+      const u=Math.max(0,Math.min(1,((e.clientX-prev.x)*dx+(e.clientY-prev.y)*dy)/den));
+      const depth=prev.z+(cur.z-prev.z)*u;
+      if(Math.abs(depth-hitDepth)<=0.045){
+        const d=Math.hypot(e.clientX-(prev.x+u*dx),e.clientY-(prev.y+u*dy));
+        if(d<bestD){bestD=d;best={segment:segment,side:side,z:z};bestT=((i-1)+u)/64;}
+      }
+      prev=cur;
+    }
+  }
+  if(!best||bestD>24){document.getElementById('cam-edge-status').textContent='Не попал в аналитическую кривую. Приблизь модель и щёлкни по контуру передней или задней стороны.';return;}
+  camEdgeClearVisuals();camEdgeSelection=null;camEdgeMeshSelection=null;
+  camEdgeAnalyticSelection={segment:best.segment,side:best.side,z:best.z,t:bestT};
+  const coords=[];for(let i=0;i<=96;i++){const p=camAnalyticEvaluateEdge(best.segment,i/96,best.z).point;coords.push(p.x,p.y,p.z);}
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
+  const line=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0xff9f1c,depthTest:false,transparent:true,opacity:1}));
+  line.renderOrder=36;stellaMesh.add(line);camEdgeHighlight=line;
+  const frame=camAnalyticBuildSurfaceFrame(best.segment,bestT,best.side,best.z);
+  document.getElementById('cam-edge-status').textContent='Выбрана '+best.segment.id+' · '+best.segment.type+' · '+best.side+' · касательная ('+[frame.tangent.x,frame.tangent.y,frame.tangent.z].map(v=>v.toFixed(3)).join(', ')+'). Аналитическое выделение; Boolean пока отключён.';
+}
 function camEdgePickMeshAtEvent(e){
   if(!stellaMesh||!camEdgeMeshPickMode)return;
   const rect=renderer.domElement.getBoundingClientRect();
@@ -7830,19 +7870,14 @@ function camEdgePickMeshAtEvent(e){
   document.getElementById('cam-edge-status').textContent=(e.shiftKey?'Добавлено по Shift: ':'Выбрано: ')+camEdgeMeshSelection.length+' сегментов · длина '+(total*1000).toFixed(1)+' мм'+chainInfo+'. Shift + щелчок — добавить; Esc — завершить выбор.';
 }
 document.getElementById('cam-edge-pick-mesh').addEventListener('click',()=>{
-  // Re-enter picking without discarding the current edge set; plain click
-  // replaces it, Shift-click appends to it.
-  camEdgeClearPreview();
-  camEdgeMeshPickMode=true;
+  camEdgeClearPreview();camEdgeMeshPickMode=true;
   document.getElementById('cam-edge-pick-mesh').classList.add('active-tool');
-  document.getElementById('cam-edge-status').textContent=camEdgeMeshSelection?.length
-    ? 'Добавление кромок: Shift + щелчок добавляет сегменты; обычный щелчок начинает новое выделение.'
-    : 'Щёлкни по кромке модели. Shift + щелчок добавляет следующие участки.';
+  document.getElementById('cam-edge-status').textContent=stellaMesh?.userData?.cadAnalytic?'Щёлкни по аналитическому контуру передней или задней стороны. Esc — завершить выбор.':'У текущей модели нет аналитического профиля. Перестрой её штатным CAD-инструментом.';
 });
 renderer.domElement.addEventListener('pointerdown',e=>{
   if(!camEdgeMeshPickMode||e.button!==0)return;
   e.preventDefault();e.stopImmediatePropagation();
-  camEdgePickMeshAtEvent(e);
+  camEdgePickAnalyticAtEvent(e);
 },true);
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&camEdgeMeshPickMode)camEdgeClearSelection('Выбор кромки отменён.');
