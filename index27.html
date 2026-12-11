@@ -942,6 +942,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         <button type="button" data-cam-edge="z|x+|y-" class="cam-edge-select">Z · прав/низ</button>
         <button type="button" data-cam-edge="z|x+|y+" class="cam-edge-select">Z · прав/верх</button>
       </div>
+      <button type="button" id="cam-edge-clear" style="width:100%;margin:4px 0">Снять выделение / убрать метку</button>
       <div id="cam-edge-status" class="draw-instructions">Ребро не выбрано.</div>
       <label>Профиль фрезы</label>
       <select id="cam-edge-profile" style="width:100%">
@@ -7152,7 +7153,7 @@ document.getElementById('chk-raycast').addEventListener('change', e => {
 /* ============================================================
    CAM ZONAL SELECTION — non-destructive surface regions
    ============================================================ */
-const camZoneState = { mode:'surface', faces:new Set(), history:[], overlay:null, drawing:false, points:[], pointerId:null, controlsWasEnabled:true };
+const camZoneState = { mode:'disabled', faces:new Set(), history:[], overlay:null, drawing:false, points:[], pointerId:null, controlsWasEnabled:true };
 
 let camEndSelectedFace=null, camEndFaceOverlay=null, camEndPathObject=null;
 const camEndFaceNames={'x-':'−X · левый торец','x+':'+X · правый торец','y-':'−Y · нижний торец','y+':'+Y · верхний торец','z-':'−Z · задний торец','z+':'+Z · передний торец'};
@@ -7288,8 +7289,19 @@ function camEdgeGetFrame(sel,bounds){
   const length=end[sel.axis]-start[sel.axis];
   return {start,end,length,axes};
 }
+function camEdgeClearSelection(message='Выделение снято. Можно вращать модель ЛКМ.'){
+  camEdgeClearVisuals();
+  camEdgeSelection=null;
+  document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.classList.remove('active-tool'));
+  const status=document.getElementById('cam-edge-status');
+  if(status)status.textContent=message;
+}
 function camEdgeSelect(value){
   if(!stellaMesh)return;
+  if(camEdgeSelection && camEdgeSelection.axis+'|'+camEdgeSelection.a+'|'+camEdgeSelection.b===value){
+    camEdgeClearSelection();
+    return;
+  }
   const sel=camEdgeParseSelection(value), bounds=camEndGetBounds();
   if(!bounds)return;
   camEdgeClearVisuals(); camEdgeSelection=sel;
@@ -7416,6 +7428,7 @@ async function camEdgeApplyCut(){
   }finally{button.disabled=false;}
 }
 document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.addEventListener('click',()=>camEdgeSelect(btn.dataset.camEdge)));
+document.getElementById('cam-edge-clear').addEventListener('click',()=>camEdgeClearSelection());
 document.getElementById('cam-edge-size').addEventListener('input',e=>{
   document.getElementById('cam-edge-size-val').textContent=e.target.value;
   if(camEdgePreviewObject){camEdgePreviewObject.parent?.remove(camEdgePreviewObject);camEdgePreviewObject.geometry.dispose();camEdgePreviewObject.material.dispose();camEdgePreviewObject=null;}
