@@ -7620,7 +7620,8 @@ async function camEdgeApplyCut(){
   try{
     camEdgeClearVisuals();
     const built=camEdgeMeshSelection?camEdgeBuildMeshCutter():camEdgeBuildCutter(); cutter=built.cutter;
-    status.textContent='Обрабатывается '+(camEdgeMeshSelection?'криволинейная цепочка':'кромка')+': '+(built.profile==='chamfer'?'фаска':'скругление')+' '+(built.amount*1000).toFixed(1)+' мм…';
+    const profileNames={chamfer:'фаска',roundover:'радиусное скругление',ogee:'S-образный профиль',step:'ступенчатый профиль','v-groove':'V-желоб',cove:'галтельный профиль'};
+    status.textContent='Обрабатывается '+(camEdgeMeshSelection?'криволинейная цепочка':'кромка')+': '+(profileNames[built.profile]||built.profile)+' '+(built.amount*1000).toFixed(1)+' мм…';
     const ok=await runCSG([cutter],'CAM — профилирование кромки',()=>{
       camEdgeClearVisuals();camEdgeSelection=null;camEdgeMeshSelection=null;
       document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.classList.remove('active-tool'));
@@ -7800,9 +7801,14 @@ function camEdgePickMeshAtEvent(e){
   document.getElementById('cam-edge-status').textContent=(e.shiftKey?'Добавлено по Shift: ':'Выбрана: ')+camEdgeMeshSelection.length+' сегментов · длина '+(total*1000).toFixed(1)+' мм'+chainInfo+'.';
 }
 document.getElementById('cam-edge-pick-mesh').addEventListener('click',()=>{
-  camEdgeClearSelection('Режим выбора реальной кромки включён. Щёлкни рядом с ребром модели.');
+  // Re-enter picking without discarding the current edge set; plain click
+  // replaces it, Shift-click appends to it.
+  camEdgeClearPreview();
   camEdgeMeshPickMode=true;
   document.getElementById('cam-edge-pick-mesh').classList.add('active-tool');
+  document.getElementById('cam-edge-status').textContent=camEdgeMeshSelection?.length
+    ? 'Добавление кромок: Shift + щелчок добавляет сегменты; обычный щелчок начинает новое выделение.'
+    : 'Щёлкни по кромке модели. Shift + щелчок добавляет следующие участки.';
 });
 renderer.domElement.addEventListener('pointerdown',e=>{
   if(!camEdgeMeshPickMode||e.button!==0)return;
