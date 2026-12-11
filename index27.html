@@ -1051,6 +1051,8 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <input id="cam-strip-depth" type="number" min="0.1" step="0.1" value="3">
       <label>Сила изгиба: <span id="cam-strip-bend-value">100%</span></label>
       <input id="cam-strip-bend" type="range" min="0" max="300" step="5" value="100">
+      <label>Масштаб полосы: <span id="cam-strip-scale-value">100%</span></label>
+      <input id="cam-strip-scale" type="range" min="10" max="400" step="5" value="100">
       <div class="draw-instructions">Положение и поворот после задания трёх точек:</div>
       <label>Смещение X, мм</label><input id="cam-strip-offset-x" type="number" step="1" value="0">
       <label>Смещение Y, мм</label><input id="cam-strip-offset-y" type="number" step="1" value="0">
@@ -7559,9 +7561,10 @@ document.getElementById('cam-end-export').addEventListener('click',()=>document.
 /* ============================================================
    CAM DECORATIVE STRIP — three-point quadratic recessed channel
    ============================================================ */
-let camStripMode=false, camStripPoints=[], camStripPreview=null, camStripPreviewCutter=null;
+let camStripMode=false, camStripPoints=[], camStripPreview=null, camStripPreviewCutter=null, camStripPreviewOutline=null;
 function camStripClearPreview(){
   if(camStripPreview){camStripPreview.parent?.remove(camStripPreview);camStripPreview.geometry.dispose();camStripPreview.material.dispose();camStripPreview=null;}
+  if(camStripPreviewOutline){camStripPreviewOutline.parent?.remove(camStripPreviewOutline);camStripPreviewOutline.geometry.dispose();camStripPreviewOutline.material.dispose();camStripPreviewOutline=null;}
   if(camStripPreviewCutter){disposeCSGBrush(camStripPreviewCutter);camStripPreviewCutter=null;}
 }
 function camStripReset(message='Полоса сброшена.'){
@@ -7577,14 +7580,16 @@ function camStripBuild(){
   const pts=camStripPoints.map(p=>new THREE.Vector3(p.x,p.y,z));
   const curve=new THREE.QuadraticBezierCurve3(pts[0],pts[1],pts[2]);
   let length=curve.getLength();
-  const w0=Number(document.getElementById('cam-strip-w0')?.value||12)*0.001;
-  const w1=Number(document.getElementById('cam-strip-w1')?.value||12)*0.001;
-  const depth=Number(document.getElementById('cam-strip-depth')?.value||3)*0.001;
+  const scalePct=Number(document.getElementById('cam-strip-scale')?.value||100);
+  const uniformScale=scalePct/100;
+  let w0=Number(document.getElementById('cam-strip-w0')?.value||12)*0.001;
+  let w1=Number(document.getElementById('cam-strip-w1')?.value||12)*0.001;
+  let depth=Number(document.getElementById('cam-strip-depth')?.value||3)*0.001;
   const profile=document.getElementById('cam-strip-profile').value;
   const offsetX=Number(document.getElementById('cam-strip-offset-x')?.value||0)*0.001;
   const offsetY=Number(document.getElementById('cam-strip-offset-y')?.value||0)*0.001;
   const rotation=Number(document.getElementById('cam-strip-rotation')?.value||0)*Math.PI/180;
-  if(![w0,w1,depth,offsetX,offsetY,rotation].every(Number.isFinite)||w0<=0||w1<=0||depth<=0)throw new Error('Ширина и глубина должны быть положительными числами.');
+  if(![w0,w1,depth,offsetX,offsetY,rotation,uniformScale].every(Number.isFinite)||w0<=0||w1<=0||depth<=0||uniformScale<=0)throw new Error('Ширина и глубина должны быть положительными числами.');
   // Scale only the middle control point's deviation from the start/end chord.
   // 0% makes a straight strip; 100% preserves the picked bend; >100% tightens it.
   const bendPct=Number(document.getElementById('cam-strip-bend')?.value||100);
@@ -7593,6 +7598,9 @@ function camStripBuild(){
   const bendOffset=pts[1].clone().sub(chordMid);
   pts[1].copy(chordMid.addScaledVector(bendOffset,bendPct/100));
   const center=pts[0].clone().add(pts[1]).add(pts[2]).multiplyScalar(1/3);
+  // Uniformly scale path, width and depth around its centroid before rotation.
+  for(const p of pts)p.copy(center.clone().add(p.clone().sub(center).multiplyScalar(uniformScale)));
+  w0*=uniformScale;w1*=uniformScale;depth*=uniformScale;
   const cos=Math.cos(rotation),sin=Math.sin(rotation);
   for(const p of pts){
     const x=p.x-center.x,y=p.y-center.y;
@@ -7701,24 +7709,49 @@ renderer.domElement.addEventListener('pointerdown',e=>{
   if(!camStripSetPointFromEvent(e))setStatus('Щёлкни по видимой поверхности стелы.');
 },true);
 function camStripRenderPreview(){
+  let built=null,stock=null,intersection=null;
   try{
     camStripClearPreview();
-    const built=camStripBuild();
-    camStripPreviewCutter=built.cutter;
-    const g=built.cutter.geometry.clone();
-    camStripPreview=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xff9a32,transparent:true,opacity:0.48,depthWrite:false,side:THREE.DoubleSide}));
-    scene.add(camStripPreview);
-    camStripPreview.position.copy(built.cutter.position);
-    camStripPreview.quaternion.copy(built.cutter.quaternion);
-    camStripPreview.scale.copy(built.cutter.scale);
-    document.getElementById('cam-strip-status').textContent='Превью обновлено: '+(built.length*1000).toFixed(0)+' мм; ширина '+(built.widthStart*1000).toFixed(1)+'→'+(built.widthEnd*1000).toFixed(1)+' мм; глубина '+(built.depth*1000).toFixed(1)+' мм.';
+    if(!csgAvailable)throw new Error('CSG-модуль не загружен: точное превью недоступно.');
+    built=camStripBuild();
+    stock=createStellaBrush();
+    stock.updateMatrixWorld(true);
+    built.cutter.updateMatrixWorld(true);
+    const previewEvaluator=new Evaluator();
+    previewEvaluator.attributes=['position','normal','uv'];
+    previewEvaluator.useGroups=true;
+    previewEvaluator.consolidateGroups=false;
+    previewEvaluator.removeUnusedMaterials=false;
+    // Show only the cutter volume that lies inside the stone, not the
+    // external approach volume. The Boolean cutter itself remains unchanged.
+    intersection=previewEvaluator.evaluate(stock,built.cutter,INTERSECTION);
+    const source=intersection&&intersection.geometry;
+    if(!source||!source.getAttribute('position')||source.getAttribute('position').count<3)
+      throw new Error('Резец не пересекает камень на выбранной стороне.');
+    const g=source.clone();
+    const count=g.index?g.index.count:g.getAttribute('position').count;
+    g.clearGroups();g.addGroup(0,count,0);
+    camStripPreview=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xff9a32,transparent:true,opacity:0.82,depthWrite:false,side:THREE.DoubleSide}));
+    camStripPreview.renderOrder=26;
+    stellaMesh.add(camStripPreview);
+    camStripPreviewOutline=new THREE.LineSegments(new THREE.EdgesGeometry(g,12),new THREE.LineBasicMaterial({color:0xffe0b2,transparent:true,opacity:1,depthTest:false}));
+    camStripPreviewOutline.renderOrder=32;
+    stellaMesh.add(camStripPreviewOutline);
+    document.getElementById('cam-strip-status').textContent='Превью реального съёма внутри камня: '+(built.length*1000).toFixed(0)+' мм; ширина '+(built.widthStart*1000).toFixed(1)+'→'+(built.widthEnd*1000).toFixed(1)+' мм; глубина '+(built.depth*1000).toFixed(1)+' мм; масштаб '+scalePctForStatus()+'%.';
     return true;
   }catch(e){
     document.getElementById('cam-strip-status').textContent='Ошибка превью: '+e.message;
     log('[CAM STRIP PREVIEW ERROR] '+(e.stack||e.message));
+    camStripClearPreview();
     return false;
+  }finally{
+    if(intersection)disposeCSGBrush(intersection);
+    if(stock)disposeCSGBrush(stock);
+    if(built?.cutter)disposeCSGBrush(built.cutter);
   }
 }
+function scalePctForStatus(){return Number(document.getElementById('cam-strip-scale')?.value||100).toFixed(0);}
+
 document.getElementById('cam-strip-preview')?.addEventListener('click',camStripRenderPreview);
 document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
   let cutter=null;const button=document.getElementById('cam-strip-cut');
@@ -7732,10 +7765,10 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
   finally{button.disabled=false;}
 });
 let camStripPreviewActive=false;
-['cam-strip-w0','cam-strip-w1','cam-strip-depth','cam-strip-offset-x','cam-strip-offset-y','cam-strip-rotation','cam-strip-bend'].forEach(id=>{
+['cam-strip-w0','cam-strip-w1','cam-strip-depth','cam-strip-offset-x','cam-strip-offset-y','cam-strip-rotation','cam-strip-bend','cam-strip-scale'].forEach(id=>{
  const el=document.getElementById(id);
  el?.addEventListener('input',()=>{
-   if(id==='cam-strip-bend'){const v=document.getElementById('cam-strip-bend-value');if(v)v.textContent=el.value+'%';}
+   if(id==='cam-strip-bend'||id==='cam-strip-scale'){const v=document.getElementById(id+'-value');if(v)v.textContent=el.value+'%';}
    if(camStripPreview||camStripPreviewCutter)camStripRenderPreview();
  });
 });
