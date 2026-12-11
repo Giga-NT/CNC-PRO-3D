@@ -7379,30 +7379,40 @@ function camEdgeBuildCutter(){
   return {cutter,amount,frame,profile:document.getElementById('cam-edge-profile').value};
 }
 function camEdgeShowPreview(){
+  let built=null;
   try{
     if(!camEdgeSelection)throw new Error('Сначала выбери кромку.');
-    camEdgeClearVisuals();
-    const built=camEdgeBuildCutter();
+    if(camEdgePreviewObject){
+      camEdgePreviewObject.parent?.remove(camEdgePreviewObject);
+      camEdgePreviewObject.geometry.dispose();
+      camEdgePreviewObject.material.dispose();
+      camEdgePreviewObject=null;
+    }
+    built=camEdgeBuildCutter();
     const material=new THREE.MeshBasicMaterial({color:0xff6b35,transparent:true,opacity:0.38,depthWrite:false,side:THREE.DoubleSide});
     const previewGeometry=built.cutter.geometry.clone();
-    // The CSG brush uses material slot 2; the preview has one material, so
-    // collapse geometry groups to slot 0 to keep the translucent volume visible.
     const previewCount=previewGeometry.index?previewGeometry.index.count:previewGeometry.getAttribute('position').count;
-    previewGeometry.clearGroups(); previewGeometry.addGroup(0,previewCount,0);
+    previewGeometry.clearGroups();
+    previewGeometry.addGroup(0,previewCount,0);
     camEdgePreviewObject=new THREE.Mesh(previewGeometry,material);
     camEdgePreviewObject.position.copy(built.cutter.position);
     camEdgePreviewObject.quaternion.copy(built.cutter.quaternion);
     camEdgePreviewObject.scale.copy(built.cutter.scale);
-    camEdgePreviewObject.renderOrder=25; stellaMesh.add(camEdgePreviewObject);
-    // Recreate the selected-edge marker after clearing the previous preview.
-    const value=camEdgeSelection.axis+'|'+camEdgeSelection.a+'|'+camEdgeSelection.b;
-    camEdgeSelect(value);
-    document.getElementById('cam-edge-status').textContent='Превью: '+(built.profile==='chamfer'?'фаска 45°':'скругление R')+(built.amount*1000).toFixed(1)+' мм вдоль выбранной кромки. Оранжевый объём — материал под снятие.';
-    // Keep preview attached separately; camEdgeSelect only clears its own previous visuals.
-    camEdgePreviewObject.parent?.remove(camEdgePreviewObject);
+    camEdgePreviewObject.renderOrder=25;
     stellaMesh.add(camEdgePreviewObject);
-    disposeCSGBrush(built.cutter);
-  }catch(e){document.getElementById('cam-edge-status').textContent='Превью не построено: '+e.message;}
+    const profileName=built.profile==='chamfer'?'фаска 45°':'скругление R';
+    document.getElementById('cam-edge-status').textContent='Превью: '+profileName+(built.amount*1000).toFixed(1)+' мм. Выбранная кромка остаётся подсвеченной; прозрачный объём показывает снимаемый материал.';
+  }catch(e){
+    document.getElementById('cam-edge-status').textContent='Превью не построено: '+e.message;
+    if(camEdgePreviewObject){
+      camEdgePreviewObject.parent?.remove(camEdgePreviewObject);
+      camEdgePreviewObject.geometry.dispose();
+      camEdgePreviewObject.material.dispose();
+      camEdgePreviewObject=null;
+    }
+  }finally{
+    if(built?.cutter)disposeCSGBrush(built.cutter);
+  }
 }
 async function camEdgeApplyCut(){
   const button=document.getElementById('cam-edge-cut'), status=document.getElementById('cam-edge-status');
