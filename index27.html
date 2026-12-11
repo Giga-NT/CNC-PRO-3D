@@ -1049,6 +1049,8 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <input id="cam-strip-w1" type="number" min="0.1" step="0.1" value="12">
       <label>Глубина канала, мм</label>
       <input id="cam-strip-depth" type="number" min="0.1" step="0.1" value="3">
+      <label>Сила изгиба: <span id="cam-strip-bend-value">100%</span></label>
+      <input id="cam-strip-bend" type="range" min="0" max="300" step="5" value="100">
       <div class="draw-instructions">Положение и поворот после задания трёх точек:</div>
       <label>Смещение X, мм</label><input id="cam-strip-offset-x" type="number" step="1" value="0">
       <label>Смещение Y, мм</label><input id="cam-strip-offset-y" type="number" step="1" value="0">
@@ -7571,7 +7573,7 @@ function camStripBuild(){
   if(!stellaMesh||camStripPoints.length!==3)throw new Error('Поставь три точки: начало, изгиб и конец.');
   const bounds=camEndGetBounds();if(!bounds)throw new Error('Нет активной модели.');
   const side=document.getElementById('cam-strip-side').value;
-  const z=side==='front'?bounds.min.z:bounds.max.z;
+  const z=side==='front'?bounds.max.z:bounds.min.z;
   const pts=camStripPoints.map(p=>new THREE.Vector3(p.x,p.y,z));
   const curve=new THREE.QuadraticBezierCurve3(pts[0],pts[1],pts[2]);
   let length=curve.getLength();
@@ -7583,6 +7585,13 @@ function camStripBuild(){
   const offsetY=Number(document.getElementById('cam-strip-offset-y')?.value||0)*0.001;
   const rotation=Number(document.getElementById('cam-strip-rotation')?.value||0)*Math.PI/180;
   if(![w0,w1,depth,offsetX,offsetY,rotation].every(Number.isFinite)||w0<=0||w1<=0||depth<=0)throw new Error('Ширина и глубина должны быть положительными числами.');
+  // Scale only the middle control point's deviation from the start/end chord.
+  // 0% makes a straight strip; 100% preserves the picked bend; >100% tightens it.
+  const bendPct=Number(document.getElementById('cam-strip-bend')?.value||100);
+  if(!Number.isFinite(bendPct)||bendPct<0)throw new Error('Сила изгиба должна быть неотрицательной.');
+  const chordMid=pts[0].clone().add(pts[2]).multiplyScalar(0.5);
+  const bendOffset=pts[1].clone().sub(chordMid);
+  pts[1].copy(chordMid.addScaledVector(bendOffset,bendPct/100));
   const center=pts[0].clone().add(pts[1]).add(pts[2]).multiplyScalar(1/3);
   const cos=Math.cos(rotation),sin=Math.sin(rotation);
   for(const p of pts){
@@ -7620,7 +7629,7 @@ function camStripBuild(){
   }
   const rings= Math.max(32,Math.min(720,Math.ceil(length/0.002)));
   const positions=[],indices=[];
-  const inward=side==='front'?1:-1;
+  const inward=side==='front'?-1:1;
   for(let i=0;i<=rings;i++){
     const t=i/rings, p=curveForSweep.getPoint(t), tangent=curveForSweep.getTangent(t).normalize();
     const lateral=new THREE.Vector3(-tangent.y,tangent.x,0).normalize();
@@ -7673,8 +7682,8 @@ function camStripSetPointFromEvent(e){
   if(!hits.length)return false;
   const local=stellaMesh.worldToLocal(hits[0].point.clone());
   const b=camEndGetBounds(), side=document.getElementById('cam-strip-side').value;
-  // Corrected model convention: the visible/front face is -Z; the reverse face is +Z.
-  local.z=side==='front'?b.min.z:b.max.z;
+  // The established model convention: front face is +Z; reverse face is -Z.
+  local.z=side==='front'?b.max.z:b.min.z;
   camStripPoints.push(local);
   const st=document.getElementById('cam-strip-status');
   st.textContent='Точка '+camStripPoints.length+'/3 задана. '+(camStripPoints.length===3?'Можно строить превью.':'Щёлкни следующую точку на поверхности.');
@@ -7723,9 +7732,10 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
   finally{button.disabled=false;}
 });
 let camStripPreviewActive=false;
-['cam-strip-w0','cam-strip-w1','cam-strip-depth','cam-strip-offset-x','cam-strip-offset-y','cam-strip-rotation'].forEach(id=>{
+['cam-strip-w0','cam-strip-w1','cam-strip-depth','cam-strip-offset-x','cam-strip-offset-y','cam-strip-rotation','cam-strip-bend'].forEach(id=>{
  const el=document.getElementById(id);
  el?.addEventListener('input',()=>{
+   if(id==='cam-strip-bend'){const v=document.getElementById('cam-strip-bend-value');if(v)v.textContent=el.value+'%';}
    if(camStripPreview||camStripPreviewCutter)camStripRenderPreview();
  });
 });
