@@ -7467,13 +7467,17 @@ function camEdgeOrderMeshPath(edges){
   return {points,edges:ordered,length};
 }
 function camEdgeGetProfilePoints(profile,amount){
-  const pts=[[0,0]],steps=32;
+  // Profile coordinates are positive along BOTH inward face directions.
+  // This makes the cutter remove the material wedge between the two faces.
+  const pts=[[0,0]],steps=24;
   if(profile==='chamfer')pts.push([amount,0],[0,amount]);
   else if(profile==='roundover'){
     pts.push([amount,0]);
-    for(let i=1;i<=steps;i++){const a=-Math.PI/2-(Math.PI/2)*(i/steps);pts.push([amount+Math.cos(a)*amount,amount+Math.sin(a)*amount]);}
+    for(let i=1;i<=steps;i++){
+      const a=(Math.PI/2)*(i/steps);
+      pts.push([amount*Math.cos(a),amount*Math.sin(a)]);
+    }
   }else throw new Error('Для криволинейной кромки сейчас доступны только фаска и радиусное скругление.');
-  if(pts.length>3&&Math.hypot(pts[pts.length-1][0]-pts[0][0],pts[pts.length-1][1]-pts[0][1])<1e-9)pts.pop();
   return pts;
 }
 function camEdgeBuildMeshCutter(){
@@ -7483,45 +7487,49 @@ function camEdgeBuildMeshCutter(){
   if(!(amount>0))throw new Error('Размер профиля должен быть больше нуля.');
   const profile=document.getElementById('cam-edge-profile').value;
   const profilePts=camEdgeGetProfilePoints(profile,amount);
-  const bounds=camEndGetBounds(),center=bounds.getCenter(new THREE.Vector3());
-  const samples=[];
-  const maxStep=Math.max(amount*0.35,0.0005);
+  const samples=[],sampleEdges=[];
+  const maxStep=Math.max(amount*0.2,0.00025);
   for(let i=0;i<path.points.length-1;i++){
     const a=path.points[i],b=path.points[i+1],len=a.distanceTo(b),n=Math.max(1,Math.ceil(len/maxStep));
-    for(let j=0;j<n;j++)samples.push(a.clone().lerp(b,j/n));
+    for(let j=0;j<n;j++){
+      samples.push(a.clone().lerp(b,j/n));
+      sampleEdges.push(path.edges[i]);
+    }
   }
   samples.push(path.points[path.points.length-1].clone());
-  const positions=[],indices=[],frames=[];
-  let previousU=null;
+  sampleEdges.push(path.edges[path.edges.length-1]);
+  if(samples.length<2)throw new Error('Недостаточно точек для построения траектории резца.');
+  const positions=[],indices=[];
+  let previousA=null,previousB=null;
   for(let i=0;i<samples.length;i++){
     const tangent=(i===0?samples[1].clone().sub(samples[0]):i===samples.length-1?samples[i].clone().sub(samples[i-1]):samples[i+1].clone().sub(samples[i-1])).normalize();
-    const edge=path.edges[Math.min(path.edges.length-1,Math.floor(i*(path.edges.length/(samples.length-1))))];
-    // For a manifold solid edge, the sum of its adjacent outward face normals
-    // gives a much better local exterior direction than the global AABB center.
-    // The cutter must travel in the opposite direction, into the stock.
-    let outward=new THREE.Vector3();
-    if(edge?.normals?.length){
-      const reference=edge.normals[0];
-      for(const normal of edge.normals){
-        const aligned=normal.clone();
-        if(aligned.dot(reference)<0)aligned.negate();
-        outward.add(aligned);
-      }
+    const edge=sampleEdges[i];
+    if(!edge||!edge.normals||edge.normals.length<2){
+      throw new Error('У выбранного сегмента нет двух соседних граней. Для открытой границы безопасное направление резания пока не определено.');
     }
-    let inward=outward.lengthSq()>1e-12?outward.negate():center.clone().sub(samples[i]);
-    inward.addScaledVector(tangent,-inward.dot(tangent));
-    if(inward.lengthSq()<1e-12){
-      inward=center.clone().sub(samples[i]);
-      inward.addScaledVector(tangent,-inward.dot(tangent));
+    // Pick the two most different adjacent face normals. These are the two
+    // faces meeting at the physical edge; their inward directions define the
+    // cutter cross-section. Do NOT infer this from the global bounding box.
+    let n0=null,n1=null,minDot=Infinity;
+    for(let a=0;a<edge.normals.length;a++)for(let b=a+1;b<edge.normals.length;b++){
+      const dot=edge.normals[a].dot(edge.normals[b]);
+      if(dot<minDot){minDot=dot;n0=edge.normals[a];n1=edge.normals[b];}
     }
-    if(inward.lengthSq()<1e-12)throw new Error('Не удалось определить направление внутрь материала для выбранной кромки.');
-    inward.normalize();
-    if(previousU){if(inward.dot(previousU)<0)inward.negate();inward.addScaledVector(tangent,-inward.dot(tangent)).normalize();}
-    const side=new THREE.Vector3().crossVectors(tangent,inward).normalize();
-    if(side.lengthSq()<1e-12)throw new Error('Не удалось построить устойчивую систему координат вдоль кромки.');
-    previousU=inward.clone();frames.push({tangent,inward,side});
+    if(!n0||!n1||minDot>Math.cos(24*Math.PI/180)){
+      throw new Error('Не удалось определить две отдельные грани выбранной кромки.');
+    }
+    const axisA=n0.clone().negate();
+    const axisB=n1.clone().negate();
+    axisA.addScaledVector(tangent,-axisA.dot(tangent));
+    axisB.addScaledVector(tangent,-axisB.dot(tangent));
+    if(axisA.lengthSq()<1e-10||axisB.lengthSq()<1e-10)throw new Error('Нестабильная ориентация граней вдоль выбранной кромки.');
+    axisA.normalize();axisB.normalize();
+    // Keep each axis on the same side of the edge along the whole sweep.
+    if(previousA&&axisA.dot(previousA)<0)axisA.negate();
+    if(previousB&&axisB.dot(previousB)<0)axisB.negate();
+    previousA=axisA.clone();previousB=axisB.clone();
     for(const [x,y] of profilePts){
-      const v=samples[i].clone().addScaledVector(inward,x).addScaledVector(side,y);
+      const v=samples[i].clone().addScaledVector(axisA,x).addScaledVector(axisB,y);
       positions.push(v.x,v.y,v.z);
     }
   }
@@ -7531,9 +7539,9 @@ function camEdgeBuildMeshCutter(){
     indices.push(a,b,d,b,c,d);
   }
   const cap=THREE.ShapeUtils.triangulateShape(profilePts.map(p=>new THREE.Vector2(p[0],p[1])),[]);
-  for(const tri of cap){indices.push(tri[0],tri[2],tri[1]);}
+  for(const tri of cap)indices.push(tri[0],tri[2],tri[1]);
   const offset=(samples.length-1)*ring;
-  for(const tri of cap){indices.push(offset+tri[0],offset+tri[1],offset+tri[2]);}
+  for(const tri of cap)indices.push(offset+tri[0],offset+tri[1],offset+tri[2]);
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   geometry.setIndex(indices);geometry.addGroup(0,indices.length,0);
@@ -7542,7 +7550,6 @@ function camEdgeBuildMeshCutter(){
   geometry.dispose();cutter.updateMatrixWorld(true);
   return {cutter,amount,profile,path};
 }
-
 function camEdgeShowPreview(){
   let built=null, stock=null, intersection=null;
   try{
