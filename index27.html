@@ -959,7 +959,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         <button type="button" id="cam-edge-preview" class="primary">Показать объём обработки</button>
         <button type="button" id="cam-edge-cut" class="danger">Обработать кромку</button>
       </div>
-      <div class="draw-instructions">Первый этап поддерживает скругление и фаску на прямоугольной заготовке. Превью показывает тот же замкнутый режущий объём, который передаётся в Boolean. Это геометрическая операция, не G-code и не симуляция реальной кинематики станка.</div>
+      <div class="draw-instructions">Выбор прямых кромок рассчитан на плоскую прямоугольную стелу; координаты компенсируют фаску. Превью показывает только фактическое пересечение резца с материалом. Арочные и произвольные контуры пока требуют отдельного выбора по реальной сетке — габаритные прямоугольники для них не используются. Это геометрическая Boolean-операция, не G-code.</div>
     </div>
 
     <div id="cam-zones-panel" style="display:none!important" aria-hidden="true">
@@ -7288,11 +7288,26 @@ function camEdgeParseSelection(value){
 function camEdgeGetFrame(sel,bounds){
   const start=bounds.min.clone(), end=bounds.max.clone();
   const axes=['x','y','z'].filter(a=>a!==sel.axis);
-  start[sel.axis]=bounds.min[sel.axis]; end[sel.axis]=bounds.max[sel.axis];
-  start[sel.aAxis]=end[sel.aAxis]=sel.aSign>0?bounds.max[sel.aAxis]:bounds.min[sel.aAxis];
-  start[sel.bAxis]=end[sel.bAxis]=sel.bSign>0?bounds.max[sel.bAxis]:bounds.min[sel.bAxis];
+  // CAM edge selectors are for a flat rectangular profile. Curved/custom
+  // silhouettes must be picked from the actual mesh contour, not its AABB.
+  if(params.topShape!=='flat'||isCustomProfile||useLoft){
+    return {start,end,length:0,axes,valid:false,reason:'Для арочной/профильной детали нужна выборка реального контура, а не прямого ребра по габаритам.'};
+  }
+  const bevel=Math.max(0,params.bevel||0);
+  const bevelSize=bevel>0.0001?Math.min(bevel,Math.min(params.width,params.height)*0.25):0;
+  const bevelThickness=bevel>0.0001?Math.min(bevel,Math.max(0,params.depth*0.45)):0;
+  // A beveled extrusion has no straight Z-directed corner edge: it is a
+  // rounded contour transition. Do not invent one from the bounding box.
+  if(sel.axis==='z'&&bevelSize>0){
+    return {start,end,length:0,axes,valid:false,reason:'На скруглённой заготовке прямое ребро Z отсутствует. Выбери реальную кромку контура.'};
+  }
+  start[sel.aAxis]=end[sel.aAxis]=(sel.aSign>0?bounds.max[sel.aAxis]:bounds.min[sel.aAxis])-(sel.aSign>0?1:-1)*(sel.aAxis==='z'?bevelThickness:bevelSize);
+  start[sel.bAxis]=end[sel.bAxis]=(sel.bSign>0?bounds.max[sel.bAxis]:bounds.min[sel.bAxis])-(sel.bSign>0?1:-1)*(sel.bAxis==='z'?bevelThickness:bevelSize);
+  const endTrim=sel.axis==='z'?bevelThickness:bevelSize;
+  start[sel.axis]=bounds.min[sel.axis]+endTrim;
+  end[sel.axis]=bounds.max[sel.axis]-endTrim;
   const length=end[sel.axis]-start[sel.axis];
-  return {start,end,length,axes};
+  return {start,end,length,axes,valid:length>1e-6,bevelSize,bevelThickness};
 }
 function camEdgeClearSelection(message='Выделение снято. Можно вращать модель ЛКМ.'){
   camEdgeClearVisuals();
@@ -7311,6 +7326,7 @@ function camEdgeSelect(value){
   if(!bounds)return;
   camEdgeClearVisuals(); camEdgeSelection=sel;
   const frame=camEdgeGetFrame(sel,bounds);
+  if(!frame.valid){camEdgeSelection=null;document.getElementById('cam-edge-status').textContent=frame.reason||'Не удалось определить реальную кромку.';return;}
   const mid=frame.start.clone().add(frame.end).multiplyScalar(0.5);
   const radius=Math.max(Math.min(frame.length*0.0015,0.0012),0.00035);
   const geo=new THREE.CylinderGeometry(radius,radius,frame.length,10,1,true);
@@ -7318,12 +7334,13 @@ function camEdgeSelect(value){
   mesh.position.copy(mid);
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(sel.axis==='x'?1:0,sel.axis==='y'?1:0,sel.axis==='z'?1:0));
   mesh.renderOrder=30; stellaMesh.add(mesh); camEdgeHighlight=mesh;
-  document.getElementById('cam-edge-status').textContent='Выбрана кромка '+sel.axis.toUpperCase()+' · '+sel.a+' / '+sel.b+' · длина '+(frame.length*1000).toFixed(1)+' мм.';
+  document.getElementById('cam-edge-status').textContent='Выбрана реальная кромка '+sel.axis.toUpperCase()+' · '+sel.a+' / '+sel.b+' · длина '+(frame.length*1000).toFixed(1)+' мм. Компенсация фаски учтена.';
   document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.classList.toggle('active-tool',btn.dataset.camEdge===value));
 }
 function camEdgeBuildCutter(){
   if(!stellaMesh||!camEdgeSelection)throw new Error('Сначала выбери кромку.');
   const sel=camEdgeSelection, bounds=camEndGetBounds(), frame=camEdgeGetFrame(sel,bounds);
+  if(!frame.valid)throw new Error(frame.reason||'Выбранная кромка не существует в реальной геометрии.');
   const amount=readSlider('cam-edge-size',4)*0.001;
   const minDim=Math.min(bounds.max.x-bounds.min.x,bounds.max.y-bounds.min.y,bounds.max.z-bounds.min.z);
   if(amount<=0||amount*1.05>=minDim)throw new Error('Размер профиля слишком велик для этой заготовки.');
@@ -7392,11 +7409,11 @@ function camEdgeBuildCutter(){
       p.needsUpdate=true;
     }
   }
-  const origin=frame.start.clone();
-  origin[sel.axis]-=amount;
-  const corner=origin.clone();
-  corner[sel.aAxis]=sel.aSign>0?bounds.max[sel.aAxis]:bounds.min[sel.aAxis];
-  corner[sel.bAxis]=sel.bSign>0?bounds.max[sel.bAxis]:bounds.min[sel.bAxis];
+  // frame.start is the measured edge line after bevel compensation.
+  // Keep its cross-section coordinates: overwriting them with AABB extrema
+  // was pushing the cutter back outside the real beveled stock.
+  const corner=frame.start.clone();
+  corner[sel.axis]-=amount;
   geometry.translate(corner.x,corner.y,corner.z);
   geometry.computeVertexNormals(); geometry.computeBoundingBox(); geometry.computeBoundingSphere();
 
@@ -7421,34 +7438,53 @@ function camEdgeBuildCutter(){
   return {cutter,amount,frame,profile,overlap};
 }
 function camEdgeShowPreview(){
-  let built=null;
+  let built=null, stock=null, intersection=null;
   try{
     if(!camEdgeSelection)throw new Error('Сначала выбери кромку.');
     camEdgeClearPreview();
     built=camEdgeBuildCutter();
-    const material=new THREE.MeshBasicMaterial({color:0xff762e,transparent:true,opacity:0.58,depthWrite:false,side:THREE.DoubleSide});
-    const previewGeometry=built.cutter.geometry.clone();
+    if(!csgAvailable)throw new Error('CSG-модуль не загружен: точное превью пересечения недоступно.');
+    // Preview the actual removed volume (stock ∩ cutter), not the full cutter
+    // hanging outside the part. Use a private evaluator so preview cannot alter
+    // the production evaluator or the source mesh.
+    stock=createStellaBrush();
+    stock.updateMatrixWorld(true);
+    built.cutter.updateMatrixWorld(true);
+    const previewEvaluator=new Evaluator();
+    previewEvaluator.attributes=['position','normal','uv'];
+    previewEvaluator.useGroups=true;
+    previewEvaluator.consolidateGroups=false;
+    previewEvaluator.removeUnusedMaterials=false;
+    intersection=previewEvaluator.evaluate(stock,built.cutter,INTERSECTION);
+    const sourceGeometry=intersection&&intersection.geometry;
+    if(!sourceGeometry||!sourceGeometry.getAttribute('position')||sourceGeometry.getAttribute('position').count<3){
+      throw new Error('Реального пересечения резца с материалом нет. Проверь ось и размер профиля.');
+    }
+    const previewGeometry=sourceGeometry.clone();
     const previewCount=previewGeometry.index?previewGeometry.index.count:previewGeometry.getAttribute('position').count;
     previewGeometry.clearGroups();
     previewGeometry.addGroup(0,previewCount,0);
-    camEdgePreviewObject=new THREE.Mesh(previewGeometry,material);
-    camEdgePreviewObject.position.copy(built.cutter.position);
-    camEdgePreviewObject.quaternion.copy(built.cutter.quaternion);
-    camEdgePreviewObject.scale.copy(built.cutter.scale);
-    camEdgePreviewObject.renderOrder=25;
+    camEdgePreviewObject=new THREE.Mesh(previewGeometry,new THREE.MeshBasicMaterial({
+      color:0xff8a24,transparent:true,opacity:0.82,depthWrite:false,side:THREE.DoubleSide
+    }));
+    camEdgePreviewObject.renderOrder=26;
     stellaMesh.add(camEdgePreviewObject);
-    camEdgePreviewOutline=new THREE.LineSegments(new THREE.EdgesGeometry(previewGeometry,18),new THREE.LineBasicMaterial({color:0xffd5a6,transparent:true,opacity:0.98,depthTest:false}));
-    camEdgePreviewOutline.position.copy(camEdgePreviewObject.position);
-    camEdgePreviewOutline.quaternion.copy(camEdgePreviewObject.quaternion);
-    camEdgePreviewOutline.scale.copy(camEdgePreviewObject.scale);
-    camEdgePreviewOutline.renderOrder=31;
+    camEdgePreviewOutline=new THREE.LineSegments(
+      new THREE.EdgesGeometry(previewGeometry,12),
+      new THREE.LineBasicMaterial({color:0xffe0b2,transparent:true,opacity:1,depthTest:false})
+    );
+    camEdgePreviewOutline.renderOrder=32;
     stellaMesh.add(camEdgePreviewOutline);
+    const bb=previewGeometry.boundingBox||previewGeometry.computeBoundingBox();
+    const cutSize=new THREE.Vector3();bb.getSize(cutSize);
     const names={roundover:'радиусное скругление',chamfer:'фаска 45°',ogee:'S-образная калёвка',step:'ступенчатый профиль','v-groove':'V-желоб',cove:'галтельный профиль'};
-    document.getElementById('cam-edge-status').textContent='Превью: '+names[built.profile]+' · '+(built.amount*1000).toFixed(1)+' мм. Контрастный контур показывает форму режущего объёма.';
+    document.getElementById('cam-edge-status').textContent='Реальный объём съёма: '+names[built.profile]+' · '+(built.amount*1000).toFixed(1)+' мм. Показана только часть резца внутри материала; габарит пересечения '+cutSize.toArray().map(v=>(v*1000).toFixed(1)).join(' × ')+' мм.';
   }catch(e){
     document.getElementById('cam-edge-status').textContent='Превью не построено: '+e.message;
     camEdgeClearPreview();
   }finally{
+    if(intersection)disposeCSGBrush(intersection);
+    if(stock)disposeCSGBrush(stock);
     if(built?.cutter)disposeCSGBrush(built.cutter);
   }
 }
