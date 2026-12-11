@@ -927,7 +927,9 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
 
     <div id="cam-edge-profile-panel" style="margin-top:8px;padding:10px;border:1px solid #0ea5e9;border-radius:8px">
       <h3>🪚 CAM — профилирование кромок</h3>
-      <div class="draw-instructions">Выбери одно из 12 рёбер прямоугольной стелы. Оранжевым выделяется выбранная кромка, полупрозрачная деталь показывает объём, который будет снят профильной фрезой.</div>
+      <div class="draw-instructions">Для прямоугольной стелы доступны 12 типовых рёбер. Для арочных и фигурных деталей включи выбор по реальной геометрии.</div>
+      <button type="button" id="cam-edge-pick-mesh" class="primary" style="width:100%;margin:7px 0">Выбрать кромку на модели</button>
+      <div class="draw-instructions">В режиме выбора щёлкни рядом с видимым ребром детали. Будет выделена связная цепочка реальных рёбер сетки. Esc или кнопка снятия выделения отменяет режим.</div>
       <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0">
         <button type="button" data-cam-edge="x|y-|z-" class="cam-edge-select">X · низ/зад</button>
         <button type="button" data-cam-edge="x|y-|z+" class="cam-edge-select">X · низ/перед</button>
@@ -7275,7 +7277,7 @@ document.getElementById('cam-end-export').addEventListener('click',()=>document.
 /* ============================================================
    CAM EDGE PROFILING — rectangular stock, 12 selectable edges
    ============================================================ */
-let camEdgeSelection=null, camEdgeHighlight=null, camEdgePreviewObject=null, camEdgePreviewOutline=null;
+let camEdgeSelection=null, camEdgeHighlight=null, camEdgePreviewObject=null, camEdgePreviewOutline=null, camEdgeMeshPickMode=false, camEdgeMeshSelection=null;
 function camEdgeClearVisuals(){
   if(camEdgeHighlight){camEdgeHighlight.parent?.remove(camEdgeHighlight);camEdgeHighlight.geometry.dispose();camEdgeHighlight.material.dispose();camEdgeHighlight=null;}
   if(camEdgePreviewObject){camEdgePreviewObject.parent?.remove(camEdgePreviewObject);camEdgePreviewObject.geometry.dispose();camEdgePreviewObject.material.dispose();camEdgePreviewObject=null;}
@@ -7301,6 +7303,10 @@ function camEdgeGetFrame(sel,bounds){
 function camEdgeClearSelection(message='Выделение снято. Можно вращать модель ЛКМ.'){
   camEdgeClearVisuals();
   camEdgeSelection=null;
+  camEdgeMeshSelection=null;
+  camEdgeMeshPickMode=false;
+  const pickButton=document.getElementById('cam-edge-pick-mesh');
+  if(pickButton)pickButton.classList.remove('active-tool');
   document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.classList.remove('active-tool'));
   const status=document.getElementById('cam-edge-status');
   if(status)status.textContent=message;
@@ -7501,6 +7507,112 @@ async function camEdgeApplyCut(){
     log('[CAM EDGE] '+(e.stack||e.message));
   }finally{button.disabled=false;}
 }
+
+// Build sharp-feature edges from the actual triangle mesh. Coplanar triangulation
+// diagonals are discarded by the dihedral-angle threshold.
+function camEdgeGetFeatureComponents(mesh,angleDeg=24){
+  const g=mesh.geometry, pos=g.getAttribute('position'), index=g.getIndex();
+  if(!pos)return [];
+  const edgeMap=new Map();
+  const vertexKey=(i)=>[pos.getX(i),pos.getY(i),pos.getZ(i)].map(v=>Math.round(v*1e5)).join(',');
+  const triCount=Math.floor((index?index.count:pos.count)/3);
+  for(let f=0;f<triCount;f++){
+    const ids=[0,1,2].map(k=>index?index.getX(f*3+k):f*3+k);
+    const a=new THREE.Vector3().fromBufferAttribute(pos,ids[0]);
+    const b=new THREE.Vector3().fromBufferAttribute(pos,ids[1]);
+    const c=new THREE.Vector3().fromBufferAttribute(pos,ids[2]);
+    const n=new THREE.Vector3().subVectors(b,a).cross(new THREE.Vector3().subVectors(c,a));
+    if(n.lengthSq()<1e-18)continue;
+    n.normalize();
+    for(let k=0;k<3;k++){
+      const i0=ids[k],i1=ids[(k+1)%3],k0=vertexKey(i0),k1=vertexKey(i1);
+      const key=k0<k1?k0+'|'+k1:k1+'|'+k0;
+      if(!edgeMap.has(key))edgeMap.set(key,{key,k0,k1,i0,i1,normals:[]});
+      edgeMap.get(key).normals.push(n.clone());
+    }
+  }
+  const cos=Math.cos(angleDeg*Math.PI/180);
+  const sharp=[];
+  for(const e of edgeMap.values()){
+    if(e.normals.length<2)continue;
+    let isSharp=false;
+    for(let i=0;i<e.normals.length&&!isSharp;i++)for(let j=i+1;j<e.normals.length;j++){
+      if(e.normals[i].dot(e.normals[j])<cos){isSharp=true;break;}
+    }
+    if(isSharp)sharp.push(e);
+  }
+  const byVertex=new Map();
+  sharp.forEach((e,i)=>{e.id=i;[e.k0,e.k1].forEach(k=>{if(!byVertex.has(k))byVertex.set(k,[]);byVertex.get(k).push(i);});});
+  const seen=new Set(), components=[];
+  for(const edge of sharp){
+    if(seen.has(edge.id))continue;
+    const queue=[edge.id], ids=[];seen.add(edge.id);
+    while(queue.length){
+      const id=queue.pop(),e=sharp[id];ids.push(id);
+      for(const k of [e.k0,e.k1])for(const next of byVertex.get(k)||[])if(!seen.has(next)){seen.add(next);queue.push(next);}
+    }
+    components.push(ids.map(id=>sharp[id]));
+  }
+  return components;
+}
+function camEdgePickMeshAtEvent(e){
+  if(!stellaMesh||!camEdgeMeshPickMode)return;
+  const rect=renderer.domElement.getBoundingClientRect();
+  pointerNDC.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
+  raycaster.setFromCamera(pointerNDC,camera);
+  const hits=raycaster.intersectObject(stellaMesh,false);
+  if(!hits.length)return;
+  const components=camEdgeGetFeatureComponents(stellaMesh);
+  let best=null,bestD=Infinity;
+  const project=(x,y,z)=>{
+    const v=new THREE.Vector3(x,y,z).applyMatrix4(stellaMesh.matrixWorld).project(camera);
+    return {x:rect.left+(v.x+1)*0.5*rect.width,y:rect.top+(1-v.y)*0.5*rect.height,z:v.z};
+  };
+  for(const comp of components)for(const edge of comp){
+    const a=project(stellaMesh.geometry.attributes.position.getX(edge.i0),stellaMesh.geometry.attributes.position.getY(edge.i0),stellaMesh.geometry.attributes.position.getZ(edge.i0));
+    const b=project(stellaMesh.geometry.attributes.position.getX(edge.i1),stellaMesh.geometry.attributes.position.getY(edge.i1),stellaMesh.geometry.attributes.position.getZ(edge.i1));
+    if(a.z>1&&b.z>1)continue;
+    const dx=b.x-a.x,dy=b.y-a.y,den=dx*dx+dy*dy||1;
+    const u=Math.max(0,Math.min(1,((e.clientX-a.x)*dx+(e.clientY-a.y)*dy)/den));
+    const d=Math.hypot(e.clientX-(a.x+u*dx),e.clientY-(a.y+u*dy));
+    if(d<bestD){bestD=d;best=comp;}
+  }
+  if(!best||bestD>28){
+    document.getElementById('cam-edge-status').textContent='Рядом с курсором не найдено резкое ребро сетки. Приблизь модель и щёлкни ближе к кромке.';
+    return;
+  }
+  camEdgeClearVisuals();
+  camEdgeSelection=null;
+  camEdgeMeshSelection=best;
+  const coords=[];
+  let total=0;
+  for(const edge of best){
+    const p=stellaMesh.geometry.attributes.position;
+    const a=new THREE.Vector3(p.getX(edge.i0),p.getY(edge.i0),p.getZ(edge.i0));
+    const b=new THREE.Vector3(p.getX(edge.i1),p.getY(edge.i1),p.getZ(edge.i1));
+    coords.push(a.x,a.y,a.z,b.x,b.y,b.z);total+=a.distanceTo(b);
+  }
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
+  camEdgeHighlight=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0xff9f1c,depthTest:false,transparent:true,opacity:1}));
+  camEdgeHighlight.renderOrder=35;stellaMesh.add(camEdgeHighlight);
+  camEdgeMeshPickMode=false;
+  document.getElementById('cam-edge-pick-mesh').classList.remove('active-tool');
+  document.getElementById('cam-edge-status').textContent='Выбран участок реальной геометрии: '+best.length+' сегментов · длина '+(total*1000).toFixed(1)+' мм. Это контур сетки; профильный проход вдоль кривой — следующий этап.';
+}
+document.getElementById('cam-edge-pick-mesh').addEventListener('click',()=>{
+  camEdgeClearSelection('Режим выбора реальной кромки включён. Щёлкни рядом с ребром модели.');
+  camEdgeMeshPickMode=true;
+  document.getElementById('cam-edge-pick-mesh').classList.add('active-tool');
+});
+renderer.domElement.addEventListener('pointerdown',e=>{
+  if(!camEdgeMeshPickMode||e.button!==0)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  camEdgePickMeshAtEvent(e);
+},true);
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&camEdgeMeshPickMode)camEdgeClearSelection('Выбор кромки отменён.');
+});
+
 document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.addEventListener('click',()=>camEdgeSelect(btn.dataset.camEdge)));
 document.getElementById('cam-edge-clear').addEventListener('click',()=>camEdgeClearSelection());
 function camEdgeClearPreview(){
