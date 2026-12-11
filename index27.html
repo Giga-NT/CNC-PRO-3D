@@ -1039,6 +1039,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <div class="draw-instructions">Три клика по лицевой стороне: начало, точка изгиба, конец. Затем построй превью и вырежи канал.</div>
       <div class="btn-row">
         <button type="button" id="cam-strip-start" class="primary" style="flex:1">＋ Задать полосу на модели</button>
+        <button type="button" id="cam-strip-cancel" class="danger">Отмена</button>
         <button type="button" id="cam-strip-reset">Сбросить</button>
       </div>
       <label>Сторона</label>
@@ -1275,7 +1276,7 @@ workspaceGroups.forEach((group) => {
 });
 
 document.querySelectorAll('#cam-endmill-panel, #cam-strip-panel, #cam-edge-profile-panel').forEach(panel=>{
-  panel.classList.add('cam-subpanel');
+  panel.classList.add('control-group','cam-subpanel');
   const heading=panel.querySelector(':scope > h3');
   if(!heading)return;
   heading.setAttribute('title','Нажмите, чтобы свернуть или раскрыть CAM-инструмент');
@@ -7573,6 +7574,13 @@ function camStripClearPreview(){
   if(camStripPreviewOutline){camStripPreviewOutline.parent?.remove(camStripPreviewOutline);camStripPreviewOutline.geometry.dispose();camStripPreviewOutline.material.dispose();camStripPreviewOutline=null;}
   if(camStripPreviewCutter){disposeCSGBrush(camStripPreviewCutter);camStripPreviewCutter=null;}
 }
+function camStripCancel(){
+  const wasDrawing=camStripMode;
+  camStripMode=false;
+  document.getElementById('cam-strip-start')?.classList.remove('active-tool');
+  if(wasDrawing){camStripPoints=[];document.getElementById('cam-strip-status').textContent='Построение отменено. Существующий CAM-объект, если он был создан, не изменён.';}
+  else document.getElementById('cam-strip-status').textContent='Нет активного построения для отмены.';
+}
 function camStripReset(message='Полоса сброшена.'){
   camStripMode=false;camStripPoints=[];camStripEntityReady=false;camStripClearPreview();
   document.getElementById('cam-strip-start')?.classList.remove('active-tool');
@@ -7708,6 +7716,7 @@ document.getElementById('cam-strip-start')?.addEventListener('click',()=>{
   camStripReset('Режим задания полосы: щёлкни начало, затем точку изгиба и конец.');
   camStripMode=true;document.getElementById('cam-strip-start')?.classList.add('active-tool');
 });
+document.getElementById('cam-strip-cancel')?.addEventListener('click',camStripCancel);
 document.getElementById('cam-strip-reset')?.addEventListener('click',()=>camStripReset());
 renderer.domElement.addEventListener('pointerdown',e=>{
   if(!camStripMode||e.button!==0)return;
