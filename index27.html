@@ -925,6 +925,38 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <div class="draw-instructions">Для прямоугольной заготовки обработка торца сейчас моделируется как снятие ровного слоя по всей выбранной плоскости. Линии показывают растровые проходы. Это первый простой face-milling сценарий, не симуляция кинематики и не G-code.</div>
     </div>
 
+    <div id="cam-edge-profile-panel" style="margin-top:8px;padding:10px;border:1px solid #0ea5e9;border-radius:8px">
+      <h3>🪚 CAM — профилирование кромок</h3>
+      <div class="draw-instructions">Выбери одно из 12 рёбер прямоугольной стелы. Оранжевым выделяется выбранная кромка, полупрозрачная деталь показывает объём, который будет снят профильной фрезой.</div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0">
+        <button type="button" data-cam-edge="x|y-|z-" class="cam-edge-select">X · низ/зад</button>
+        <button type="button" data-cam-edge="x|y-|z+" class="cam-edge-select">X · низ/перед</button>
+        <button type="button" data-cam-edge="x|y+|z-" class="cam-edge-select">X · верх/зад</button>
+        <button type="button" data-cam-edge="x|y+|z+" class="cam-edge-select">X · верх/перед</button>
+        <button type="button" data-cam-edge="y|x-|z-" class="cam-edge-select">Y · лев/зад</button>
+        <button type="button" data-cam-edge="y|x-|z+" class="cam-edge-select">Y · лев/перед</button>
+        <button type="button" data-cam-edge="y|x+|z-" class="cam-edge-select">Y · прав/зад</button>
+        <button type="button" data-cam-edge="y|x+|z+" class="cam-edge-select">Y · прав/перед</button>
+        <button type="button" data-cam-edge="z|x-|y-" class="cam-edge-select">Z · лев/низ</button>
+        <button type="button" data-cam-edge="z|x-|y+" class="cam-edge-select">Z · лев/верх</button>
+        <button type="button" data-cam-edge="z|x+|y-" class="cam-edge-select">Z · прав/низ</button>
+        <button type="button" data-cam-edge="z|x+|y+" class="cam-edge-select">Z · прав/верх</button>
+      </div>
+      <div id="cam-edge-status" class="draw-instructions">Ребро не выбрано.</div>
+      <label>Профиль фрезы</label>
+      <select id="cam-edge-profile" style="width:100%">
+        <option value="roundover">Радиусная — скругление кромки</option>
+        <option value="chamfer">Фасочная — 45°</option>
+      </select>
+      <label>Радиус / глубина профиля, мм <span class="val" id="cam-edge-size-val">4</span></label>
+      <input type="range" id="cam-edge-size" min="0.5" max="20" step="0.5" value="4">
+      <div class="btn-row" style="margin-top:7px">
+        <button type="button" id="cam-edge-preview" class="primary">Показать объём обработки</button>
+        <button type="button" id="cam-edge-cut" class="danger">Обработать кромку</button>
+      </div>
+      <div class="draw-instructions">Первый этап поддерживает скругление и фаску на прямоугольной заготовке. Превью показывает тот же замкнутый режущий объём, который передаётся в Boolean. Это геометрическая операция, не G-code и не симуляция реальной кинематики станка.</div>
+    </div>
+
     <div id="cam-zones-panel" style="display:none!important" aria-hidden="true">
       <h3>🧭 CAM — зональная обработка</h3>
       <div class="draw-instructions">Выберите участки поверхности стелы одним из трёх способов. Выделение не изменяет исходную геометрию.</div>
@@ -7234,6 +7266,140 @@ document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.addEventListener('c
 document.getElementById('cam-end-preview').addEventListener('click',camEndBuildPath);
 document.getElementById('cam-end-cut').addEventListener('click',()=>camEndApplyCut().catch(e=>{document.getElementById('cam-end-path-status').textContent='Ошибка: '+e.message;log('[CAM END MILL] '+(e.stack||e.message));}));
 document.getElementById('cam-end-export').addEventListener('click',()=>document.getElementById('cam-export-glb')?.click());
+
+/* ============================================================
+   CAM EDGE PROFILING — rectangular stock, 12 selectable edges
+   ============================================================ */
+let camEdgeSelection=null, camEdgeHighlight=null, camEdgePreviewObject=null;
+function camEdgeClearVisuals(){
+  if(camEdgeHighlight){camEdgeHighlight.parent?.remove(camEdgeHighlight);camEdgeHighlight.geometry.dispose();camEdgeHighlight.material.dispose();camEdgeHighlight=null;}
+  if(camEdgePreviewObject){camEdgePreviewObject.parent?.remove(camEdgePreviewObject);camEdgePreviewObject.geometry.dispose();camEdgePreviewObject.material.dispose();camEdgePreviewObject=null;}
+}
+function camEdgeParseSelection(value){
+  const [axis,a,b]=value.split('|');
+  return {axis,aAxis:a[0],aSign:a[1]==='+'?1:-1,bAxis:b[0],bSign:b[1]==='+'?1:-1,a,b};
+}
+function camEdgeGetFrame(sel,bounds){
+  const start=bounds.min.clone(), end=bounds.max.clone();
+  const axes=['x','y','z'].filter(a=>a!==sel.axis);
+  start[sel.axis]=bounds.min[sel.axis]; end[sel.axis]=bounds.max[sel.axis];
+  start[sel.aAxis]=end[sel.aAxis]=sel.aSign>0?bounds.max[sel.aAxis]:bounds.min[sel.aAxis];
+  start[sel.bAxis]=end[sel.bAxis]=sel.bSign>0?bounds.max[sel.bAxis]:bounds.min[sel.bAxis];
+  const length=end[sel.axis]-start[sel.axis];
+  return {start,end,length,axes};
+}
+function camEdgeSelect(value){
+  if(!stellaMesh)return;
+  const sel=camEdgeParseSelection(value), bounds=camEndGetBounds();
+  if(!bounds)return;
+  camEdgeClearVisuals(); camEdgeSelection=sel;
+  const frame=camEdgeGetFrame(sel,bounds);
+  const mid=frame.start.clone().add(frame.end).multiplyScalar(0.5);
+  const radius=Math.max(Math.min(frame.length*0.0015,0.0012),0.00035);
+  const geo=new THREE.CylinderGeometry(radius,radius,frame.length,10,1,true);
+  const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xff9f1c,transparent:true,opacity:0.95,depthTest:false}));
+  mesh.position.copy(mid);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(sel.axis==='x'?1:0,sel.axis==='y'?1:0,sel.axis==='z'?1:0));
+  mesh.renderOrder=30; stellaMesh.add(mesh); camEdgeHighlight=mesh;
+  document.getElementById('cam-edge-status').textContent='Выбрана кромка '+sel.axis.toUpperCase()+' · '+sel.a+' / '+sel.b+' · длина '+(frame.length*1000).toFixed(1)+' мм.';
+  document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.classList.toggle('active-tool',btn.dataset.camEdge===value));
+}
+function camEdgeBuildCutter(){
+  if(!stellaMesh||!camEdgeSelection)throw new Error('Сначала выбери кромку.');
+  const sel=camEdgeSelection, bounds=camEndGetBounds(), frame=camEdgeGetFrame(sel,bounds);
+  const amount=readSlider('cam-edge-size',4)*0.001;
+  const minDim=Math.min(bounds.max.x-bounds.min.x,bounds.max.y-bounds.min.y,bounds.max.z-bounds.min.z);
+  if(amount<=0||amount*1.05>=minDim)throw new Error('Размер профиля слишком велик для этой заготовки.');
+  const shape=new THREE.Shape();
+  const pts=[];
+  if(document.getElementById('cam-edge-profile').value==='chamfer'){
+    pts.push([0,0],[amount,0],[0,amount]);
+  }else{
+    pts.push([0,0],[amount,0]);
+    const steps=32;
+    for(let i=1;i<=steps;i++){
+      const angle=-Math.PI/2-(Math.PI/2)*(i/steps);
+      pts.push([amount+Math.cos(angle)*amount,amount+Math.sin(angle)*amount]);
+    }
+  }
+  shape.moveTo(pts[0][0],pts[0][1]);
+  for(let i=1;i<pts.length;i++)shape.lineTo(pts[i][0],pts[i][1]);
+  shape.closePath();
+  const length=frame.length+amount*2;
+  const geometry=new THREE.ExtrudeGeometry(shape,{depth:length,bevelEnabled:false,steps:1,curveSegments:32});
+  // Map profile X/Y to the two inward directions at the selected corner,
+  // and extrusion Z to the selected edge axis.
+  const basis=new THREE.Matrix4();
+  const xAxis=new THREE.Vector3(); xAxis[sel.aAxis]=sel.aSign;
+  const yAxis=new THREE.Vector3(); yAxis[sel.bAxis]=sel.bSign;
+  const zAxis=new THREE.Vector3(); zAxis[sel.axis]=1;
+  basis.makeBasis(xAxis,yAxis,zAxis);
+  geometry.applyMatrix4(basis);
+  const origin=frame.start.clone();
+  origin[sel.axis]-=amount;
+  const corner=origin.clone();
+  corner[sel.aAxis]=sel.aSign>0?bounds.max[sel.aAxis]:bounds.min[sel.aAxis];
+  corner[sel.bAxis]=sel.bSign>0?bounds.max[sel.bAxis]:bounds.min[sel.bAxis];
+  geometry.translate(corner.x,corner.y,corner.z);
+  geometry.computeVertexNormals(); geometry.computeBoundingBox(); geometry.computeBoundingSphere();
+  const cutter=createCutterBrush(geometry,new THREE.Vector3(),new THREE.Vector3(1,1,1),0);
+  geometry.dispose(); cutter.updateMatrixWorld(true);
+  return {cutter,amount,frame,profile:document.getElementById('cam-edge-profile').value};
+}
+function camEdgeShowPreview(){
+  try{
+    if(!camEdgeSelection)throw new Error('Сначала выбери кромку.');
+    camEdgeClearVisuals();
+    const built=camEdgeBuildCutter();
+    const material=new THREE.MeshBasicMaterial({color:0xff6b35,transparent:true,opacity:0.38,depthWrite:false,side:THREE.DoubleSide});
+    camEdgePreviewObject=new THREE.Mesh(built.cutter.geometry.clone(),material);
+    camEdgePreviewObject.position.copy(built.cutter.position);
+    camEdgePreviewObject.quaternion.copy(built.cutter.quaternion);
+    camEdgePreviewObject.scale.copy(built.cutter.scale);
+    camEdgePreviewObject.renderOrder=25; stellaMesh.add(camEdgePreviewObject);
+    // Recreate the selected-edge marker after clearing the previous preview.
+    const value=camEdgeSelection.axis+'|'+camEdgeSelection.a+'|'+camEdgeSelection.b;
+    camEdgeSelect(value);
+    document.getElementById('cam-edge-status').textContent='Превью: '+(built.profile==='chamfer'?'фаска 45°':'скругление R')+(built.amount*1000).toFixed(1)+' мм вдоль выбранной кромки. Оранжевый объём — материал под снятие.';
+    // Keep preview attached separately; camEdgeSelect only clears its own previous visuals.
+    camEdgePreviewObject.parent?.remove(camEdgePreviewObject);
+    stellaMesh.add(camEdgePreviewObject);
+    disposeCSGBrush(built.cutter);
+  }catch(e){document.getElementById('cam-edge-status').textContent='Превью не построено: '+e.message;}
+}
+async function camEdgeApplyCut(){
+  const button=document.getElementById('cam-edge-cut'), status=document.getElementById('cam-edge-status');
+  if(!csgAvailable){status.textContent='CSG-модуль не загружен.';return;}
+  if(!camEdgeSelection){status.textContent='Сначала выбери кромку.';return;}
+  button.disabled=true;
+  let cutter=null;
+  try{
+    camEdgeClearVisuals();
+    const built=camEdgeBuildCutter(); cutter=built.cutter;
+    status.textContent='Обрабатывается кромка: '+(built.profile==='chamfer'?'фаска':'скругление')+' '+(built.amount*1000).toFixed(1)+' мм…';
+    const ok=await runCSG([cutter],'CAM — профилирование кромки',()=>{
+      camEdgeClearVisuals();camEdgeSelection=null;
+      document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.classList.remove('active-tool'));
+      status.textContent='Готово: профиль сформирован на выбранной кромке. Можно выбрать следующую.';
+    },SUBTRACTION,null,true);
+    if(!ok)status.textContent='Boolean не выполнен. Исходная геометрия сохранена.';
+  }catch(e){
+    if(cutter)disposeCSGBrush(cutter);
+    status.textContent='Ошибка обработки: '+e.message;
+    log('[CAM EDGE] '+(e.stack||e.message));
+  }finally{button.disabled=false;}
+}
+document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.addEventListener('click',()=>camEdgeSelect(btn.dataset.camEdge)));
+document.getElementById('cam-edge-size').addEventListener('input',e=>{
+  document.getElementById('cam-edge-size-val').textContent=e.target.value;
+  if(camEdgePreviewObject){camEdgePreviewObject.parent?.remove(camEdgePreviewObject);camEdgePreviewObject.geometry.dispose();camEdgePreviewObject.material.dispose();camEdgePreviewObject=null;}
+});
+document.getElementById('cam-edge-profile').addEventListener('change',()=>{
+  if(camEdgePreviewObject){camEdgePreviewObject.parent?.remove(camEdgePreviewObject);camEdgePreviewObject.geometry.dispose();camEdgePreviewObject.material.dispose();camEdgePreviewObject=null;}
+});
+document.getElementById('cam-edge-preview').addEventListener('click',camEdgeShowPreview);
+document.getElementById('cam-edge-cut').addEventListener('click',()=>camEdgeApplyCut());
+
 
 const camZoneCanvas = renderer.domElement;
 const camZoneMaterial = new THREE.MeshBasicMaterial({ color:0xffb300, transparent:true, opacity:0.62, side:THREE.DoubleSide, depthTest:true, polygonOffset:true, polygonOffsetFactor:-2 });
