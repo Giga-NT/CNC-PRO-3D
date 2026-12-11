@@ -946,10 +946,14 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <div id="cam-edge-status" class="draw-instructions">Ребро не выбрано.</div>
       <label>Профиль фрезы</label>
       <select id="cam-edge-profile" style="width:100%">
-        <option value="roundover">Радиусная — скругление кромки</option>
-        <option value="chamfer">Фасочная — 45°</option>
+        <option value="roundover">Радиусная — скругление R</option>
+        <option value="chamfer">Фасочная — прямая фаска 45°</option>
+        <option value="ogee">Калёвочная — S-образный профиль</option>
+        <option value="step">Ступенчатая — декоративный уступ</option>
+        <option value="v-groove">V-фреза — острый желоб</option>
+        <option value="cove">Галтельная — вогнутый профиль</option>
       </select>
-      <label>Радиус / глубина профиля, мм <span class="val" id="cam-edge-size-val">4</span></label>
+      <label>Размер профиля, мм <span class="val" id="cam-edge-size-val">4</span></label>
       <input type="range" id="cam-edge-size" min="0.5" max="20" step="0.5" value="4">
       <div class="btn-row" style="margin-top:7px">
         <button type="button" id="cam-edge-preview" class="primary">Показать объём обработки</button>
@@ -7271,10 +7275,11 @@ document.getElementById('cam-end-export').addEventListener('click',()=>document.
 /* ============================================================
    CAM EDGE PROFILING — rectangular stock, 12 selectable edges
    ============================================================ */
-let camEdgeSelection=null, camEdgeHighlight=null, camEdgePreviewObject=null;
+let camEdgeSelection=null, camEdgeHighlight=null, camEdgePreviewObject=null, camEdgePreviewOutline=null;
 function camEdgeClearVisuals(){
   if(camEdgeHighlight){camEdgeHighlight.parent?.remove(camEdgeHighlight);camEdgeHighlight.geometry.dispose();camEdgeHighlight.material.dispose();camEdgeHighlight=null;}
   if(camEdgePreviewObject){camEdgePreviewObject.parent?.remove(camEdgePreviewObject);camEdgePreviewObject.geometry.dispose();camEdgePreviewObject.material.dispose();camEdgePreviewObject=null;}
+  if(camEdgePreviewOutline){camEdgePreviewOutline.parent?.remove(camEdgePreviewOutline);camEdgePreviewOutline.geometry.dispose();camEdgePreviewOutline.material.dispose();camEdgePreviewOutline=null;}
 }
 function camEdgeParseSelection(value){
   const [axis,a,b]=value.split('|');
@@ -7323,15 +7328,33 @@ function camEdgeBuildCutter(){
   const minDim=Math.min(bounds.max.x-bounds.min.x,bounds.max.y-bounds.min.y,bounds.max.z-bounds.min.z);
   if(amount<=0||amount*1.05>=minDim)throw new Error('Размер профиля слишком велик для этой заготовки.');
   const shape=new THREE.Shape();
-  const pts=[];
-  if(document.getElementById('cam-edge-profile').value==='chamfer'){
-    pts.push([0,0],[amount,0],[0,amount]);
-  }else{
-    pts.push([0,0],[amount,0]);
-    const steps=32;
+  const profile=document.getElementById('cam-edge-profile').value;
+  const pts=[[0,0]], steps=40;
+  if(profile==='chamfer'){
+    pts.push([amount,0],[0,amount]);
+  }else if(profile==='roundover'){
+    pts.push([amount,0]);
     for(let i=1;i<=steps;i++){
-      const angle=-Math.PI/2-(Math.PI/2)*(i/steps);
-      pts.push([amount+Math.cos(angle)*amount,amount+Math.sin(angle)*amount]);
+      const a=-Math.PI/2-(Math.PI/2)*(i/steps);
+      pts.push([amount+Math.cos(a)*amount,amount+Math.sin(a)*amount]);
+    }
+  }else if(profile==='ogee'){
+    pts.push([amount,0]);
+    for(let i=1;i<=steps;i++){
+      const t=i/steps,u=1-t;
+      const x=u*u*u*amount+3*u*u*t*(amount*0.15)+3*u*t*t*(amount*0.85);
+      const y=3*u*u*t*(amount*0.35)+3*u*t*t*(amount*0.65)+t*t*t*amount;
+      pts.push([x,y]);
+    }
+  }else if(profile==='step'){
+    pts.push([amount,0],[amount,amount*0.32],[amount*0.62,amount*0.32],[amount*0.62,amount],[0,amount]);
+  }else if(profile==='v-groove'){
+    pts.push([amount,0],[amount*0.5,amount*0.5],[0,amount]);
+  }else if(profile==='cove'){
+    pts.push([amount,0]);
+    for(let i=1;i<=steps;i++){
+      const t=i/steps;
+      pts.push([amount*(1-t)*(1-t),amount*(2*t-t*t)]);
     }
   }
   shape.moveTo(pts[0][0],pts[0][1]);
@@ -7395,7 +7418,7 @@ function camEdgeBuildCutter(){
   }
   const cutter=createCutterBrush(geometry,new THREE.Vector3(),new THREE.Vector3(1,1,1),0);
   geometry.dispose(); cutter.updateMatrixWorld(true);
-  return {cutter,amount,frame,profile:document.getElementById('cam-edge-profile').value,overlap};
+  return {cutter,amount,frame,profile,overlap};
 }
 function camEdgeShowPreview(){
   let built=null;
@@ -7408,7 +7431,7 @@ function camEdgeShowPreview(){
       camEdgePreviewObject=null;
     }
     built=camEdgeBuildCutter();
-    const material=new THREE.MeshBasicMaterial({color:0xff6b35,transparent:true,opacity:0.38,depthWrite:false,side:THREE.DoubleSide});
+    const material=new THREE.MeshBasicMaterial({color:0xff762e,transparent:true,opacity:0.58,depthWrite:false,side:THREE.DoubleSide});
     const previewGeometry=built.cutter.geometry.clone();
     const previewCount=previewGeometry.index?previewGeometry.index.count:previewGeometry.getAttribute('position').count;
     previewGeometry.clearGroups();
@@ -7419,8 +7442,14 @@ function camEdgeShowPreview(){
     camEdgePreviewObject.scale.copy(built.cutter.scale);
     camEdgePreviewObject.renderOrder=25;
     stellaMesh.add(camEdgePreviewObject);
-    const profileName=built.profile==='chamfer'?'фаска 45°':'скругление R';
-    document.getElementById('cam-edge-status').textContent='Превью: '+profileName+(built.amount*1000).toFixed(1)+' мм. Выбранная кромка остаётся подсвеченной; прозрачный объём показывает снимаемый материал.';
+    camEdgePreviewOutline=new THREE.LineSegments(new THREE.EdgesGeometry(previewGeometry,18),new THREE.LineBasicMaterial({color:0xffd5a6,transparent:true,opacity:0.98,depthTest:false}));
+    camEdgePreviewOutline.position.copy(camEdgePreviewObject.position);
+    camEdgePreviewOutline.quaternion.copy(camEdgePreviewObject.quaternion);
+    camEdgePreviewOutline.scale.copy(camEdgePreviewObject.scale);
+    camEdgePreviewOutline.renderOrder=31;
+    stellaMesh.add(camEdgePreviewOutline);
+    const names={roundover:'радиусное скругление',chamfer:'фаска 45°',ogee:'S-образная калёвка',step:'ступенчатый профиль','v-groove':'V-желоб',cove:'галтельный профиль'};
+    document.getElementById('cam-edge-status').textContent='Превью: '+names[built.profile]+' · '+(built.amount*1000).toFixed(1)+' мм. Контрастный контур показывает форму режущего объёма.';
   }catch(e){
     document.getElementById('cam-edge-status').textContent='Превью не построено: '+e.message;
     if(camEdgePreviewObject){
@@ -7458,13 +7487,15 @@ async function camEdgeApplyCut(){
 }
 document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.addEventListener('click',()=>camEdgeSelect(btn.dataset.camEdge)));
 document.getElementById('cam-edge-clear').addEventListener('click',()=>camEdgeClearSelection());
+function camEdgeClearPreview(){
+  if(camEdgePreviewObject){camEdgePreviewObject.parent?.remove(camEdgePreviewObject);camEdgePreviewObject.geometry.dispose();camEdgePreviewObject.material.dispose();camEdgePreviewObject=null;}
+  if(camEdgePreviewOutline){camEdgePreviewOutline.parent?.remove(camEdgePreviewOutline);camEdgePreviewOutline.geometry.dispose();camEdgePreviewOutline.material.dispose();camEdgePreviewOutline=null;}
+}
 document.getElementById('cam-edge-size').addEventListener('input',e=>{
   document.getElementById('cam-edge-size-val').textContent=e.target.value;
-  if(camEdgePreviewObject){camEdgePreviewObject.parent?.remove(camEdgePreviewObject);camEdgePreviewObject.geometry.dispose();camEdgePreviewObject.material.dispose();camEdgePreviewObject=null;}
+  camEdgeClearPreview();
 });
-document.getElementById('cam-edge-profile').addEventListener('change',()=>{
-  if(camEdgePreviewObject){camEdgePreviewObject.parent?.remove(camEdgePreviewObject);camEdgePreviewObject.geometry.dispose();camEdgePreviewObject.material.dispose();camEdgePreviewObject=null;}
-});
+document.getElementById('cam-edge-profile').addEventListener('change',camEdgeClearPreview);
 document.getElementById('cam-edge-preview').addEventListener('click',camEdgeShowPreview);
 document.getElementById('cam-edge-cut').addEventListener('click',()=>camEdgeApplyCut());
 
