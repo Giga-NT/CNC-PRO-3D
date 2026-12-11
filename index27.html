@@ -2213,7 +2213,7 @@ function camAnalyticCaptureExtrudedProfile(shape, geometry, depth, geometryOffse
     const offsetZ=offset.z;
     const contour=shape.getPoints(256);
     let signedArea=0;
-    for(let i=0;i<contour.length-1;i++)signedArea+=contour[i].x*contour[i+1].y-contour[i+1].x*contour[i].y;
+    for(let i=0;i<contour.length;i++){const next=(i+1)%contour.length;signedArea+=contour[i].x*contour[next].y-contour[next].x*contour[i].y;}
     const contourClockwise=signedArea<0;
     const segments=shape.curves.map((curve,index)=>({
         id:'profile-segment-'+index,
