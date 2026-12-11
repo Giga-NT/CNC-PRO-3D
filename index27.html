@@ -7371,6 +7371,7 @@ async function camEdgeApplyCut(){
   const button=document.getElementById('cam-edge-cut'), status=document.getElementById('cam-edge-status');
   if(!csgAvailable){status.textContent='CSG-модуль не загружен.';return;}
   if(!camEdgeSelection){status.textContent='Сначала выбери кромку.';return;}
+  if(selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh){status.textContent='Профилирование кромок пока доступно для основной прямоугольной стелы, а не для выбранного импортированного объекта.';return;}
   button.disabled=true;
   let cutter=null;
   try{
