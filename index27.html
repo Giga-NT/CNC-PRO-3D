@@ -929,7 +929,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <h3>🪚 CAM — профилирование кромок</h3>
       <div class="draw-instructions">Для прямоугольной стелы доступны 12 типовых рёбер. Для арочных и фигурных деталей включи выбор по реальной геометрии.</div>
       <button type="button" id="cam-edge-pick-mesh" class="primary" style="width:100%;margin:7px 0" title="Выбор кривой исходного CAD-профиля">Выбрать аналитическую кромку</button>
-      <div class="draw-instructions">Выбор работает по исходным CAD-кривым перед триангуляцией. Выделение доступно; построение резца и Boolean для криволинейных кромок пока заблокированы до проверки локального базиса.</div>
+      <div class="draw-instructions">Выбор выполняется по исходным CAD-кривым. Аналитический резец и Boolean доступны для стелы без фаски; компенсация фаски будет добавлена отдельно. Сначала проверь превью съёма, затем нажми «Обработать».</div>
       <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0">
         <button type="button" data-cam-edge="x|y-|z-" class="cam-edge-select">X · низ/зад</button>
         <button type="button" data-cam-edge="x|y-|z+" class="cam-edge-select">X · низ/перед</button>
