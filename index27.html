@@ -7467,17 +7467,25 @@ function camEdgeOrderMeshPath(edges){
   return {points,edges:ordered,length};
 }
 function camEdgeGetProfilePoints(profile,amount){
-  // Profile coordinates are positive along BOTH inward face directions.
-  // This makes the cutter remove the material wedge between the two faces.
-  const pts=[[0,0]],steps=24;
-  if(profile==='chamfer')pts.push([amount,0],[0,amount]);
-  else if(profile==='roundover'){
+  // Cross-sections are defined in the positive quadrant of the two inward
+  // face normals, so the same profiles work on curved physical edges.
+  const pts=[[0,0]],steps=32;
+  if(profile==='chamfer'){
+    pts.push([amount,0],[0,amount]);
+  }else if(profile==='roundover'){
     pts.push([amount,0]);
-    for(let i=1;i<=steps;i++){
-      const a=(Math.PI/2)*(i/steps);
-      pts.push([amount*Math.cos(a),amount*Math.sin(a)]);
-    }
-  }else throw new Error('Для криволинейной кромки сейчас доступны только фаска и радиусное скругление.');
+    for(let i=1;i<=steps;i++){const a=Math.PI*0.5*i/steps;pts.push([amount*Math.cos(a),amount*Math.sin(a)]);}
+  }else if(profile==='ogee'){
+    pts.push([amount,0]);
+    for(let i=1;i<=steps;i++){const u=1-i/steps,t=i/steps;pts.push([amount*(u*u*u+3*u*u*t*0.15+3*u*t*t*0.85),amount*(3*u*u*t*0.35+3*u*t*t*0.65+t*t*t)]);}
+  }else if(profile==='step'){
+    pts.push([amount,0],[amount,amount*0.32],[amount*0.62,amount*0.32],[amount*0.62,amount],[0,amount]);
+  }else if(profile==='v-groove'){
+    pts.push([amount,0],[amount*0.5,amount*0.5],[0,amount]);
+  }else if(profile==='cove'){
+    pts.push([amount,0]);
+    for(let i=1;i<=steps;i++){const t=i/steps;pts.push([amount*(1-t)*(1-t),amount*(2*t-t*t)]);}
+  }else throw new Error('Неизвестный профиль фрезы.');
   return pts;
 }
 function camEdgeBuildMeshCutter(){
@@ -7766,16 +7774,18 @@ function camEdgePickMeshAtEvent(e){
     document.getElementById('cam-edge-status').textContent='Рядом с курсором не найдено резкое ребро сетки. Приблизь модель и щёлкни ближе к кромке.';
     return;
   }
-  // Closed perimeter components are reduced to a local open arc around the clicked edge.
-  // This prevents a click on one arch edge from selecting the entire model perimeter.
+  // Reduce the clicked component to a local arc. Shift-click adds its segments
+  // to the current selection; ordinary click starts a fresh selection.
   const profileSize=readSlider('cam-edge-size',4)*0.001;
   best=camEdgeLocalizeClosedChain(best,bestEdge,Math.max(0.012,Math.min(0.08,profileSize*12)));
-  camEdgeClearVisuals();
+  if(!e.shiftKey||!camEdgeMeshSelection)camEdgeMeshSelection=[];
+  const selected=new Map(camEdgeMeshSelection.map(edge=>[edge.key,edge]));
+  for(const edge of best)selected.set(edge.key,edge);
+  camEdgeMeshSelection=[...selected.values()];
   camEdgeSelection=null;
-  camEdgeMeshSelection=best;
-  const coords=[];
-  let total=0;
-  for(const edge of best){
+  camEdgeClearVisuals();
+  const coords=[];let total=0;
+  for(const edge of camEdgeMeshSelection){
     const p=stellaMesh.geometry.attributes.position;
     const a=new THREE.Vector3(p.getX(edge.i0),p.getY(edge.i0),p.getZ(edge.i0));
     const b=new THREE.Vector3(p.getX(edge.i1),p.getY(edge.i1),p.getZ(edge.i1));
@@ -7786,8 +7796,8 @@ function camEdgePickMeshAtEvent(e){
   camEdgeHighlight.renderOrder=35;stellaMesh.add(camEdgeHighlight);
   camEdgeMeshPickMode=false;
   document.getElementById('cam-edge-pick-mesh').classList.remove('active-tool');
-  let chainInfo='';try{const ordered=camEdgeOrderMeshPath(best);chainInfo=' · открытая цепочка '+ordered.points.length+' точек';}catch(err){chainInfo=' · '+err.message;}
-  document.getElementById('cam-edge-status').textContent='Выбрана геометрическая цепочка: '+best.length+' сегментов · длина '+(total*1000).toFixed(1)+' мм'+chainInfo+'. Для криволинейной обработки доступны фаска и радиус.';
+  let chainInfo='';try{const ordered=camEdgeOrderMeshPath(camEdgeMeshSelection);chainInfo=' · единая непрерывная цепочка · '+ordered.points.length+' точек';}catch(err){chainInfo=' · '+err.message+' (для резания сегменты должны образовывать одну непрерывную цепь)';}
+  document.getElementById('cam-edge-status').textContent=(e.shiftKey?'Добавлено по Shift: ':'Выбрана: ')+camEdgeMeshSelection.length+' сегментов · длина '+(total*1000).toFixed(1)+' мм'+chainInfo+'.';
 }
 document.getElementById('cam-edge-pick-mesh').addEventListener('click',()=>{
   camEdgeClearSelection('Режим выбора реальной кромки включён. Щёлкни рядом с ребром модели.');
