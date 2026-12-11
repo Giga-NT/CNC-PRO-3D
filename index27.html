@@ -7565,9 +7565,16 @@ function camStripBuild(){
     sections.push([u,v]);
   }
   // The cutter occupies the space outside the stone and down to the U/V floor.
-  const cross=[[-0.5,-1],[0.5,-1],[0.5,0]];
-  for(let i=sections.length-1;i>=0;i--)cross.push([sections[i][0],sections[i][1]]);
+  // Build one simple, non-degenerate closed section. Do not duplicate the
+  // two surface-lip vertices: duplicate ring vertices make the cutter
+  // non-manifold and can cause the Boolean evaluator to silently miss the cut.
+  const cross=[[-0.5,-2],[0.5,-2],[0.5,0]];
+  for(let i=sections.length-2;i>0;i--)cross.push([sections[i][0],sections[i][1]]);
   cross.push([-0.5,0]);
+  // Reject accidental self-intersections / collapsed sections before CSG.
+  if(cross.length<4||cross.some((p,i)=>Math.hypot(p[0]-cross[(i+1)%cross.length][0],p[1]-cross[(i+1)%cross.length][1])<1e-8)){
+    throw new Error('Не удалось построить замкнутое сечение канавки.');
+  }
   const rings= Math.max(32,Math.min(180,Math.ceil(length/0.002)));
   const positions=[],indices=[];
   const inward=side==='front'?1:-1;
@@ -7592,8 +7599,27 @@ function camStripBuild(){
   if(inward<0){for(let i=0;i<indices.length;i+=3){const t=indices[i+1];indices[i+1]=indices[i+2];indices[i+2]=t;}}
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
+  // Ensure a consistent outward orientation for the closed swept solid.
+  let signedVolume=0;
+  const pa=geo.getAttribute('position');
+  for(let i=0;i<indices.length;i+=3){
+    const a=new THREE.Vector3().fromBufferAttribute(pa,indices[i]);
+    const b=new THREE.Vector3().fromBufferAttribute(pa,indices[i+1]);
+    const c=new THREE.Vector3().fromBufferAttribute(pa,indices[i+2]);
+    signedVolume+=a.dot(new THREE.Vector3().crossVectors(b,c))/6;
+  }
+  if(Math.abs(signedVolume)<1e-12){geo.dispose();throw new Error('Объём резца вырожден: проверь точки и ширину полосы.');}
+  if(signedVolume<0){
+    for(let i=0;i<indices.length;i+=3){const t=indices[i+1];indices[i+1]=indices[i+2];indices[i+2]=t;}
+    geo.setIndex(indices);geo.computeVertexNormals();
+  }
   const cutter=new Brush(normalizeForCSG(geo,2));cutter.material=getCSGMaterials();cutter.position.copy(stellaMesh.position);cutter.quaternion.copy(stellaMesh.quaternion);cutter.scale.copy(stellaMesh.scale);cutter.updateMatrixWorld(true);
   geo.dispose();
+  const targetBounds=new THREE.Box3().setFromObject(stellaMesh);
+  const cutterBounds=new THREE.Box3().setFromObject(cutter);
+  const overlaps=targetBounds.intersectsBox(cutterBounds);
+  log('[CAM STRIP] profile='+profile+'; side='+side+'; lengthMm='+(length*1000).toFixed(2)+'; widthMm='+(w0*1000).toFixed(2)+'→'+(w1*1000).toFixed(2)+'; depthMm='+(depth*1000).toFixed(2)+'; vertices='+pa.count+'; signedVolume='+signedVolume.toExponential(3)+'; overlap='+overlaps+'; targetBounds='+JSON.stringify({min:targetBounds.min.toArray(),max:targetBounds.max.toArray()})+'; cutterBounds='+JSON.stringify({min:cutterBounds.min.toArray(),max:cutterBounds.max.toArray()}));
+  if(!overlaps){disposeCSGBrush(cutter);throw new Error('Резец не пересекает стелу. Проверь сторону обработки и положение точек.');}
   return {cutter,curve,length,widthStart:w0,widthEnd:w1,depth,profile};
 }
 function camStripSetPointFromEvent(e){
@@ -7636,8 +7662,8 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
     if(selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh)throw new Error('Инструмент пока работает только с основной стелой.');
     camStripClearPreview();cutter=camStripBuild().cutter;button.disabled=true;
     const ok=await runCSG([cutter],'Декоративная полоса — U/V канал',()=>camStripReset('Канал вырезан. Можно задать следующую полосу.'),SUBTRACTION,null,true);
-    if(!ok)document.getElementById('cam-strip-status').textContent='Boolean не выполнен; исходная модель сохранена.';
-  }catch(e){if(cutter)disposeCSGBrush(cutter);document.getElementById('cam-strip-status').textContent='Ошибка: '+e.message;}
+    if(!ok)document.getElementById('cam-strip-status').textContent='Boolean не выполнен; смотри [CSG DIAG] в консоли.';
+  }catch(e){if(cutter)disposeCSGBrush(cutter);document.getElementById('cam-strip-status').textContent='Ошибка Boolean: '+e.message;log('[CAM STRIP ERROR] '+(e.stack||e.message));}
   finally{button.disabled=false;}
 });
 ['cam-strip-w0','cam-strip-w1','cam-strip-depth'].forEach(id=>{
