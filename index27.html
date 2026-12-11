@@ -7571,7 +7571,7 @@ function camStripBuild(){
   if(!stellaMesh||camStripPoints.length!==3)throw new Error('Поставь три точки: начало, изгиб и конец.');
   const bounds=camEndGetBounds();if(!bounds)throw new Error('Нет активной модели.');
   const side=document.getElementById('cam-strip-side').value;
-  const z=side==='front'?bounds.max.z:bounds.min.z;
+  const z=side==='front'?bounds.min.z:bounds.max.z;
   const pts=camStripPoints.map(p=>new THREE.Vector3(p.x,p.y,z));
   const curve=new THREE.QuadraticBezierCurve3(pts[0],pts[1],pts[2]);
   let length=curve.getLength();
@@ -7620,7 +7620,7 @@ function camStripBuild(){
   }
   const rings= Math.max(32,Math.min(720,Math.ceil(length/0.002)));
   const positions=[],indices=[];
-  const inward=side==='front'?-1:1;
+  const inward=side==='front'?1:-1;
   for(let i=0;i<=rings;i++){
     const t=i/rings, p=curveForSweep.getPoint(t), tangent=curveForSweep.getTangent(t).normalize();
     const lateral=new THREE.Vector3(-tangent.y,tangent.x,0).normalize();
@@ -7673,8 +7673,8 @@ function camStripSetPointFromEvent(e){
   if(!hits.length)return false;
   const local=stellaMesh.worldToLocal(hits[0].point.clone());
   const b=camEndGetBounds(), side=document.getElementById('cam-strip-side').value;
-  // In this model the visible/front face is +Z, the reverse face is -Z.
-  local.z=side==='front'?b.max.z:b.min.z;
+  // Corrected model convention: the visible/front face is -Z; the reverse face is +Z.
+  local.z=side==='front'?b.min.z:b.max.z;
   camStripPoints.push(local);
   const st=document.getElementById('cam-strip-status');
   st.textContent='Точка '+camStripPoints.length+'/3 задана. '+(camStripPoints.length===3?'Можно строить превью.':'Щёлкни следующую точку на поверхности.');
