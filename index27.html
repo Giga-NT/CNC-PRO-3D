@@ -7660,30 +7660,59 @@ function camEdgeGetFeatureComponents(mesh,angleDeg=24){
   return components;
 }
 function camEdgeLocalizeClosedChain(edges,seed,targetLength){
+  // Extract a short, unbranched path around the clicked segment.
+  // Do not return the full connected component: a triangulated/profiled
+  // surface can connect many unrelated boundary edges at shared vertices.
+  if(!edges||!edges.length||!seed)return [];
+  const pos=stellaMesh.geometry.getAttribute('position');
   const adjacency=new Map();
-  edges.forEach((edge,id)=>{edge._camLocalId=id;for(const key of [edge.k0,edge.k1]){if(!adjacency.has(key))adjacency.set(key,[]);adjacency.get(key).push(id);}});
-  if([...adjacency.values()].some(ids=>ids.length>2))return edges;
-  const endpoints=[...adjacency.values()].filter(ids=>ids.length===1);
-  if(endpoints.length===2)return edges;
-  if(endpoints.length!==0)return edges;
-  const seedId=edges.indexOf(seed);if(seedId<0)return edges;
-  const edgeLength=e=>{const p=stellaMesh.geometry.getAttribute('position');return new THREE.Vector3().fromBufferAttribute(p,e.i0).distanceTo(new THREE.Vector3().fromBufferAttribute(p,e.i1));};
-  const total=edges.reduce((s,e)=>s+edgeLength(e),0);
-  const limit=Math.min(targetLength,total*0.44);
-  const chosen=new Set([seedId]);
-  let remaining=limit*0.5;
-  for(const startKey of [seed.k0,seed.k1]){
-    let key=startKey,previous=seedId,walked=0;
-    while(walked<remaining){
-      const next=(adjacency.get(key)||[]).find(id=>id!==previous&&!chosen.has(id));
-      if(next===undefined)break;
-      const edge=edges[next],len=edgeLength(edge);
-      if(walked+len>remaining&&walked>0)break;
-      chosen.add(next);walked+=len;
-      key=edge.k0===key?edge.k1:edge.k0;previous=next;
+  edges.forEach((edge,id)=>{
+    edge._camLocalId=id;
+    for(const key of [edge.k0,edge.k1]){
+      if(!adjacency.has(key))adjacency.set(key,[]);
+      adjacency.get(key).push(id);
     }
-  }
-  return [...chosen].map(id=>edges[id]);
+  });
+  const pointForKey=(key,edge)=>{
+    const idx=edge.k0===key?edge.i0:edge.i1;
+    return new THREE.Vector3().fromBufferAttribute(pos,idx);
+  };
+  const edgeLength=edge=>new THREE.Vector3().fromBufferAttribute(pos,edge.i0).distanceTo(new THREE.Vector3().fromBufferAttribute(pos,edge.i1));
+  const seedId=edges.indexOf(seed);
+  if(seedId<0)return [];
+  const seedOther=key=>seed.k0===key?seed.k1:seed.k0;
+  const walkSide=(startKey,initialFromKey,limit)=>{
+    const result=[];
+    let key=startKey,previousId=seedId,walked=0;
+    let incoming=pointForKey(startKey,seed).sub(pointForKey(initialFromKey,seed)).normalize();
+    const used=new Set([seedId]);
+    while(walked<limit){
+      const candidates=(adjacency.get(key)||[]).filter(id=>id!==previousId&&!used.has(id));
+      if(!candidates.length)break;
+      let bestId=-1,bestScore=-Infinity;
+      for(const id of candidates){
+        const edge=edges[id],nextKey=edge.k0===key?edge.k1:edge.k0;
+        const direction=pointForKey(nextKey,edge).sub(pointForKey(key,edge)).normalize();
+        const score=incoming.dot(direction);
+        if(score>bestScore){bestScore=score;bestId=id;}
+      }
+      // A sharp turn usually means a corner/branch into another surface,
+      // not continuation of the selected smooth edge.
+      if(bestId<0||bestScore<0.30)break;
+      const edge=edges[bestId],nextKey=edge.k0===key?edge.k1:edge.k0,len=edgeLength(edge);
+      if(walked+len>limit&&walked>0)break;
+      result.push(edge);used.add(bestId);walked+=len;
+      incoming=pointForKey(nextKey,edge).sub(pointForKey(key,edge)).normalize();
+      key=nextKey;previousId=bestId;
+    }
+    return result;
+  };
+  const other0=seedOther(seed.k0),other1=seedOther(seed.k1);
+  const half=Math.max(0.006,Math.min(targetLength*0.5,targetLength));
+  const left=walkSide(seed.k0,other0,half);
+  const right=walkSide(seed.k1,other1,half);
+  // left is walked away from seed.k0; reverse it to form one ordered chain.
+  return [...left.reverse(),seed,...right];
 }
 function camEdgePickMeshAtEvent(e){
   if(!stellaMesh||!camEdgeMeshPickMode)return;
