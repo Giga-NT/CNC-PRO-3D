@@ -7535,6 +7535,11 @@ function camEdgeGetFeatureComponents(mesh,angleDeg=24){
   const cos=Math.cos(angleDeg*Math.PI/180);
   const sharp=[];
   for(const e of edgeMap.values()){
+    // A one-face edge is an actual open boundary of the mesh. This is
+    // common on arch/profile surfaces and was previously discarded.
+    // Shared edges are retained only when their dihedral angle is sharp,
+    // which continues to suppress ordinary triangulation diagonals.
+    if(e.normals.length===1){sharp.push(e);continue;}
     if(e.normals.length<2)continue;
     let isSharp=false;
     for(let i=0;i<e.normals.length&&!isSharp;i++)for(let j=i+1;j<e.normals.length;j++){
@@ -7564,6 +7569,10 @@ function camEdgePickMeshAtEvent(e){
   const hits=raycaster.intersectObject(stellaMesh,false);
   if(!hits.length)return;
   const components=camEdgeGetFeatureComponents(stellaMesh);
+  if(!components.length){
+    document.getElementById('cam-edge-status').textContent='В сетке не найдены граничные или резкие рёбра. Возможно, модель сглажена/сварена в единую поверхность без характерных границ.';
+    return;
+  }
   const hitDepth=hits[0].point.clone().project(camera).z;
   let best=null,bestD=Infinity;
   const project=(x,y,z)=>{
