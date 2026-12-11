@@ -1223,22 +1223,37 @@ const workspaceMap = {
 // The project tree is inserted before the first legacy group and is not part of the index map.
 function setWorkspace(name) {
     const ids = workspaceMap[name] || workspaceMap.all;
+    let firstVisible = -1;
     workspaceGroups.forEach((group, index) => {
-        group.classList.toggle('workspace-hidden', !ids.includes(index));
-        if (ids.includes(index) && name !== 'all') group.classList.remove('collapsed');
+        const visible = ids.includes(index);
+        group.classList.toggle('workspace-hidden', !visible);
+        group.classList.add('collapsed');
+        if (visible && firstVisible < 0) firstVisible = index;
     });
+    // В каждой рабочей области раскрываем только первый раздел.
+    if (firstVisible >= 0) workspaceGroups[firstVisible].classList.remove('collapsed');
     document.querySelectorAll('#workspace-nav [data-workspace]').forEach(btn => btn.classList.toggle('active', btn.dataset.workspace === name));
     const tree = document.getElementById('project-tree');
     if (tree) tree.classList.toggle('workspace-hidden', !['project','all'].includes(name));
     window.__cncWorkspace = name;
 }
 document.querySelectorAll('#workspace-nav [data-workspace]').forEach(btn => btn.addEventListener('click', () => setWorkspace(btn.dataset.workspace)));
-workspaceGroups.forEach((group, index) => {
+workspaceGroups.forEach((group) => {
     const heading = group.querySelector(':scope > h3');
     if (!heading) return;
     heading.setAttribute('title', 'Нажмите, чтобы свернуть или раскрыть раздел');
-    heading.addEventListener('click', () => group.classList.toggle('collapsed'));
-    if (![0, 2, 6].includes(index)) group.classList.add('collapsed');
+    heading.addEventListener('click', () => {
+        const willOpen = group.classList.contains('collapsed');
+        if (willOpen) {
+            // Аккордеон: перед открытием раздела закрываем все остальные.
+            workspaceGroups.forEach(other => {
+                if (other !== group) other.classList.add('collapsed');
+            });
+            group.classList.remove('collapsed');
+        } else {
+            group.classList.add('collapsed');
+        }
+    });
 });
 setWorkspace('monument');
 
