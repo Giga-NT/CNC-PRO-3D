@@ -7795,10 +7795,12 @@ function camEdgePickMeshAtEvent(e){
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
   camEdgeHighlight=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0xff9f1c,depthTest:false,transparent:true,opacity:1}));
   camEdgeHighlight.renderOrder=35;stellaMesh.add(camEdgeHighlight);
-  camEdgeMeshPickMode=false;
-  document.getElementById('cam-edge-pick-mesh').classList.remove('active-tool');
+  // Keep the picker armed for consecutive clicks; Shift accumulates,
+  // plain click replaces, Escape exits picking mode.
+  camEdgeMeshPickMode=true;
+  document.getElementById('cam-edge-pick-mesh').classList.add('active-tool');
   let chainInfo='';try{const ordered=camEdgeOrderMeshPath(camEdgeMeshSelection);chainInfo=' · единая непрерывная цепочка · '+ordered.points.length+' точек';}catch(err){chainInfo=' · '+err.message+' (для резания сегменты должны образовывать одну непрерывную цепь)';}
-  document.getElementById('cam-edge-status').textContent=(e.shiftKey?'Добавлено по Shift: ':'Выбрана: ')+camEdgeMeshSelection.length+' сегментов · длина '+(total*1000).toFixed(1)+' мм'+chainInfo+'.';
+  document.getElementById('cam-edge-status').textContent=(e.shiftKey?'Добавлено по Shift: ':'Выбрано: ')+camEdgeMeshSelection.length+' сегментов · длина '+(total*1000).toFixed(1)+' мм'+chainInfo+'. Shift + щелчок — добавить; Esc — завершить выбор.';
 }
 document.getElementById('cam-edge-pick-mesh').addEventListener('click',()=>{
   // Re-enter picking without discarding the current edge set; plain click
