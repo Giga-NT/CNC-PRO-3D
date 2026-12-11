@@ -72,6 +72,10 @@ h2, h3 { margin: 10px 0 5px 0; font-weight: 500; font-size: 15px; color: var(--t
 .control-group > h3::after { content: '▾'; position: absolute; right: 4px; top: 3px; color: var(--accent); transition: transform .15s; }
 .control-group.collapsed > h3::after { transform: rotate(-90deg); }
 .control-group.collapsed > :not(h3) { display: none !important; }
+.cam-subpanel.collapsed > :not(h3) { display: none !important; }
+.cam-subpanel > h3 { cursor:pointer; position:relative; padding-right:22px; }
+.cam-subpanel > h3::after { content:'▾'; position:absolute; right:4px; top:3px; color:var(--accent); }
+.cam-subpanel.collapsed > h3::after { transform:rotate(-90deg); }
 .control-group > h3:hover { color: var(--accent); }
 .control-group .profile-section { padding: 6px; margin: 5px 0; }
 .control-group label { margin-bottom: 2px; }
@@ -1039,12 +1043,16 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       </div>
       <label>Сторона</label>
       <select id="cam-strip-side"><option value="front">Лицевая</option><option value="back">Оборотная</option></select>
-      <label>Ширина в начале, мм <span class="val" id="cam-strip-w0-val">12</span></label>
-      <input id="cam-strip-w0" type="range" min="2" max="60" step="1" value="12">
-      <label>Ширина в конце, мм <span class="val" id="cam-strip-w1-val">12</span></label>
-      <input id="cam-strip-w1" type="range" min="2" max="60" step="1" value="12">
-      <label>Глубина канала, мм <span class="val" id="cam-strip-depth-val">3</span></label>
-      <input id="cam-strip-depth" type="range" min="0.5" max="12" step="0.5" value="3">
+      <label>Ширина в начале, мм</label>
+      <input id="cam-strip-w0" type="number" min="0.1" step="0.1" value="12">
+      <label>Ширина в конце, мм</label>
+      <input id="cam-strip-w1" type="number" min="0.1" step="0.1" value="12">
+      <label>Глубина канала, мм</label>
+      <input id="cam-strip-depth" type="number" min="0.1" step="0.1" value="3">
+      <div class="draw-instructions">Положение и поворот после задания трёх точек:</div>
+      <label>Смещение X, мм</label><input id="cam-strip-offset-x" type="number" step="1" value="0">
+      <label>Смещение Y, мм</label><input id="cam-strip-offset-y" type="number" step="1" value="0">
+      <label>Поворот в плоскости, °</label><input id="cam-strip-rotation" type="number" step="1" value="0">
       <label>Сечение канала</label>
       <select id="cam-strip-profile"><option value="u">U — округлое</option><option value="v">V — угловое</option></select>
       <div class="btn-row">
@@ -1254,6 +1262,17 @@ workspaceGroups.forEach((group) => {
             group.classList.add('collapsed');
         }
     });
+});
+
+document.querySelectorAll('#cam-strip-panel, #cam-edge-profile-panel').forEach(panel=>{
+  panel.classList.add('cam-subpanel');
+  const heading=panel.querySelector(':scope > h3');
+  if(!heading)return;
+  heading.setAttribute('title','Нажмите, чтобы свернуть или раскрыть CAM-инструмент');
+  heading.addEventListener('click',e=>{
+    e.stopPropagation();
+    panel.classList.toggle('collapsed');
+  });
 });
 setWorkspace('monument');
 
@@ -7553,8 +7572,20 @@ function camStripBuild(){
   const curve=new THREE.QuadraticBezierCurve3(pts[0],pts[1],pts[2]);
   const length=curve.getLength(), w0=readSlider('cam-strip-w0',12)*0.001, w1=readSlider('cam-strip-w1',12)*0.001;
   const depth=readSlider('cam-strip-depth',3)*0.001, profile=document.getElementById('cam-strip-profile').value;
-  const minDim=Math.min(bounds.max.x-bounds.min.x,bounds.max.y-bounds.min.y,bounds.max.z-bounds.min.z);
-  if(length<0.005||depth<=0||depth>=minDim*0.45)throw new Error('Слишком короткая полоса или большая глубина.');
+  const offsetX=Number(document.getElementById('cam-strip-offset-x')?.value||0)*0.001;
+  const offsetY=Number(document.getElementById('cam-strip-offset-y')?.value||0)*0.001;
+  const rotation=Number(document.getElementById('cam-strip-rotation')?.value||0)*Math.PI/180;
+  if(![w0,w1,depth,offsetX,offsetY,rotation].every(Number.isFinite)||w0<=0||w1<=0||depth<=0)throw new Error('Ширина и глубина должны быть положительными числами.');
+  const center=pts[0].clone().add(pts[1]).add(pts[2]).multiplyScalar(1/3);
+  const cos=Math.cos(rotation),sin=Math.sin(rotation);
+  for(const p of pts){
+    const x=p.x-center.x,y=p.y-center.y;
+    p.x=center.x+x*cos-y*sin+offsetX;
+    p.y=center.y+x*sin+y*cos+offsetY;
+  }
+  const curveForSweep=new THREE.QuadraticBezierCurve3(pts[0],pts[1],pts[2]);
+  if(length<0.001)throw new Error('Полоса слишком короткая.');
+
   const sections=[];
   const n=profile==='u'?16:2;
   for(let i=0;i<=n;i++){
@@ -7575,11 +7606,11 @@ function camStripBuild(){
   if(cross.length<4||cross.some((p,i)=>Math.hypot(p[0]-cross[(i+1)%cross.length][0],p[1]-cross[(i+1)%cross.length][1])<1e-8)){
     throw new Error('Не удалось построить замкнутое сечение канавки.');
   }
-  const rings= Math.max(32,Math.min(180,Math.ceil(length/0.002)));
+  const rings= Math.max(32,Math.min(720,Math.ceil(length/0.002)));
   const positions=[],indices=[];
   const inward=side==='front'?-1:1;
   for(let i=0;i<=rings;i++){
-    const t=i/rings, p=curve.getPoint(t), tangent=curve.getTangent(t).normalize();
+    const t=i/rings, p=curveForSweep.getPoint(t), tangent=curveForSweep.getTangent(t).normalize();
     const lateral=new THREE.Vector3(-tangent.y,tangent.x,0).normalize();
     const width=w0+(w1-w0)*t;
     for(const [u,v] of cross){
@@ -7620,7 +7651,7 @@ function camStripBuild(){
   const overlaps=targetBounds.intersectsBox(cutterBounds);
   log('[CAM STRIP] profile='+profile+'; side='+side+'; lengthMm='+(length*1000).toFixed(2)+'; widthMm='+(w0*1000).toFixed(2)+'→'+(w1*1000).toFixed(2)+'; depthMm='+(depth*1000).toFixed(2)+'; vertices='+pa.count+'; signedVolume='+signedVolume.toExponential(3)+'; overlap='+overlaps+'; targetBounds='+JSON.stringify({min:targetBounds.min.toArray(),max:targetBounds.max.toArray()})+'; cutterBounds='+JSON.stringify({min:cutterBounds.min.toArray(),max:cutterBounds.max.toArray()}));
   if(!overlaps){disposeCSGBrush(cutter);throw new Error('Резец не пересекает стелу. Проверь сторону обработки и положение точек.');}
-  return {cutter,curve,length,widthStart:w0,widthEnd:w1,depth,profile};
+  return {cutter,curve:curveForSweep,length,widthStart:w0,widthEnd:w1,depth,profile};
 }
 function camStripSetPointFromEvent(e){
   const rect=renderer.domElement.getBoundingClientRect();
@@ -7667,10 +7698,11 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
   }catch(e){if(cutter)disposeCSGBrush(cutter);document.getElementById('cam-strip-status').textContent='Ошибка Boolean: '+e.message;log('[CAM STRIP ERROR] '+(e.stack||e.message));}
   finally{button.disabled=false;}
 });
-['cam-strip-w0','cam-strip-w1','cam-strip-depth'].forEach(id=>{
- const el=document.getElementById(id);el?.addEventListener('input',()=>{const out=document.getElementById(id+'-val');if(out)out.textContent=el.value;});
+['cam-strip-w0','cam-strip-w1','cam-strip-depth','cam-strip-offset-x','cam-strip-offset-y','cam-strip-rotation'].forEach(id=>{
+ const el=document.getElementById(id);el?.addEventListener('input',()=>camStripClearPreview());
 });
 document.getElementById('cam-strip-profile')?.addEventListener('change',()=>camStripClearPreview());
+['cam-strip-side','cam-strip-w0','cam-strip-w1','cam-strip-depth'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>camStripClearPreview()));
 
 /* ============================================================
    CAM EDGE PROFILING — rectangular stock, 12 selectable edges
