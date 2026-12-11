@@ -1030,6 +1030,30 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <div class="draw-instructions">Для прямоугольной заготовки обработка торца сейчас моделируется как снятие ровного слоя по всей выбранной плоскости. Линии показывают растровые проходы. Это первый простой face-milling сценарий, не симуляция кинематики и не G-code.</div>
     </div>
 
+    <div id="cam-strip-panel" style="margin-top:8px;padding:10px;border:1px solid #a78bfa;border-radius:8px">
+      <h3>〰 Декоративная полоса в камне</h3>
+      <div class="draw-instructions">Три клика по лицевой стороне: начало, точка изгиба, конец. Затем построй превью и вырежи канал.</div>
+      <div class="btn-row">
+        <button type="button" id="cam-strip-start" class="primary" style="flex:1">＋ Задать полосу на модели</button>
+        <button type="button" id="cam-strip-reset">Сбросить</button>
+      </div>
+      <label>Сторона</label>
+      <select id="cam-strip-side"><option value="front">Лицевая</option><option value="back">Оборотная</option></select>
+      <label>Ширина в начале, мм <span class="val" id="cam-strip-w0-val">12</span></label>
+      <input id="cam-strip-w0" type="range" min="2" max="60" step="1" value="12">
+      <label>Ширина в конце, мм <span class="val" id="cam-strip-w1-val">12</span></label>
+      <input id="cam-strip-w1" type="range" min="2" max="60" step="1" value="12">
+      <label>Глубина канала, мм <span class="val" id="cam-strip-depth-val">3</span></label>
+      <input id="cam-strip-depth" type="range" min="0.5" max="12" step="0.5" value="3">
+      <label>Сечение канала</label>
+      <select id="cam-strip-profile"><option value="u">U — округлое</option><option value="v">V — угловое</option></select>
+      <div class="btn-row">
+        <button type="button" id="cam-strip-preview" class="primary" style="flex:1">Построить превью</button>
+        <button type="button" id="cam-strip-cut" class="danger" style="flex:1">Вырезать в камне</button>
+      </div>
+      <div id="cam-strip-status" class="draw-instructions">Полоса не задана.</div>
+    </div>
+
     <div id="cam-edge-profile-panel" style="margin-top:8px;padding:10px;border:1px solid #0ea5e9;border-radius:8px">
       <h3>🪚 CAM — профилирование кромок</h3>
       <div class="draw-instructions">Для прямоугольной стелы доступны 12 типовых рёбер. Для арочных и фигурных деталей включи выбор по реальной геометрии.</div>
@@ -7491,6 +7515,119 @@ document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.addEventListener('c
 document.getElementById('cam-end-preview').addEventListener('click',camEndBuildPath);
 document.getElementById('cam-end-cut').addEventListener('click',()=>camEndApplyCut().catch(e=>{document.getElementById('cam-end-path-status').textContent='Ошибка: '+e.message;log('[CAM END MILL] '+(e.stack||e.message));}));
 document.getElementById('cam-end-export').addEventListener('click',()=>document.getElementById('cam-export-glb')?.click());
+
+/* ============================================================
+   CAM DECORATIVE STRIP — three-point quadratic recessed channel
+   ============================================================ */
+let camStripMode=false, camStripPoints=[], camStripPreview=null, camStripPreviewCutter=null;
+function camStripClearPreview(){
+  if(camStripPreview){camStripPreview.parent?.remove(camStripPreview);camStripPreview.geometry.dispose();camStripPreview.material.dispose();camStripPreview=null;}
+  if(camStripPreviewCutter){disposeCSGBrush(camStripPreviewCutter);camStripPreviewCutter=null;}
+}
+function camStripReset(message='Полоса сброшена.'){
+  camStripMode=false;camStripPoints=[];camStripClearPreview();
+  document.getElementById('cam-strip-start')?.classList.remove('active-tool');
+  const st=document.getElementById('cam-strip-status');if(st)st.textContent=message;
+}
+function camStripBuild(){
+  if(!stellaMesh||camStripPoints.length!==3)throw new Error('Поставь три точки: начало, изгиб и конец.');
+  const bounds=camEndGetBounds();if(!bounds)throw new Error('Нет активной модели.');
+  const side=document.getElementById('cam-strip-side').value;
+  const z=side==='front'?bounds.min.z:bounds.max.z;
+  const pts=camStripPoints.map(p=>new THREE.Vector3(p.x,p.y,z));
+  const curve=new THREE.QuadraticBezierCurve3(pts[0],pts[1],pts[2]);
+  const length=curve.getLength(), w0=readSlider('cam-strip-w0',12)*0.001, w1=readSlider('cam-strip-w1',12)*0.001;
+  const depth=readSlider('cam-strip-depth',3)*0.001, profile=document.getElementById('cam-strip-profile').value;
+  const minDim=Math.min(bounds.max.x-bounds.min.x,bounds.max.y-bounds.min.y,bounds.max.z-bounds.min.z);
+  if(length<0.005||depth<=0||depth>=minDim*0.45)throw new Error('Слишком короткая полоса или большая глубина.');
+  const sections=[];
+  const n=profile==='u'?16:2;
+  for(let i=0;i<=n;i++){
+    const u=-0.5+i/n;
+    let v;
+    if(profile==='v')v=1-Math.abs(u)*2;
+    else v=Math.sqrt(Math.max(0,1-u*u));
+    sections.push([u,v]);
+  }
+  // The cutter occupies the space outside the stone and down to the U/V floor.
+  const cross=[[-0.5,-1],[0.5,-1],[0.5,0]];
+  for(let i=sections.length-1;i>=0;i--)cross.push([sections[i][0],sections[i][1]]);
+  cross.push([-0.5,0]);
+  const rings= Math.max(32,Math.min(180,Math.ceil(length/0.002)));
+  const positions=[],indices=[];
+  const inward=side==='front'?1:-1;
+  for(let i=0;i<=rings;i++){
+    const t=i/rings, p=curve.getPoint(t), tangent=curve.getTangent(t).normalize();
+    const lateral=new THREE.Vector3(-tangent.y,tangent.x,0).normalize();
+    const width=w0+(w1-w0)*t;
+    for(const [u,v] of cross){
+      const q=p.clone().addScaledVector(lateral,u*width);
+      q.z+=inward*(v<0?v*depth*2:v*depth);
+      positions.push(q.x,q.y,q.z);
+    }
+  }
+  const m=cross.length;
+  for(let i=0;i<rings;i++)for(let j=0;j<m;j++){
+    const a=i*m+j,b=i*m+(j+1)%m,c=(i+1)*m+(j+1)%m,d=(i+1)*m+j;
+    indices.push(a,b,d,b,c,d);
+  }
+  const cap2=cross.map(p=>new THREE.Vector2(p[0],p[1]));
+  const capFaces=THREE.ShapeUtils.triangulateShape(cap2,[]);
+  for(const tri of capFaces){indices.push(tri[0],tri[2],tri[1]);const off=rings*m;indices.push(off+tri[0],off+tri[1],off+tri[2]);}
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
+  const cutter=new Brush(normalizeForCSG(geo,2));cutter.material=getCSGMaterials();cutter.position.copy(stellaMesh.position);cutter.quaternion.copy(stellaMesh.quaternion);cutter.scale.copy(stellaMesh.scale);cutter.updateMatrixWorld(true);
+  geo.dispose();
+  return {cutter,curve,length,widthStart:w0,widthEnd:w1,depth,profile};
+}
+function camStripSetPointFromEvent(e){
+  const rect=renderer.domElement.getBoundingClientRect();
+  const mouse=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
+  const ray=new THREE.Raycaster();ray.setFromCamera(mouse,camera);
+  const hits=ray.intersectObject(stellaMesh,false);
+  if(!hits.length)return false;
+  const local=stellaMesh.worldToLocal(hits[0].point.clone());
+  const b=camEndGetBounds(), side=document.getElementById('cam-strip-side').value;
+  local.z=side==='front'?b.min.z:b.max.z;
+  camStripPoints.push(local);
+  const st=document.getElementById('cam-strip-status');
+  st.textContent='Точка '+camStripPoints.length+'/3 задана. '+(camStripPoints.length===3?'Можно строить превью.':'Щёлкни следующую точку на поверхности.');
+  if(camStripPoints.length===3){camStripMode=false;document.getElementById('cam-strip-start')?.classList.remove('active-tool');}
+  return true;
+}
+document.getElementById('cam-strip-start')?.addEventListener('click',()=>{
+  camStripReset('Режим задания полосы: щёлкни начало, затем точку изгиба и конец.');
+  camStripMode=true;document.getElementById('cam-strip-start')?.classList.add('active-tool');
+});
+document.getElementById('cam-strip-reset')?.addEventListener('click',()=>camStripReset());
+renderer.domElement.addEventListener('pointerdown',e=>{
+  if(!camStripMode||e.button!==0)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(!camStripSetPointFromEvent(e))setStatus('Щёлкни по видимой поверхности стелы.');
+},true);
+document.getElementById('cam-strip-preview')?.addEventListener('click',()=>{
+  try{
+    camStripClearPreview();const built=camStripBuild();camStripPreviewCutter=built.cutter;
+    const g=built.cutter.geometry.clone();camStripPreview=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xff9a32,transparent:true,opacity:0.48,depthWrite:false,side:THREE.DoubleSide}));
+    scene.add(camStripPreview);camStripPreview.position.copy(built.cutter.position);camStripPreview.quaternion.copy(built.cutter.quaternion);camStripPreview.scale.copy(built.cutter.scale);
+    document.getElementById('cam-strip-status').textContent='Превью построено: '+(built.length*1000).toFixed(0)+' мм, ширина '+(built.widthStart*1000).toFixed(0)+'→'+(built.widthEnd*1000).toFixed(0)+' мм. Проверь положение перед вырезанием.';
+  }catch(e){document.getElementById('cam-strip-status').textContent='Ошибка: '+e.message;}
+});
+document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
+  let cutter=null;const button=document.getElementById('cam-strip-cut');
+  try{
+    if(!csgAvailable)throw new Error('CSG-модуль не загружен.');
+    if(selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh)throw new Error('Инструмент пока работает только с основной стелой.');
+    camStripClearPreview();cutter=camStripBuild().cutter;button.disabled=true;
+    const ok=await runCSG([cutter],'Декоративная полоса — U/V канал',()=>camStripReset('Канал вырезан. Можно задать следующую полосу.'),SUBTRACTION,null,true);
+    if(!ok)document.getElementById('cam-strip-status').textContent='Boolean не выполнен; исходная модель сохранена.';
+  }catch(e){if(cutter)disposeCSGBrush(cutter);document.getElementById('cam-strip-status').textContent='Ошибка: '+e.message;}
+  finally{button.disabled=false;}
+});
+['cam-strip-w0','cam-strip-w1','cam-strip-depth'].forEach(id=>{
+ const el=document.getElementById(id);el?.addEventListener('input',()=>{const out=document.getElementById(id+'-val');if(out)out.textContent=el.value;});
+});
+document.getElementById('cam-strip-profile')?.addEventListener('change',()=>camStripClearPreview());
 
 /* ============================================================
    CAM EDGE PROFILING — rectangular stock, 12 selectable edges
