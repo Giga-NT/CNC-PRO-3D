@@ -7495,11 +7495,23 @@ function camEdgeBuildMeshCutter(){
   let previousU=null;
   for(let i=0;i<samples.length;i++){
     const tangent=(i===0?samples[1].clone().sub(samples[0]):i===samples.length-1?samples[i].clone().sub(samples[i-1]):samples[i+1].clone().sub(samples[i-1])).normalize();
-    let inward=center.clone().sub(samples[i]);
+    const edge=path.edges[Math.min(path.edges.length-1,Math.floor(i*(path.edges.length/(samples.length-1))))];
+    // For a manifold solid edge, the sum of its adjacent outward face normals
+    // gives a much better local exterior direction than the global AABB center.
+    // The cutter must travel in the opposite direction, into the stock.
+    let outward=new THREE.Vector3();
+    if(edge?.normals?.length){
+      const reference=edge.normals[0];
+      for(const normal of edge.normals){
+        const aligned=normal.clone();
+        if(aligned.dot(reference)<0)aligned.negate();
+        outward.add(aligned);
+      }
+    }
+    let inward=outward.lengthSq()>1e-12?outward.negate():center.clone().sub(samples[i]);
     inward.addScaledVector(tangent,-inward.dot(tangent));
     if(inward.lengthSq()<1e-12){
-      const edge=path.edges[Math.min(path.edges.length-1,Math.floor(i*(path.edges.length/(samples.length-1))))];
-      inward=edge.normals[0]?.clone()||new THREE.Vector3(0,1,0);
+      inward=center.clone().sub(samples[i]);
       inward.addScaledVector(tangent,-inward.dot(tangent));
     }
     if(inward.lengthSq()<1e-12)throw new Error('Не удалось определить направление внутрь материала для выбранной кромки.');
