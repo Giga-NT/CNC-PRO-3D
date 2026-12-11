@@ -7594,11 +7594,16 @@ function camStripClearPreview(){
   if(camStripPreviewCutter){disposeCSGBrush(camStripPreviewCutter);camStripPreviewCutter=null;}
 }
 function camStripCancel(){
-  const wasDrawing=camStripMode;
+  // Отмена завершает только текущий режим расстановки точек.
+  // Уже построенное превью и сохранённый CAM-объект не трогаем.
+  const status=document.getElementById('cam-strip-status');
+  const wasDrawing=camStripMode || camStripPoints.length>0;
   camStripMode=false;
+  camStripPoints=[];
   document.getElementById('cam-strip-start')?.classList.remove('active-tool');
-  if(wasDrawing){camStripPoints=[];document.getElementById('cam-strip-status').textContent='Построение отменено. Существующий CAM-объект, если он был создан, не изменён.';}
-  else document.getElementById('cam-strip-status').textContent='Нет активного построения для отмены.';
+  if(status) status.textContent=wasDrawing
+    ? 'Построение отменено. Превью и ранее созданная полоса сохранены.'
+    : 'Режим построения не активен.';
 }
 function camStripReset(message='Полоса сброшена.'){
   camStripMode=false;camStripPoints=[];camStripEntityReady=false;camStripClearPreview();
@@ -7735,7 +7740,18 @@ document.getElementById('cam-strip-start')?.addEventListener('click',()=>{
   camStripReset('Режим задания полосы: щёлкни начало, затем точку изгиба и конец.');
   camStripMode=true;document.getElementById('cam-strip-start')?.classList.add('active-tool');
 });
-document.getElementById('cam-strip-cancel')?.addEventListener('click',camStripCancel);
+const camStripCancelButton=document.getElementById('cam-strip-cancel');
+if(camStripCancelButton){
+  // Handle on pointerdown as well as click so mobile taps and parent handlers
+  // cannot swallow the cancellation action.
+  camStripCancelButton.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();camStripCancel();},true);
+  camStripCancelButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();camStripCancel();},true);
+}
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape' && (camStripMode || camStripPoints.length)){
+    e.preventDefault();e.stopPropagation();camStripCancel();
+  }
+},true);
 document.getElementById('cam-strip-reset')?.addEventListener('click',()=>camStripReset());
 renderer.domElement.addEventListener('pointerdown',e=>{
   if(!camStripMode||e.button!==0)return;
