@@ -7473,6 +7473,7 @@ function camEdgeGetProfilePoints(profile,amount){
     pts.push([amount,0]);
     for(let i=1;i<=steps;i++){const a=-Math.PI/2-(Math.PI/2)*(i/steps);pts.push([amount+Math.cos(a)*amount,amount+Math.sin(a)*amount]);}
   }else throw new Error('Для криволинейной кромки сейчас доступны только фаска и радиусное скругление.');
+  if(pts.length>3&&Math.hypot(pts[pts.length-1][0]-pts[0][0],pts[pts.length-1][1]-pts[0][1])<1e-9)pts.pop();
   return pts;
 }
 function camEdgeBuildMeshCutter(){
