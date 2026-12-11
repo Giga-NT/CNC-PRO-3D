@@ -928,8 +928,8 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
     <div id="cam-edge-profile-panel" style="margin-top:8px;padding:10px;border:1px solid #0ea5e9;border-radius:8px">
       <h3>🪚 CAM — профилирование кромок</h3>
       <div class="draw-instructions">Для прямоугольной стелы доступны 12 типовых рёбер. Для арочных и фигурных деталей включи выбор по реальной геометрии.</div>
-      <button type="button" id="cam-edge-pick-mesh" class="primary" style="width:100%;margin:7px 0">Выбрать кромку на модели</button>
-      <div class="draw-instructions">В режиме выбора щёлкни рядом с видимым ребром детали. Будет выделена связная цепочка реальных рёбер сетки. Esc или кнопка снятия выделения отменяет режим.</div>
+      <button type="button" id="cam-edge-pick-mesh" class="primary" style="width:100%;margin:7px 0" disabled title="Будет доступно после завершения аналитического Edge Profile Engine">Выбор аналитической кромки — скоро</button>
+      <div class="draw-instructions">Криволинейная обработка временно отключена: старый mesh-sweep вызывал зависания и некорректный Boolean. Собственные профили сохраняются как аналитические кривые; прямоугольный CAM продолжает работать.</div>
       <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0">
         <button type="button" data-cam-edge="x|y-|z-" class="cam-edge-select">X · низ/зад</button>
         <button type="button" data-cam-edge="x|y-|z+" class="cam-edge-select">X · низ/перед</button>
@@ -2198,6 +2198,65 @@ function markBaseGeometryPolished(geometry) {
     return geometry;
 }
 
+/* ============================================================
+   CAM EDGE PROFILE ENGINE — ANALYTIC GEOMETRY FOUNDATION
+   Native CAD profiles are retained as curves before tessellation.
+   Mesh edge picking is not a source of toolpath geometry.
+   ============================================================ */
+function camAnalyticCaptureExtrudedProfile(shape, geometry, depth){
+    if(!shape || !Array.isArray(shape.curves) || !geometry) return null;
+    if(!geometry.boundingBox) geometry.computeBoundingBox();
+    const box=geometry.boundingBox;
+    const offsetX=-(box.min.x+box.max.x)*0.5;
+    const offsetY=-box.min.y;
+    const offsetZ=-(box.min.z+box.max.z)*0.5;
+    const segments=shape.curves.map((curve,index)=>({
+        id:'profile-segment-'+index,
+        type:curve.type || curve.constructor.name,
+        curve:curve.clone(),
+        pointAt(t){
+            const p=this.curve.getPoint(THREE.MathUtils.clamp(t,0,1));
+            return new THREE.Vector3(p.x+offsetX,p.y+offsetY,0);
+        },
+        tangentAt(t){
+            const v=this.curve.getTangent(THREE.MathUtils.clamp(t,0,1));
+            return new THREE.Vector3(v.x,v.y,0).normalize();
+        }
+    }));
+    return {
+        schema:'cnc-analytic-edge-v1',
+        source:'native-extruded-profile',
+        plane:'XY',
+        depth,
+        zMin:box.min.z+offsetZ,
+        zMax:box.max.z+offsetZ,
+        offset:new THREE.Vector3(offsetX,offsetY,offsetZ),
+        segments,
+        tessellationIndependent:true
+    };
+}
+function camAnalyticEvaluateEdge(edge,t,z){
+    if(!edge || typeof edge.pointAt!=='function') throw new Error('Аналитическая кромка не определена.');
+    const point=edge.pointAt(t);
+    point.z=z;
+    const tangent=edge.tangentAt(t);
+    return {point,tangent};
+}
+function camAnalyticBuildSurfaceFrame(edge,t,side,z){
+    const sample=camAnalyticEvaluateEdge(edge,t,z);
+    // Extruded profile: one adjacent face is the front/back plane,
+    // the other is the analytically defined extrusion side.
+    const frontNormal=new THREE.Vector3(0,0,side==='back'?-1:1);
+    const tangent2D=sample.tangent.clone().normalize();
+    const sideNormal=new THREE.Vector3(tangent2D.y,-tangent2D.x,0).normalize();
+    return {
+        point:sample.point,
+        tangent:sample.tangent,
+        faceA:frontNormal,
+        faceB:sideNormal
+    };
+}
+
 function createStella() {
     log(`createStella: ${params.topShape}`);
     removeCurrentModel();
@@ -2229,8 +2288,13 @@ function createStella() {
     const box = geometry.boundingBox;
     geometry.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
     markBaseGeometryPolished(geometry);
+    const analyticEdgeModel = camAnalyticCaptureExtrudedProfile(shape, geometry, params.depth);
 
     stellaMesh = new THREE.Mesh(geometry, getCSGMaterials());
+    if (analyticEdgeModel) {
+        stellaMesh.userData.cadAnalytic = analyticEdgeModel;
+        log('[CAM EDGE ENGINE] Аналитический профиль сохранён: ' + analyticEdgeModel.segments.length + ' кривых; сетка используется только для отображения/Boolean.');
+    }
     stellaMesh.castShadow = true;
     stellaMesh.receiveShadow = true;
     scene.add(stellaMesh);
@@ -7513,83 +7577,7 @@ function camEdgeGetProfilePoints(profile,amount){
   return [[-reach,-reach],[reach,-reach],[reach,0],...inner,[0,reach],[-reach,reach]];
 }
 function camEdgeBuildMeshCutter(){
-  if(!stellaMesh||!camEdgeMeshSelection)throw new Error('Сначала выбери реальную кромку на модели.');
-  const path=camEdgeOrderMeshPath(camEdgeMeshSelection);
-  const amount=readSlider('cam-edge-size',4)*0.001;
-  if(!(amount>0))throw new Error('Размер профиля должен быть больше нуля.');
-  const profile=document.getElementById('cam-edge-profile').value;
-  const profilePts=camEdgeGetProfilePoints(profile,amount);
-  const samples=[],sampleEdges=[];
-  // Keep the sweep dense enough for a smooth cutter, but avoid thousands
-  // of tiny rings that make the Boolean result explode in triangle count.
-  const maxStep=Math.max(0.00075,Math.min(amount*0.5,0.0025));
-  for(let i=0;i<path.points.length-1;i++){
-    const a=path.points[i],b=path.points[i+1],len=a.distanceTo(b),n=Math.max(1,Math.ceil(len/maxStep));
-    for(let j=0;j<n;j++){
-      samples.push(a.clone().lerp(b,j/n));
-      sampleEdges.push(path.edges[i]);
-    }
-  }
-  samples.push(path.points[path.points.length-1].clone());
-  sampleEdges.push(path.edges[path.edges.length-1]);
-  if(samples.length<2)throw new Error('Недостаточно точек для построения траектории резца.');
-  const positions=[],indices=[];
-  let previousA=null,previousB=null;
-  for(let i=0;i<samples.length;i++){
-    const tangent=(i===0?samples[1].clone().sub(samples[0]):i===samples.length-1?samples[i].clone().sub(samples[i-1]):samples[i+1].clone().sub(samples[i-1])).normalize();
-    const edge=sampleEdges[i];
-    if(!edge||!edge.normals||edge.normals.length<2){
-      throw new Error('У выбранного сегмента нет двух соседних граней. Для открытой границы безопасное направление резания пока не определено.');
-    }
-    // Find the two face normals forming this physical edge. Keep their
-    // inward directions and their A/B identity continuous along the path.
-    let pair=null,minDot=Infinity;
-    for(let a=0;a<edge.normals.length;a++)for(let b=a+1;b<edge.normals.length;b++){
-      const dot=edge.normals[a].dot(edge.normals[b]);
-      if(dot<minDot){minDot=dot;pair=[edge.normals[a],edge.normals[b]];}
-    }
-    if(!pair||minDot>Math.cos(24*Math.PI/180)){
-      throw new Error('Не удалось определить две отдельные грани выбранной кромки.');
-    }
-    const makeAxis=n=>{
-      const axis=n.clone().negate();
-      axis.addScaledVector(tangent,-axis.dot(tangent));
-      if(axis.lengthSq()<1e-10)throw new Error('Нестабильная ориентация граней вдоль выбранной кромки.');
-      return axis.normalize();
-    };
-    let axisA=makeAxis(pair[0]),axisB=makeAxis(pair[1]);
-    if(previousA&&previousB){
-      const direct=axisA.dot(previousA)+axisB.dot(previousB);
-      const swapped=axisA.dot(previousB)+axisB.dot(previousA);
-      if(swapped>direct){const tmp=axisA;axisA=axisB;axisB=tmp;}
-      // Never flip an inward axis merely to make it visually continuous:
-      // that would send half of the cutter outside the stock and twist rings.
-      if(axisA.dot(previousA)<0.15||axisB.dot(previousB)<0.15){
-        throw new Error('Направление соседних граней резко меняется. Раздели выбор на отдельные участки кромки.');
-      }
-    }
-    previousA=axisA.clone();previousB=axisB.clone();
-    for(const [x,y] of profilePts){
-      const v=samples[i].clone().addScaledVector(axisA,x).addScaledVector(axisB,y);
-      positions.push(v.x,v.y,v.z);
-    }
-  }
-  const ring=profilePts.length;
-  for(let i=0;i<samples.length-1;i++)for(let j=0;j<ring;j++){
-    const a=i*ring+j,b=i*ring+(j+1)%ring,c=(i+1)*ring+(j+1)%ring,d=(i+1)*ring+j;
-    indices.push(a,b,d,b,c,d);
-  }
-  const cap=THREE.ShapeUtils.triangulateShape(profilePts.map(p=>new THREE.Vector2(p[0],p[1])),[]);
-  for(const tri of cap)indices.push(tri[0],tri[2],tri[1]);
-  const offset=(samples.length-1)*ring;
-  for(const tri of cap)indices.push(offset+tri[0],offset+tri[1],offset+tri[2]);
-  const geometry=new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-  geometry.setIndex(indices);geometry.addGroup(0,indices.length,0);
-  geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
-  const cutter=createCutterBrush(geometry,new THREE.Vector3(),new THREE.Vector3(1,1,1),0);
-  geometry.dispose();cutter.updateMatrixWorld(true);
-  return {cutter,amount,profile,path};
+  throw new Error('Старый mesh-sweep отключён: он не является надёжным источником CAM-геометрии. Новый аналитический Edge Profile Engine пока находится на этапе построения траектории; Boolean для криволинейных кромок временно заблокирован.');
 }
 function camEdgeShowPreview(){
   let built=null, stock=null, intersection=null;
