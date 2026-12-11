@@ -7474,7 +7474,7 @@ function camEdgeGetProfilePoints(profile,amount){
     pts.push([amount,0],[0,amount]);
   }else if(profile==='roundover'){
     pts.push([amount,0]);
-    for(let i=1;i<=steps;i++){const a=Math.PI*0.5*i/steps;pts.push([amount*Math.cos(a),amount*Math.sin(a)]);}
+    for(let i=1;i<=16;i++){const a=Math.PI*0.5*i/16;pts.push([amount*Math.cos(a),amount*Math.sin(a)]);}
   }else if(profile==='ogee'){
     pts.push([amount,0]);
     for(let i=1;i<=steps;i++){const u=1-i/steps,t=i/steps;pts.push([amount*(u*u*u+3*u*u*t*0.15+3*u*t*t*0.85),amount*(3*u*u*t*0.35+3*u*t*t*0.65+t*t*t)]);}
@@ -7496,7 +7496,9 @@ function camEdgeBuildMeshCutter(){
   const profile=document.getElementById('cam-edge-profile').value;
   const profilePts=camEdgeGetProfilePoints(profile,amount);
   const samples=[],sampleEdges=[];
-  const maxStep=Math.max(amount*0.2,0.00025);
+  // Keep the sweep dense enough for a smooth cutter, but avoid thousands
+  // of tiny rings that make the Boolean result explode in triangle count.
+  const maxStep=Math.max(0.00075,Math.min(amount*0.5,0.0025));
   for(let i=0;i<path.points.length-1;i++){
     const a=path.points[i],b=path.points[i+1],len=a.distanceTo(b),n=Math.max(1,Math.ceil(len/maxStep));
     for(let j=0;j<n;j++){
@@ -7515,26 +7517,33 @@ function camEdgeBuildMeshCutter(){
     if(!edge||!edge.normals||edge.normals.length<2){
       throw new Error('У выбранного сегмента нет двух соседних граней. Для открытой границы безопасное направление резания пока не определено.');
     }
-    // Pick the two most different adjacent face normals. These are the two
-    // faces meeting at the physical edge; their inward directions define the
-    // cutter cross-section. Do NOT infer this from the global bounding box.
-    let n0=null,n1=null,minDot=Infinity;
+    // Find the two face normals forming this physical edge. Keep their
+    // inward directions and their A/B identity continuous along the path.
+    let pair=null,minDot=Infinity;
     for(let a=0;a<edge.normals.length;a++)for(let b=a+1;b<edge.normals.length;b++){
       const dot=edge.normals[a].dot(edge.normals[b]);
-      if(dot<minDot){minDot=dot;n0=edge.normals[a];n1=edge.normals[b];}
+      if(dot<minDot){minDot=dot;pair=[edge.normals[a],edge.normals[b]];}
     }
-    if(!n0||!n1||minDot>Math.cos(24*Math.PI/180)){
+    if(!pair||minDot>Math.cos(24*Math.PI/180)){
       throw new Error('Не удалось определить две отдельные грани выбранной кромки.');
     }
-    const axisA=n0.clone().negate();
-    const axisB=n1.clone().negate();
-    axisA.addScaledVector(tangent,-axisA.dot(tangent));
-    axisB.addScaledVector(tangent,-axisB.dot(tangent));
-    if(axisA.lengthSq()<1e-10||axisB.lengthSq()<1e-10)throw new Error('Нестабильная ориентация граней вдоль выбранной кромки.');
-    axisA.normalize();axisB.normalize();
-    // Keep each axis on the same side of the edge along the whole sweep.
-    if(previousA&&axisA.dot(previousA)<0)axisA.negate();
-    if(previousB&&axisB.dot(previousB)<0)axisB.negate();
+    const makeAxis=n=>{
+      const axis=n.clone().negate();
+      axis.addScaledVector(tangent,-axis.dot(tangent));
+      if(axis.lengthSq()<1e-10)throw new Error('Нестабильная ориентация граней вдоль выбранной кромки.');
+      return axis.normalize();
+    };
+    let axisA=makeAxis(pair[0]),axisB=makeAxis(pair[1]);
+    if(previousA&&previousB){
+      const direct=axisA.dot(previousA)+axisB.dot(previousB);
+      const swapped=axisA.dot(previousB)+axisB.dot(previousA);
+      if(swapped>direct){const tmp=axisA;axisA=axisB;axisB=tmp;}
+      // Never flip an inward axis merely to make it visually continuous:
+      // that would send half of the cutter outside the stock and twist rings.
+      if(axisA.dot(previousA)<0.15||axisB.dot(previousB)<0.15){
+        throw new Error('Направление соседних граней резко меняется. Раздели выбор на отдельные участки кромки.');
+      }
+    }
     previousA=axisA.clone();previousB=axisB.clone();
     for(const [x,y] of profilePts){
       const v=samples[i].clone().addScaledVector(axisA,x).addScaledVector(axisB,y);
