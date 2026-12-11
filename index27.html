@@ -925,7 +925,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <div class="draw-instructions">Для прямоугольной заготовки обработка торца сейчас моделируется как снятие ровного слоя по всей выбранной плоскости. Линии показывают растровые проходы. Это первый простой face-milling сценарий, не симуляция кинематики и не G-code.</div>
     </div>
 
-    <div id="cam-zones-panel" style="margin-top:7px">
+    <div id="cam-zones-panel" style="display:none!important" aria-hidden="true">
       <h3>🧭 CAM — зональная обработка</h3>
       <div class="draw-instructions">Выберите участки поверхности стелы одним из трёх способов. Выделение не изменяет исходную геометрию.</div>
       <div class="btn-row" id="cam-zone-modes">
@@ -7198,6 +7198,22 @@ async function camEndApplyCut(){
   center[axis]=sign>0?b.max[axis]-(depth-0.0002)/2:b.min[axis]+(depth-0.0002)/2;
   const geometry=new THREE.BoxGeometry(dims.x,dims.y,dims.z);
   const cutter=createCutterBrush(geometry,center,new THREE.Vector3(1,1,1),0);geometry.dispose();
+  cutter.updateMatrixWorld(true);
+  const cutterBounds=new THREE.Box3().setFromObject(cutter);
+  const targetBounds=new THREE.Box3().setFromObject(stellaMesh);
+  const overlaps=targetBounds.intersectsBox(cutterBounds);
+  log('[CAM END MILL] face='+camEndSelectedFace+
+      '; depthMm='+(depth*1000).toFixed(2)+
+      '; targetSize='+JSON.stringify(size.toArray())+
+      '; cutterSize='+JSON.stringify(dims.toArray())+
+      '; cutterBounds='+JSON.stringify({min:cutterBounds.min.toArray(),max:cutterBounds.max.toArray()})+
+      '; overlap='+overlaps);
+  if(!overlaps){
+    disposeCSGBrush(cutter);
+    status.textContent='Ошибка координат: режущий объём не пересекает стелу. Геометрия не изменена.';
+    log('[CAM END MILL] ABORT: cutter does not overlap target.');
+    return;
+  }
   const button=document.getElementById('cam-end-cut');button.disabled=true;
   status.textContent='Снимается слой '+(depth*1000).toFixed(2)+' мм с '+camEndFaceNames[camEndSelectedFace]+'…';
   try{
@@ -7205,7 +7221,10 @@ async function camEndApplyCut(){
       camEndClearVisuals();camEndSelectedFace=null;
       document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.remove('active-tool'));
       document.getElementById('cam-end-face-status').textContent='Торец обработан. Выбери следующий торец или экспортируй модель.';
-      status.textContent='Слой '+(depth*1000).toFixed(2)+' мм снят с торца. Boolean завершён; геометрия модели заменена.';
+      const afterBounds=camEndGetBounds();
+      const afterSize=new THREE.Vector3();afterBounds?.getSize(afterSize);
+      status.textContent='Готово: снят слой '+(depth*1000).toFixed(2)+' мм. Размер модели теперь '+afterSize.toArray().map(v=>(v*1000).toFixed(1)).join(' × ')+' мм.';
+      log('[CAM END MILL] SUCCESS: resultSizeMm='+JSON.stringify(afterSize.toArray().map(v=>+(v*1000).toFixed(3))));
     },SUBTRACTION,null,true);
     if(!ok)status.textContent='Вычитание не выполнено. Исходная геометрия сохранена; проверь, что модель замкнутая и прямоугольная.';
   }finally{button.disabled=false;}
