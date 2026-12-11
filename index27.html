@@ -7424,12 +7424,7 @@ function camEdgeShowPreview(){
   let built=null;
   try{
     if(!camEdgeSelection)throw new Error('Сначала выбери кромку.');
-    if(camEdgePreviewObject){
-      camEdgePreviewObject.parent?.remove(camEdgePreviewObject);
-      camEdgePreviewObject.geometry.dispose();
-      camEdgePreviewObject.material.dispose();
-      camEdgePreviewObject=null;
-    }
+    camEdgeClearPreview();
     built=camEdgeBuildCutter();
     const material=new THREE.MeshBasicMaterial({color:0xff762e,transparent:true,opacity:0.58,depthWrite:false,side:THREE.DoubleSide});
     const previewGeometry=built.cutter.geometry.clone();
@@ -7452,12 +7447,7 @@ function camEdgeShowPreview(){
     document.getElementById('cam-edge-status').textContent='Превью: '+names[built.profile]+' · '+(built.amount*1000).toFixed(1)+' мм. Контрастный контур показывает форму режущего объёма.';
   }catch(e){
     document.getElementById('cam-edge-status').textContent='Превью не построено: '+e.message;
-    if(camEdgePreviewObject){
-      camEdgePreviewObject.parent?.remove(camEdgePreviewObject);
-      camEdgePreviewObject.geometry.dispose();
-      camEdgePreviewObject.material.dispose();
-      camEdgePreviewObject=null;
-    }
+    camEdgeClearPreview();
   }finally{
     if(built?.cutter)disposeCSGBrush(built.cutter);
   }
