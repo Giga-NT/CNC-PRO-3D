@@ -7342,8 +7342,10 @@ function camEdgeBuildCutter(){
   // Map profile X/Y to the two inward directions at the selected corner,
   // and extrusion Z to the selected edge axis.
   const basis=new THREE.Matrix4();
-  const xAxis=new THREE.Vector3(); xAxis[sel.aAxis]=sel.aSign;
-  const yAxis=new THREE.Vector3(); yAxis[sel.bAxis]=sel.bSign;
+  // The selected signs point from the stock toward the outside.
+  // A cutter must travel in the opposite direction, into the stock.
+  const xAxis=new THREE.Vector3(); xAxis[sel.aAxis]=-sel.aSign;
+  const yAxis=new THREE.Vector3(); yAxis[sel.bAxis]=-sel.bSign;
   const zAxis=new THREE.Vector3(); zAxis[sel.axis]=1;
   basis.makeBasis(xAxis,yAxis,zAxis);
   geometry.applyMatrix4(basis);
@@ -7374,9 +7376,26 @@ function camEdgeBuildCutter(){
   corner[sel.bAxis]=sel.bSign>0?bounds.max[sel.bAxis]:bounds.min[sel.bAxis];
   geometry.translate(corner.x,corner.y,corner.z);
   geometry.computeVertexNormals(); geometry.computeBoundingBox(); geometry.computeBoundingSphere();
+
+  // Reject a preview/cut that only touches the stock at a zero-volume boundary.
+  const stockBox=bounds.clone();
+  const cutterBox=geometry.boundingBox.clone();
+  const overlap=new THREE.Vector3(
+    Math.max(0,Math.min(stockBox.max.x,cutterBox.max.x)-Math.max(stockBox.min.x,cutterBox.min.x)),
+    Math.max(0,Math.min(stockBox.max.y,cutterBox.max.y)-Math.max(stockBox.min.y,cutterBox.min.y)),
+    Math.max(0,Math.min(stockBox.max.z,cutterBox.max.z)-Math.max(stockBox.min.z,cutterBox.min.z))
+  );
+  const overlapVolume=overlap.x*overlap.y*overlap.z;
+  log('[CAM EDGE DIAG] stock='+JSON.stringify({min:stockBox.min.toArray(),max:stockBox.max.toArray()})+
+      ' cutter='+JSON.stringify({min:cutterBox.min.toArray(),max:cutterBox.max.toArray()})+
+      ' overlap='+JSON.stringify(overlap.toArray())+' volume='+overlapVolume.toExponential(3));
+  if(overlap.x<1e-6||overlap.y<1e-6||overlap.z<1e-6||overlapVolume<1e-12){
+    geometry.dispose();
+    throw new Error('Фреза не заходит внутрь заготовки. Проверь положение выбранной кромки.');
+  }
   const cutter=createCutterBrush(geometry,new THREE.Vector3(),new THREE.Vector3(1,1,1),0);
   geometry.dispose(); cutter.updateMatrixWorld(true);
-  return {cutter,amount,frame,profile:document.getElementById('cam-edge-profile').value};
+  return {cutter,amount,frame,profile:document.getElementById('cam-edge-profile').value,overlap};
 }
 function camEdgeShowPreview(){
   let built=null;
