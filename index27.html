@@ -2203,7 +2203,7 @@ function markBaseGeometryPolished(geometry) {
    Native CAD profiles are retained as curves before tessellation.
    Mesh edge picking is not a source of toolpath geometry.
    ============================================================ */
-function camAnalyticCaptureExtrudedProfile(shape, geometry, depth, geometryOffset){
+function camAnalyticCaptureExtrudedProfile(shape, geometry, depth, geometryOffset, bevelInfo={}){
     if(!shape || !Array.isArray(shape.curves) || !geometry) return null;
     if(!geometry.boundingBox) geometry.computeBoundingBox();
     const box=geometry.boundingBox;
@@ -2211,6 +2211,10 @@ function camAnalyticCaptureExtrudedProfile(shape, geometry, depth, geometryOffse
     const offsetX=offset.x;
     const offsetY=offset.y;
     const offsetZ=offset.z;
+    const contour=shape.getPoints(256);
+    let signedArea=0;
+    for(let i=0;i<contour.length-1;i++)signedArea+=contour[i].x*contour[i+1].y-contour[i+1].x*contour[i].y;
+    const contourClockwise=signedArea<0;
     const segments=shape.curves.map((curve,index)=>({
         id:'profile-segment-'+index,
         type:curve.type || curve.constructor.name,
@@ -2234,6 +2238,10 @@ function camAnalyticCaptureExtrudedProfile(shape, geometry, depth, geometryOffse
         zMin:box.min.z,
         zMax:box.max.z,
         offset,
+        contourClockwise,
+        bevelEnabled:!!bevelInfo.enabled,
+        bevelSize:Number(bevelInfo.size)||0,
+        bevelThickness:Number(bevelInfo.thickness)||0,
         segments,
         tessellationIndependent:true
     };
@@ -2296,7 +2304,7 @@ function createStella() {
     );
     geometry.translate(geometryOffset.x, geometryOffset.y, geometryOffset.z);
     markBaseGeometryPolished(geometry);
-    const analyticEdgeModel = camAnalyticCaptureExtrudedProfile(shape, geometry, params.depth, geometryOffset);
+    const analyticEdgeModel = camAnalyticCaptureExtrudedProfile(shape, geometry, params.depth, geometryOffset, {enabled:bevelEnabled,size:safeBevelSize,thickness:safeBevelThickness});
 
     stellaMesh = new THREE.Mesh(geometry, getCSGMaterials());
     if (analyticEdgeModel) {
@@ -7587,14 +7595,83 @@ function camEdgeGetProfilePoints(profile,amount){
   return [[-reach,-reach],[reach,-reach],[reach,0],...inner,[0,reach],[-reach,reach]];
 }
 function camEdgeBuildMeshCutter(){
-  throw new Error('Старый mesh-sweep отключён: он не является надёжным источником CAM-геометрии. Новый аналитический Edge Profile Engine пока находится на этапе построения траектории; Boolean для криволинейных кромок временно заблокирован.');
+  throw new Error('Выбор по сетке отключён. Выбери исходную аналитическую кромку CAD.');
+}
+function camEdgeBuildAnalyticCutter(){
+  if(!stellaMesh)throw new Error('Нет активной стелы.');
+  const model=stellaMesh.userData?.cadAnalytic, sel=camEdgeAnalyticSelection;
+  if(!model||model.schema!=='cnc-analytic-edge-v1'||!sel?.segment)throw new Error('Сначала выбери аналитическую кромку CAD.');
+  if(model.bevelEnabled&&model.bevelSize>1e-6)throw new Error('Первый этап аналитического резания пока работает без фаски заготовки. Установи фаску 0 мм; компенсацию фаски добавим следующим этапом.');
+  const amount=readSlider('cam-edge-size',4)*0.001;
+  if(!(amount>0))throw new Error('Размер профиля должен быть больше нуля.');
+  const profile=document.getElementById('cam-edge-profile').value;
+  const section=camEdgeGetProfilePoints(profile,amount);
+  if(!Array.isArray(section)||section.length<3)throw new Error('Некорректное сечение фрезы.');
+  let area=0;
+  for(let i=0;i<section.length;i++){const a=section[i],b=section[(i+1)%section.length];area+=a[0]*b[1]-b[0]*a[1];}
+  const contour=area<0?section.slice().reverse():section.slice();
+  const contour2D=contour.map(p=>new THREE.Vector2(p[0],p[1]));
+  const capFaces=THREE.ShapeUtils.triangulateShape(contour2D,[]);
+  if(!capFaces.length)throw new Error('Не удалось триангулировать торец аналитической фрезы.');
+  const curve=sel.segment.curve, curveLength=Math.max(curve.getLength(),amount*4);
+  const divisions=Math.max(24,Math.min(180,Math.ceil(curveLength/Math.max(amount*0.28,0.0005))));
+  const faceIn=new THREE.Vector3(0,0,sel.side==='front'?1:-1);
+  const inwardSign=model.contourClockwise?1:-1;
+  const ringCount=divisions+1, ringSize=contour.length, positions=[], frames=[];
+  const pointAt=t=>{
+    const sample=camAnalyticEvaluateEdge(sel.segment,t,sel.z);
+    const tangent=sample.tangent.normalize();
+    const inward=new THREE.Vector3(tangent.y*inwardSign,-tangent.x*inwardSign,0).normalize();
+    return {p:sample.point,tangent,inward};
+  };
+  const extension=amount*2.5;
+  for(let i=0;i<ringCount;i++){
+    const f=pointAt(i/divisions);
+    if(i===0)f.p.addScaledVector(f.tangent,-extension);
+    if(i===divisions)f.p.addScaledVector(f.tangent,extension);
+    frames.push(f);
+    for(const q of contour){
+      const v=f.p.clone().addScaledVector(f.inward,q[0]).addScaledVector(faceIn,q[1]);
+      positions.push(v.x,v.y,v.z);
+    }
+  }
+  const indices=[];
+  for(let r=0;r<divisions;r++)for(let j=0;j<ringSize;j++){
+    const jn=(j+1)%ringSize,a=r*ringSize+j,b=r*ringSize+jn,c=(r+1)*ringSize+jn,d=(r+1)*ringSize+j;
+    indices.push(a,b,c,a,c,d);
+  }
+  for(const tri of capFaces){
+    indices.push(tri[2],tri[1],tri[0]);
+    const base=divisions*ringSize;
+    indices.push(base+tri[0],base+tri[1],base+tri[2]);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setIndex(indices);
+  let volume6=0;
+  for(let i=0;i<indices.length;i+=3){
+    const ia=indices[i]*3,ib=indices[i+1]*3,ic=indices[i+2]*3;
+    const a=new THREE.Vector3(positions[ia],positions[ia+1],positions[ia+2]);
+    const b=new THREE.Vector3(positions[ib],positions[ib+1],positions[ib+2]);
+    const c=new THREE.Vector3(positions[ic],positions[ic+1],positions[ic+2]);
+    volume6+=a.dot(new THREE.Vector3().crossVectors(b,c));
+  }
+  if(Math.abs(volume6)<1e-12){geo.dispose();throw new Error('Аналитический sweep имеет нулевой объём.');}
+  if(volume6<0){for(let i=0;i+2<indices.length;i+=3){const b=indices[i+1],c=indices[i+2];indices[i+1]=c;indices[i+2]=b;}geo.setIndex(indices);}
+  geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
+  const size=new THREE.Vector3();geo.boundingBox.getSize(size);
+  if(size.x<1e-6||size.y<1e-6||size.z<1e-6){geo.dispose();throw new Error('Габарит аналитической фрезы вырожден.');}
+  const cutter=createCutterBrush(geo,new THREE.Vector3(),new THREE.Vector3(1,1,1),0);
+  geo.dispose();cutter.updateMatrixWorld(true);
+  log('[CAM ANALYTIC] sweep: '+divisions+' сечений × '+ringSize+' точек; signedVolume6='+volume6.toExponential(3)+'; профиль='+profile);
+  return {cutter,amount,profile,frame:{length:curveLength},analytic:true};
 }
 function camEdgeShowPreview(){
   let built=null, stock=null, intersection=null;
   try{
-    if(!camEdgeSelection&&!camEdgeMeshSelection)throw new Error('Сначала выбери кромку.');
+    if(!camEdgeSelection&&!camEdgeMeshSelection&&!camEdgeAnalyticSelection)throw new Error('Сначала выбери кромку.');
     camEdgeClearPreview();
-    built=camEdgeMeshSelection?camEdgeBuildMeshCutter():camEdgeBuildCutter();
+    built=camEdgeAnalyticSelection?camEdgeBuildAnalyticCutter():(camEdgeMeshSelection?camEdgeBuildMeshCutter():camEdgeBuildCutter());
     if(!csgAvailable)throw new Error('CSG-модуль не загружен: точное превью пересечения недоступно.');
     // Preview the actual removed volume (stock ∩ cutter), not the full cutter
     // hanging outside the part. Use a private evaluator so preview cannot alter
@@ -7644,17 +7721,17 @@ function camEdgeShowPreview(){
 async function camEdgeApplyCut(){
   const button=document.getElementById('cam-edge-cut'), status=document.getElementById('cam-edge-status');
   if(!csgAvailable){status.textContent='CSG-модуль не загружен.';return;}
-  if(!camEdgeSelection&&!camEdgeMeshSelection){status.textContent='Сначала выбери кромку.';return;}
+  if(!camEdgeSelection&&!camEdgeMeshSelection&&!camEdgeAnalyticSelection){status.textContent='Сначала выбери кромку.';return;}
   if(selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh){status.textContent='Профилирование кромок пока доступно для основной прямоугольной стелы, а не для выбранного импортированного объекта.';return;}
   button.disabled=true;
   let cutter=null;
   try{
     camEdgeClearVisuals();
-    const built=camEdgeMeshSelection?camEdgeBuildMeshCutter():camEdgeBuildCutter(); cutter=built.cutter;
+    const built=camEdgeAnalyticSelection?camEdgeBuildAnalyticCutter():(camEdgeMeshSelection?camEdgeBuildMeshCutter():camEdgeBuildCutter()); cutter=built.cutter;
     const profileNames={chamfer:'фаска',roundover:'радиусное скругление',ogee:'S-образный профиль',step:'ступенчатый профиль','v-groove':'V-желоб',cove:'галтельный профиль'};
-    status.textContent='Обрабатывается '+(camEdgeMeshSelection?'криволинейная цепочка':'кромка')+': '+(profileNames[built.profile]||built.profile)+' '+(built.amount*1000).toFixed(1)+' мм…';
+    status.textContent='Обрабатывается '+(built.analytic?'аналитическая кромка':(camEdgeMeshSelection?'криволинейная цепочка':'кромка'))+': '+(profileNames[built.profile]||built.profile)+' '+(built.amount*1000).toFixed(1)+' мм…';
     const ok=await runCSG([cutter],'CAM — профилирование кромки',()=>{
-      camEdgeClearVisuals();camEdgeSelection=null;camEdgeMeshSelection=null;
+      camEdgeClearVisuals();camEdgeSelection=null;camEdgeMeshSelection=null;camEdgeAnalyticSelection=null;
       document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.classList.remove('active-tool'));
       status.textContent='Готово: профиль сформирован на выбранной кромке. Можно выбрать следующую.';
     },SUBTRACTION,null,true);
@@ -7809,7 +7886,7 @@ function camEdgePickAnalyticAtEvent(e){
   const line=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0xff9f1c,depthTest:false,transparent:true,opacity:1}));
   line.renderOrder=36;stellaMesh.add(line);camEdgeHighlight=line;
   const frame=camAnalyticBuildSurfaceFrame(best.segment,bestT,best.side,best.z);
-  document.getElementById('cam-edge-status').textContent='Выбрана '+best.segment.id+' · '+best.segment.type+' · '+best.side+' · касательная ('+[frame.tangent.x,frame.tangent.y,frame.tangent.z].map(v=>v.toFixed(3)).join(', ')+'). Аналитическое выделение; Boolean пока отключён.';
+  document.getElementById('cam-edge-status').textContent='Выбрана '+best.segment.id+' · '+best.segment.type+' · '+best.side+' · касательная ('+[frame.tangent.x,frame.tangent.y,frame.tangent.z].map(v=>v.toFixed(3)).join(', ')+'). Аналитическая обработка доступна без фаски заготовки.';
 }
 function camEdgePickMeshAtEvent(e){
   if(!stellaMesh||!camEdgeMeshPickMode)return;
