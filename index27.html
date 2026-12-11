@@ -7398,7 +7398,7 @@ function camEdgeSelect(value){
   }
   const sel=camEdgeParseSelection(value), bounds=camEndGetBounds();
   if(!bounds)return;
-  camEdgeClearVisuals(); camEdgeSelection=sel; camEdgeMeshSelection=null; camEdgeMeshPickMode=false;
+  camEdgeClearVisuals(); camEdgeSelection=sel; camEdgeMeshSelection=null; camEdgeAnalyticSelection=null; camEdgeMeshPickMode=false;
   const pickButton=document.getElementById('cam-edge-pick-mesh');if(pickButton)pickButton.classList.remove('active-tool');
   const frame=camEdgeGetFrame(sel,bounds);
   const mid=frame.start.clone().add(frame.end).multiplyScalar(0.5);
