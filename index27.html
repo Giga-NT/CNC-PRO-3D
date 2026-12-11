@@ -7534,39 +7534,13 @@ document.getElementById('cam-end-export').addEventListener('click',()=>document.
 /* ============================================================
    CAM DECORATIVE STRIP — three-point quadratic recessed channel
    ============================================================ */
-let camStripMode=false, camStripPoints=[], camStripPreview=null, camStripPreviewCutter=null, camStripGuide=null;
-function camStripClearGuide(){
-  if(camStripGuide){
-    scene.remove(camStripGuide);
-    camStripGuide.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});
-    camStripGuide=null;
-  }
-}
-function camStripUpdateGuide(){
-  camStripClearGuide();
-  if(!camStripPoints.length||!stellaMesh)return;
-  camStripGuide=new THREE.Group();
-  const worldPoints=camStripPoints.map(p=>stellaMesh.localToWorld(p.clone()));
-  const radius=Math.max(0.0015,readSlider('cam-strip-w0',12)*0.00009);
-  worldPoints.forEach((p,i)=>{
-    const marker=new THREE.Mesh(new THREE.SphereGeometry(radius,16,12),new THREE.MeshBasicMaterial({color:i===1?0x42d6ff:0xff9a32,depthTest:false}));
-    marker.position.copy(p);marker.renderOrder=1001;camStripGuide.add(marker);
-  });
-  if(worldPoints.length>=2){
-    const curve=worldPoints.length===3
-      ? new THREE.QuadraticBezierCurve3(worldPoints[0],worldPoints[1],worldPoints[2])
-      : new THREE.LineCurve3(worldPoints[0],worldPoints[1]);
-    const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(48)),new THREE.LineBasicMaterial({color:0xffb347,depthTest:false}));
-    line.renderOrder=1000;camStripGuide.add(line);
-  }
-  scene.add(camStripGuide);
-}
+let camStripMode=false, camStripPoints=[], camStripPreview=null, camStripPreviewCutter=null;
 function camStripClearPreview(){
   if(camStripPreview){camStripPreview.parent?.remove(camStripPreview);camStripPreview.geometry.dispose();camStripPreview.material.dispose();camStripPreview=null;}
   if(camStripPreviewCutter){disposeCSGBrush(camStripPreviewCutter);camStripPreviewCutter=null;}
 }
 function camStripReset(message='Полоса сброшена.'){
-  camStripMode=false;camStripPoints=[];camStripClearPreview();camStripClearGuide();
+  camStripMode=false;camStripPoints=[];camStripClearPreview();
   document.getElementById('cam-strip-start')?.classList.remove('active-tool');
   const st=document.getElementById('cam-strip-status');if(st)st.textContent=message;
 }
@@ -7574,7 +7548,7 @@ function camStripBuild(){
   if(!stellaMesh||camStripPoints.length!==3)throw new Error('Поставь три точки: начало, изгиб и конец.');
   const bounds=camEndGetBounds();if(!bounds)throw new Error('Нет активной модели.');
   const side=document.getElementById('cam-strip-side').value;
-  const z=side==='front'?bounds.min.z:bounds.max.z;
+  const z=side==='front'?bounds.max.z:bounds.min.z;
   const pts=camStripPoints.map(p=>new THREE.Vector3(p.x,p.y,z));
   const curve=new THREE.QuadraticBezierCurve3(pts[0],pts[1],pts[2]);
   const length=curve.getLength(), w0=readSlider('cam-strip-w0',12)*0.001, w1=readSlider('cam-strip-w1',12)*0.001;
@@ -7603,7 +7577,7 @@ function camStripBuild(){
   }
   const rings= Math.max(32,Math.min(180,Math.ceil(length/0.002)));
   const positions=[],indices=[];
-  const inward=side==='front'?1:-1;
+  const inward=side==='front'?-1:1;
   for(let i=0;i<=rings;i++){
     const t=i/rings, p=curve.getPoint(t), tangent=curve.getTangent(t).normalize();
     const lateral=new THREE.Vector3(-tangent.y,tangent.x,0).normalize();
@@ -7649,39 +7623,24 @@ function camStripBuild(){
   return {cutter,curve,length,widthStart:w0,widthEnd:w1,depth,profile};
 }
 function camStripSetPointFromEvent(e){
-  if(!stellaMesh){document.getElementById('cam-strip-status').textContent='Нет активной стелы.';return false;}
   const rect=renderer.domElement.getBoundingClientRect();
-  if(!rect.width||!rect.height)return false;
   const mouse=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
-  camera.updateMatrixWorld(true);stellaMesh.updateWorldMatrix(true,false);
   const ray=new THREE.Raycaster();ray.setFromCamera(mouse,camera);
-  // Pick both front and back faces regardless of the display material's side setting.
-  const pickMaterial=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
-  const pickMesh=new THREE.Mesh(stellaMesh.geometry,pickMaterial);
-  pickMesh.matrixAutoUpdate=false;pickMesh.matrix.copy(stellaMesh.matrixWorld);pickMesh.matrixWorld.copy(stellaMesh.matrixWorld);
-  const hits=ray.intersectObject(pickMesh,false);
-  pickMaterial.dispose();
-  if(!hits.length){
-    const st=document.getElementById('cam-strip-status');
-    st.textContent='Камень не найден под курсором. Наведи курсор на видимую поверхность и щёлкни ещё раз ('+camStripPoints.length+'/3).';
-    log('[CAM STRIP PICK] raycast miss; pointer='+e.clientX+','+e.clientY+'; rect='+rect.width+'x'+rect.height);
-    return false;
-  }
+  const hits=ray.intersectObject(stellaMesh,false);
+  if(!hits.length)return false;
   const local=stellaMesh.worldToLocal(hits[0].point.clone());
   const b=camEndGetBounds(), side=document.getElementById('cam-strip-side').value;
-  local.z=side==='front'?b.min.z:b.max.z;
+  // In this model the visible/front face is +Z, the reverse face is -Z.
+  local.z=side==='front'?b.max.z:b.min.z;
   camStripPoints.push(local);
-  camStripUpdateGuide();
   const st=document.getElementById('cam-strip-status');
-  st.textContent='Точка '+camStripPoints.length+'/3 задана ('+local.x.toFixed(3)+', '+local.y.toFixed(3)+'). '+(camStripPoints.length===3?'Все точки заданы — нажми «Построить превью».':'Щёлкни точку '+(camStripPoints.length+1)+' на поверхности.');
-  log('[CAM STRIP PICK] point '+camStripPoints.length+'/3 local='+local.toArray().map(v=>v.toFixed(5)).join(','));
+  st.textContent='Точка '+camStripPoints.length+'/3 задана. '+(camStripPoints.length===3?'Можно строить превью.':'Щёлкни следующую точку на поверхности.');
   if(camStripPoints.length===3){camStripMode=false;document.getElementById('cam-strip-start')?.classList.remove('active-tool');}
   return true;
 }
 document.getElementById('cam-strip-start')?.addEventListener('click',()=>{
   camStripReset('Режим задания полосы: щёлкни начало, затем точку изгиба и конец.');
   camStripMode=true;document.getElementById('cam-strip-start')?.classList.add('active-tool');
-  log('[CAM STRIP PICK] mode enabled; waiting for 3 surface points.');
 });
 document.getElementById('cam-strip-reset')?.addEventListener('click',()=>camStripReset());
 renderer.domElement.addEventListener('pointerdown',e=>{
