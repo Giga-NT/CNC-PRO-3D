@@ -7588,11 +7588,13 @@ function camEdgeGetProfilePoints(profile,amount){
     }
   }else throw new Error('Неизвестный профиль фрезы.');
   if(inner.length<2)throw new Error('Не удалось построить сечение профиля.');
-  // Close the section around the outside of the stock. This avoids a
-  // coplanar cutter that starts exactly on the selected edge and makes the
-  // Boolean remove the intended corner volume rather than an internal sliver.
+  // Close the cutter only through the intended profile depth. The previous
+  // polygon extended to +reach on the face-normal axis, so a 20 mm profile
+  // could cut up to 60 mm into the plate and leave transverse bands on its
+  // side wall. Keep the outside of the cutter generous, but cap its inward
+  // reach at the actual profile endpoint (0, amount).
   const reach=amount*3;
-  return [[-reach,-reach],[reach,-reach],[reach,0],...inner,[0,reach],[-reach,reach]];
+  return [[-reach,-reach],[reach,-reach],[reach,0],...inner,[-reach,amount]];
 }
 function camEdgeBuildMeshCutter(){
   throw new Error('Выбор по сетке отключён. Выбери исходную аналитическую кромку CAD.');
