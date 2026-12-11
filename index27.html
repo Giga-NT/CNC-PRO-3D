@@ -7574,6 +7574,7 @@ function camStripBuild(){
   const cap2=cross.map(p=>new THREE.Vector2(p[0],p[1]));
   const capFaces=THREE.ShapeUtils.triangulateShape(cap2,[]);
   for(const tri of capFaces){indices.push(tri[0],tri[2],tri[1]);const off=rings*m;indices.push(off+tri[0],off+tri[1],off+tri[2]);}
+  if(inward<0){for(let i=0;i<indices.length;i+=3){const t=indices[i+1];indices[i+1]=indices[i+2];indices[i+2]=t;}}
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
   const cutter=new Brush(normalizeForCSG(geo,2));cutter.material=getCSGMaterials();cutter.position.copy(stellaMesh.position);cutter.quaternion.copy(stellaMesh.quaternion);cutter.scale.copy(stellaMesh.scale);cutter.updateMatrixWorld(true);
