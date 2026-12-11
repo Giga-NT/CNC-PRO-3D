@@ -7286,28 +7286,17 @@ function camEdgeParseSelection(value){
   return {axis,aAxis:a[0],aSign:a[1]==='+'?1:-1,bAxis:b[0],bSign:b[1]==='+'?1:-1,a,b};
 }
 function camEdgeGetFrame(sel,bounds){
+  // Stable rectangular-stock frame: anchor the cutter to the measured AABB
+  // corner. Bevel compensation is intentionally deferred until the actual
+  // bevel surface can be sampled; guessed offsets caused missed cuts.
   const start=bounds.min.clone(), end=bounds.max.clone();
   const axes=['x','y','z'].filter(a=>a!==sel.axis);
-  // CAM edge selectors are for a flat rectangular profile. Curved/custom
-  // silhouettes must be picked from the actual mesh contour, not its AABB.
-  if(params.topShape!=='flat'||isCustomProfile||useLoft){
-    return {start,end,length:0,axes,valid:false,reason:'Для арочной/профильной детали нужна выборка реального контура, а не прямого ребра по габаритам.'};
-  }
-  const bevel=Math.max(0,params.bevel||0);
-  const bevelSize=bevel>0.0001?Math.min(bevel,Math.min(params.width,params.height)*0.25):0;
-  const bevelThickness=bevel>0.0001?Math.min(bevel,Math.max(0,params.depth*0.45)):0;
-  // A beveled extrusion has no straight Z-directed corner edge: it is a
-  // rounded contour transition. Do not invent one from the bounding box.
-  if(sel.axis==='z'&&bevelSize>0){
-    return {start,end,length:0,axes,valid:false,reason:'На скруглённой заготовке прямое ребро Z отсутствует. Выбери реальную кромку контура.'};
-  }
-  start[sel.aAxis]=end[sel.aAxis]=(sel.aSign>0?bounds.max[sel.aAxis]:bounds.min[sel.aAxis])-(sel.aSign>0?1:-1)*(sel.aAxis==='z'?bevelThickness:bevelSize);
-  start[sel.bAxis]=end[sel.bAxis]=(sel.bSign>0?bounds.max[sel.bAxis]:bounds.min[sel.bAxis])-(sel.bSign>0?1:-1)*(sel.bAxis==='z'?bevelThickness:bevelSize);
-  const endTrim=sel.axis==='z'?bevelThickness:bevelSize;
-  start[sel.axis]=bounds.min[sel.axis]+endTrim;
-  end[sel.axis]=bounds.max[sel.axis]-endTrim;
+  start[sel.axis]=bounds.min[sel.axis];
+  end[sel.axis]=bounds.max[sel.axis];
+  start[sel.aAxis]=end[sel.aAxis]=sel.aSign>0?bounds.max[sel.aAxis]:bounds.min[sel.aAxis];
+  start[sel.bAxis]=end[sel.bAxis]=sel.bSign>0?bounds.max[sel.bAxis]:bounds.min[sel.bAxis];
   const length=end[sel.axis]-start[sel.axis];
-  return {start,end,length,axes,valid:length>1e-6,bevelSize,bevelThickness};
+  return {start,end,length,axes,valid:length>1e-6};
 }
 function camEdgeClearSelection(message='Выделение снято. Можно вращать модель ЛКМ.'){
   camEdgeClearVisuals();
@@ -7326,7 +7315,6 @@ function camEdgeSelect(value){
   if(!bounds)return;
   camEdgeClearVisuals(); camEdgeSelection=sel;
   const frame=camEdgeGetFrame(sel,bounds);
-  if(!frame.valid){camEdgeSelection=null;document.getElementById('cam-edge-status').textContent=frame.reason||'Не удалось определить реальную кромку.';return;}
   const mid=frame.start.clone().add(frame.end).multiplyScalar(0.5);
   const radius=Math.max(Math.min(frame.length*0.0015,0.0012),0.00035);
   const geo=new THREE.CylinderGeometry(radius,radius,frame.length,10,1,true);
@@ -7340,7 +7328,7 @@ function camEdgeSelect(value){
 function camEdgeBuildCutter(){
   if(!stellaMesh||!camEdgeSelection)throw new Error('Сначала выбери кромку.');
   const sel=camEdgeSelection, bounds=camEndGetBounds(), frame=camEdgeGetFrame(sel,bounds);
-  if(!frame.valid)throw new Error(frame.reason||'Выбранная кромка не существует в реальной геометрии.');
+  if(!(frame.length>1e-6))throw new Error('Длина выбранной кромки равна нулю.');
   const amount=readSlider('cam-edge-size',4)*0.001;
   const minDim=Math.min(bounds.max.x-bounds.min.x,bounds.max.y-bounds.min.y,bounds.max.z-bounds.min.z);
   if(amount<=0||amount*1.05>=minDim)throw new Error('Размер профиля слишком велик для этой заготовки.');
@@ -7409,11 +7397,12 @@ function camEdgeBuildCutter(){
       p.needsUpdate=true;
     }
   }
-  // frame.start is the measured edge line after bevel compensation.
-  // Keep its cross-section coordinates: overwriting them with AABB extrema
-  // was pushing the cutter back outside the real beveled stock.
+  // Match the previously working cutter placement: start at the actual
+  // AABB corner and extend the cutter beyond both ends of the selected edge.
   const corner=frame.start.clone();
   corner[sel.axis]-=amount;
+  corner[sel.aAxis]=sel.aSign>0?bounds.max[sel.aAxis]:bounds.min[sel.aAxis];
+  corner[sel.bAxis]=sel.bSign>0?bounds.max[sel.bAxis]:bounds.min[sel.bAxis];
   geometry.translate(corner.x,corner.y,corner.z);
   geometry.computeVertexNormals(); geometry.computeBoundingBox(); geometry.computeBoundingSphere();
 
@@ -7475,7 +7464,8 @@ function camEdgeShowPreview(){
     );
     camEdgePreviewOutline.renderOrder=32;
     stellaMesh.add(camEdgePreviewOutline);
-    const bb=previewGeometry.boundingBox||previewGeometry.computeBoundingBox();
+    if(!previewGeometry.boundingBox)previewGeometry.computeBoundingBox();
+    const bb=previewGeometry.boundingBox;
     const cutSize=new THREE.Vector3();bb.getSize(cutSize);
     const names={roundover:'радиусное скругление',chamfer:'фаска 45°',ogee:'S-образная калёвка',step:'ступенчатый профиль','v-groove':'V-желоб',cove:'галтельный профиль'};
     document.getElementById('cam-edge-status').textContent='Реальный объём съёма: '+names[built.profile]+' · '+(built.amount*1000).toFixed(1)+' мм. Показана только часть резца внутри материала; габарит пересечения '+cutSize.toArray().map(v=>(v*1000).toFixed(1)).join(' × ')+' мм.';
