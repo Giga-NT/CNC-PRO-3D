@@ -1823,6 +1823,10 @@ function replaceStellaFromBrush(resultBrush) {
     }
 
     const previousStella = stellaMesh;
+    // Keep the native CAD curves after Boolean replacement. The evaluated
+    // triangle mesh changes, but untouched analytic profile edges remain the
+    // authoritative source for selecting the next edge.
+    const analyticMetadata = previousStella?.userData?.cadAnalytic || null;
     const wasSelected = selectedAssemblyTarget === previousStella ||
         (transformControl.object === previousStella);
     // Detach unconditionally before replacing a primary mesh; this also clears stale
@@ -1835,6 +1839,7 @@ function replaceStellaFromBrush(resultBrush) {
     }
 
     stellaMesh = new THREE.Mesh(newGeometry, getCSGMaterials());
+    if (analyticMetadata) stellaMesh.userData.cadAnalytic = analyticMetadata;
     stellaMesh.castShadow = true;
     stellaMesh.receiveShadow = true;
     scene.add(stellaMesh);
@@ -7769,11 +7774,16 @@ async function camEdgeApplyCut(){
     const profileNames={chamfer:'фаска',roundover:'радиусное скругление',ogee:'S-образный профиль',step:'ступенчатый профиль','v-groove':'V-желоб',cove:'галтельный профиль'};
     status.textContent='Обрабатывается '+(built.analytic?'аналитическая кромка':(camEdgeMeshSelection?'криволинейная цепочка':'кромка'))+': '+(profileNames[built.profile]||built.profile)+' '+(built.amount*1000).toFixed(1)+' мм…';
     const ok=await runCSG([cutter],'CAM — профилирование кромки',()=>{
-      camEdgeClearVisuals();camEdgeSelection=null;camEdgeMeshSelection=null;camEdgeAnalyticSelection=null;
-      document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.classList.remove('active-tool'));
-      status.textContent='Готово: профиль сформирован на выбранной кромке. Можно выбрать следующую.';
+      // Leave edge-pick mode after a successful cut so the normal left-mouse
+      // orbit control is restored immediately; the user can re-arm the picker
+      // to select another untouched edge.
+      camEdgeClearSelection('Готово: профиль сформирован. Можно вращать модель ЛКМ или снова нажать «Выбрать аналитическую кромку».');
     },SUBTRACTION,null,true);
-    if(!ok)status.textContent='Boolean не выполнен. Исходная геометрия сохранена.';
+    if(!ok){
+      camEdgeMeshPickMode=false;
+      document.getElementById('cam-edge-pick-mesh')?.classList.remove('active-tool');
+      status.textContent='Boolean не выполнен. Исходная геометрия сохранена.';
+    }
   }catch(e){
     if(cutter)disposeCSGBrush(cutter);
     status.textContent='Ошибка обработки: '+e.message;
@@ -7989,7 +7999,7 @@ function camEdgePickMeshAtEvent(e){
 document.getElementById('cam-edge-pick-mesh').addEventListener('click',()=>{
   camEdgeClearPreview();camEdgeMeshPickMode=true;
   document.getElementById('cam-edge-pick-mesh').classList.add('active-tool');
-  document.getElementById('cam-edge-status').textContent=stellaMesh?.userData?.cadAnalytic?'Щёлкни по аналитическому контуру передней или задней стороны. Esc — завершить выбор.':'У текущей модели нет аналитического профиля. Перестрой её штатным CAD-инструментом.';
+  document.getElementById('cam-edge-status').textContent=stellaMesh?.userData?.cadAnalytic?'Режим выбора включён: щёлкни по нужной аналитической кромке. После обработки режим выключится автоматически.':'У текущей модели нет аналитического профиля. Перестрой её штатным CAD-инструментом.';
 });
 renderer.domElement.addEventListener('pointerdown',e=>{
   if(!camEdgeMeshPickMode||e.button!==0)return;
