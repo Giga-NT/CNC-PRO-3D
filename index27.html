@@ -7319,7 +7319,8 @@ function camEdgeSelect(value){
   }
   const sel=camEdgeParseSelection(value), bounds=camEndGetBounds();
   if(!bounds)return;
-  camEdgeClearVisuals(); camEdgeSelection=sel;
+  camEdgeClearVisuals(); camEdgeSelection=sel; camEdgeMeshSelection=null; camEdgeMeshPickMode=false;
+  const pickButton=document.getElementById('cam-edge-pick-mesh');if(pickButton)pickButton.classList.remove('active-tool');
   const frame=camEdgeGetFrame(sel,bounds);
   const mid=frame.start.clone().add(frame.end).multiplyScalar(0.5);
   const radius=Math.max(Math.min(frame.length*0.0015,0.0012),0.00035);
