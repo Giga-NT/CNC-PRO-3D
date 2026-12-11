@@ -1457,7 +1457,13 @@ try {
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
-controls.dampingFactor = 0.05;
+controls.dampingFactor = 0.08;
+// Keep mouse-wheel zoom gradual and prevent the camera from crossing the model
+// or moving so far away that the workpiece becomes difficult to recover.
+controls.zoomSpeed = 0.45;
+controls.minDistance = 0.35;
+controls.maxDistance = 40;
+controls.zoomToCursor = false;
 controls.target.set(0, 1, 0);
 
 /* Raycaster для рисования в 3D */
