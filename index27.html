@@ -7563,6 +7563,7 @@ function camEdgePickMeshAtEvent(e){
   const hits=raycaster.intersectObject(stellaMesh,false);
   if(!hits.length)return;
   const components=camEdgeGetFeatureComponents(stellaMesh);
+  const hitDepth=hits[0].point.clone().project(camera).z;
   let best=null,bestD=Infinity;
   const project=(x,y,z)=>{
     const v=new THREE.Vector3(x,y,z).applyMatrix4(stellaMesh.matrixWorld).project(camera);
@@ -7574,6 +7575,8 @@ function camEdgePickMeshAtEvent(e){
     if(a.z>1&&b.z>1)continue;
     const dx=b.x-a.x,dy=b.y-a.y,den=dx*dx+dy*dy||1;
     const u=Math.max(0,Math.min(1,((e.clientX-a.x)*dx+(e.clientY-a.y)*dy)/den));
+    const edgeDepth=a.z+(b.z-a.z)*u;
+    if(Math.abs(edgeDepth-hitDepth)>0.035)continue; // reject projected edges hidden behind the clicked surface
     const d=Math.hypot(e.clientX-(a.x+u*dx),e.clientY-(a.y+u*dy));
     if(d<bestD){bestD=d;best=comp;}
   }
