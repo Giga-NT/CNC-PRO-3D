@@ -303,8 +303,18 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
     #sidebar > h2 { font-size:17px; margin:4px 0 10px; padding-bottom:9px; }
     #workspace-nav { position:sticky; top:0; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; padding:7px; margin:5px 0 10px; }
     #workspace-nav button { min-height:42px; padding:8px 4px; font-size:12px; border-radius:9px; }
-    .control-group { margin-bottom:10px; padding:9px 10px 11px; border-radius:10px; }
-    .control-group > h3 { min-height:34px; display:flex; align-items:center; font-size:14px; padding:5px 28px 7px 3px; }
+    .control-group { flex:0 0 auto; min-width:0; margin-bottom:9px; padding:8px 9px 10px; border-radius:10px; }
+    .control-group > h3 { min-height:42px; display:flex; align-items:center; font-size:14px; line-height:1.25; padding:6px 30px 7px 4px; touch-action:manipulation; }
+    .control-group.collapsed { padding-bottom:7px; }
+    .cam-subpanel { margin:7px 0; background:color-mix(in srgb,var(--panel-bg) 96%,var(--accent)); }
+    .cam-subpanel > h3 { min-height:44px; font-size:14px; }
+    .cam-subpanel:not(.collapsed) { border-color:var(--accent); }
+    .cam-subpanel .btn-row { display:flex; flex-wrap:wrap; gap:6px; }
+    .cam-subpanel .btn-row > button { flex:1 1 125px; min-width:0; }
+    .cam-subpanel select, .cam-subpanel input[type="number"], .cam-subpanel textarea { width:100%; min-width:0; }
+    .cam-subpanel input[type="number"] { display:block; text-align:left; }
+    .cam-subpanel textarea { max-width:100%; font-size:13px; }
+    #sidebar { scrollbar-gutter:stable; }
     button, .color-toggle-btn { min-height:42px; padding:9px 11px; border-radius:9px; font-size:13px; touch-action:manipulation; }
     input[type="range"] { height:7px; margin:9px 0 12px; }
     input[type="range"]::-webkit-slider-thumb { width:22px; height:22px; }
@@ -332,8 +342,9 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
     #mobile-menu-btn { min-height:44px; min-width:50px; border-radius:13px; }
     #info-overlay { font-size:9px; padding:8px 9px; }
     #workspace-nav button { font-size:11px; }
-    .control-group { padding:8px; }
-    .btn-row > button { min-width:100%; }
+    .control-group { padding:7px; }
+    .cam-subpanel .btn-row > button { flex-basis:100%; }
+    .btn-row > button { min-width:0; }
 }
 @media (max-width: 768px) and (orientation: landscape) {
     #sidebar { width:min(72vw, 420px); }
@@ -1249,7 +1260,8 @@ function setWorkspace(name) {
         group.classList.add('collapsed');
         if (visible && firstVisible < 0) firstVisible = index;
     });
-    // В каждой рабочей области раскрываем только первый раздел.
+    // В каждой рабочей области открыт только первый верхний раздел; вложенные CAM-панели закрыты.
+    closeAllCamPanels();
     if (firstVisible >= 0) workspaceGroups[firstVisible].classList.remove('collapsed');
     document.querySelectorAll('#workspace-nav [data-workspace]').forEach(btn => btn.classList.toggle('active', btn.dataset.workspace === name));
     const tree = document.getElementById('project-tree');
@@ -1257,37 +1269,44 @@ function setWorkspace(name) {
     window.__cncWorkspace = name;
 }
 document.querySelectorAll('#workspace-nav [data-workspace]').forEach(btn => btn.addEventListener('click', () => setWorkspace(btn.dataset.workspace)));
-workspaceGroups.forEach((group) => {
+const camAccordionPanels = Array.from(document.querySelectorAll('#cam-endmill-panel, #cam-strip-panel, #cam-edge-profile-panel'));
+camAccordionPanels.forEach(panel => panel.classList.add('control-group','cam-subpanel'));
+function closeAllCamPanels(except=null) {
+    camAccordionPanels.forEach(panel => { if (panel !== except) panel.classList.add('collapsed'); });
+}
+function openWorkspaceAccordion(group) {
+    workspaceGroups.forEach(other => { if (other !== group) other.classList.add('collapsed'); });
+    closeAllCamPanels();
+    group.classList.remove('collapsed');
+}
+workspaceGroups.forEach(group => {
     const heading = group.querySelector(':scope > h3');
     if (!heading) return;
     heading.setAttribute('title', 'Нажмите, чтобы свернуть или раскрыть раздел');
     heading.addEventListener('click', () => {
         const willOpen = group.classList.contains('collapsed');
-        if (willOpen) {
-            // Аккордеон: перед открытием раздела закрываем все остальные.
-            workspaceGroups.forEach(other => {
-                if (other !== group) other.classList.add('collapsed');
-            });
-            group.classList.remove('collapsed');
-        } else {
-            group.classList.add('collapsed');
-        }
+        if (willOpen) openWorkspaceAccordion(group);
+        else group.classList.add('collapsed');
     });
 });
-
-document.querySelectorAll('#cam-endmill-panel, #cam-strip-panel, #cam-edge-profile-panel').forEach(panel=>{
-  panel.classList.add('control-group','cam-subpanel');
-  const heading=panel.querySelector(':scope > h3');
-  if(!heading)return;
-  heading.setAttribute('title','Нажмите, чтобы свернуть или раскрыть CAM-инструмент');
-  heading.addEventListener('click',e=>{
-    e.stopPropagation();
-    const willOpen=panel.classList.contains('collapsed');
-    if(willOpen)document.querySelectorAll('#cam-endmill-panel, #cam-strip-panel, #cam-edge-profile-panel').forEach(other=>{
-      if(other!==panel)other.classList.add('collapsed');
+camAccordionPanels.forEach(panel => {
+    const heading = panel.querySelector(':scope > h3');
+    if (!heading) return;
+    heading.setAttribute('title', 'Нажмите, чтобы свернуть или раскрыть CAM-инструмент');
+    heading.addEventListener('click', event => {
+        event.stopPropagation();
+        const willOpen = panel.classList.contains('collapsed');
+        if (!willOpen) { panel.classList.add('collapsed'); return; }
+        // CAM-инструмент раскрывается внутри своего родительского раздела;
+        // все остальные рабочие разделы и CAM-инструменты закрываются.
+        const parentGroup = workspaceGroups.find(group => group.contains(panel));
+        workspaceGroups.forEach(group => {
+            if (group !== parentGroup) group.classList.add('collapsed');
+        });
+        closeAllCamPanels(panel);
+        if (parentGroup) parentGroup.classList.remove('collapsed');
+        panel.classList.remove('collapsed');
     });
-    panel.classList.toggle('collapsed',!willOpen);
-  });
 });
 setWorkspace('monument');
 
