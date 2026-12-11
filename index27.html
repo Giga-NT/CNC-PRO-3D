@@ -1064,6 +1064,12 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         <button type="button" id="cam-strip-cut" class="danger" style="flex:1">Вырезать в камне</button>
       </div>
       <div id="cam-strip-status" class="draw-instructions">Полоса не задана.</div>
+      <div class="draw-instructions">Точные координаты и настройки можно сохранить и повторно использовать на такой же стеле.</div>
+      <div class="btn-row">
+        <button type="button" id="cam-strip-copy-params">Копировать параметры</button>
+        <button type="button" id="cam-strip-load-params" class="primary">Создать по координатам</button>
+      </div>
+      <textarea id="cam-strip-params" rows="7" spellcheck="false" placeholder="Здесь появятся координаты и параметры полосы в JSON (мм)."></textarea>
     </div>
 
     <div id="cam-edge-profile-panel" style="margin-top:8px;padding:10px;border:1px solid #0ea5e9;border-radius:8px">
@@ -7739,6 +7745,71 @@ function camStripRenderPreview(){
   }
 }
 function scalePctForStatus(){return Number(document.getElementById('cam-strip-scale')?.value||100).toFixed(0);}
+
+function camStripGetDefinition(){
+  if(camStripPoints.length!==3)throw new Error('Сначала задай три точки или загрузи сохранённые координаты.');
+  const fields=['cam-strip-w0','cam-strip-w1','cam-strip-depth','cam-strip-bend','cam-strip-scale','cam-strip-offset-x','cam-strip-offset-y','cam-strip-rotation'];
+  const parameters={};
+  for(const id of fields)parameters[id]=Number(document.getElementById(id)?.value);
+  const side=document.getElementById('cam-strip-side').value;
+  const profile=document.getElementById('cam-strip-profile').value;
+  const box=camEndGetBounds(),size=new THREE.Vector3();box?.getSize(size);
+  return {
+    format:'cncpro-decorative-channel',version:1,units:'mm',
+    coordinateSystem:'stella-local-origin',
+    stockSizeMm:size.toArray().map(v=>+(v*1000).toFixed(4)),
+    side,profile,
+    points:camStripPoints.map(p=>({x:+(p.x*1000).toFixed(4),y:+(p.y*1000).toFixed(4),z:+(p.z*1000).toFixed(4)})),
+    parameters
+  };
+}
+function camStripCopyDefinition(){
+  try{
+    const data=camStripGetDefinition();
+    const text=JSON.stringify(data,null,2);
+    const field=document.getElementById('cam-strip-params');field.value=text;field.focus();field.select();
+    let copied=false;
+    try{copied=document.execCommand('copy');}catch(e){}
+    const st=document.getElementById('cam-strip-status');
+    st.textContent=copied?'Параметры и координаты скопированы. Их можно сохранить или вставить для повторного построения.':'Параметры выведены в поле ниже. Выдели и скопируй их вручную.';
+  }catch(e){document.getElementById('cam-strip-status').textContent=e.message;}
+}
+function camStripLoadDefinition(){
+  try{
+    if(!stellaMesh)throw new Error('Сначала создай стелу.');
+    const data=JSON.parse(document.getElementById('cam-strip-params').value);
+    if(data?.format!=='cncpro-decorative-channel'||data.version!==1||data.units!=='mm'||!Array.isArray(data.points)||data.points.length!==3)throw new Error('Неверный формат. Нужен JSON параметров декоративной полосы CNC PRO.');
+    const currentBox=camEndGetBounds(),currentSize=new THREE.Vector3();currentBox?.getSize(currentSize);
+    if(Array.isArray(data.stockSizeMm)&&data.stockSizeMm.length===3){
+      const now=currentSize.toArray().map(v=>v*1000);
+      if(data.stockSizeMm.some((v,i)=>Math.abs(Number(v)-now[i])>0.1))throw new Error('Размер текущей стелы отличается от исходной. Для точного повтора выбери заготовку тех же размеров.');
+    }
+    const ids=['cam-strip-w0','cam-strip-w1','cam-strip-depth','cam-strip-bend','cam-strip-scale','cam-strip-offset-x','cam-strip-offset-y','cam-strip-rotation'];
+    for(const id of ids){
+      const value=Number(data.parameters?.[id]);
+      if(!Number.isFinite(value))throw new Error('В сохранённых параметрах отсутствует корректное значение '+id+'.');
+      document.getElementById(id).value=String(value);
+    }
+    if(!['front','back'].includes(data.side)||!['u','v'].includes(data.profile))throw new Error('Неизвестная сторона или тип сечения.');
+    document.getElementById('cam-strip-side').value=data.side;
+    document.getElementById('cam-strip-profile').value=data.profile;
+    camStripPoints=data.points.map((p,i)=>{
+      const x=Number(p.x),y=Number(p.y),z=Number(p.z);
+      if(![x,y,z].every(Number.isFinite))throw new Error('Некорректные координаты точки '+(i+1)+'.');
+      return new THREE.Vector3(x/1000,y/1000,z/1000);
+    });
+    document.getElementById('cam-strip-bend-value').textContent=data.parameters['cam-strip-bend']+'%';
+    document.getElementById('cam-strip-scale-value').textContent=data.parameters['cam-strip-scale']+'%';
+    camStripMode=false;document.getElementById('cam-strip-start')?.classList.remove('active-tool');
+    camStripRenderPreview();
+    document.getElementById('cam-strip-status').textContent='Полоса восстановлена по точным координатам и параметрам. Можно переместить, масштабировать или вырезать.';
+  }catch(e){
+    document.getElementById('cam-strip-status').textContent='Не удалось загрузить полосу: '+e.message;
+    log('[CAM STRIP PARAMS ERROR] '+(e.stack||e.message));
+  }
+}
+document.getElementById('cam-strip-copy-params')?.addEventListener('click',camStripCopyDefinition);
+document.getElementById('cam-strip-load-params')?.addEventListener('click',camStripLoadDefinition);
 
 document.getElementById('cam-strip-preview')?.addEventListener('click',camStripRenderPreview);
 document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
