@@ -1264,14 +1264,18 @@ workspaceGroups.forEach((group) => {
     });
 });
 
-document.querySelectorAll('#cam-strip-panel, #cam-edge-profile-panel').forEach(panel=>{
+document.querySelectorAll('#cam-endmill-panel, #cam-strip-panel, #cam-edge-profile-panel').forEach(panel=>{
   panel.classList.add('cam-subpanel');
   const heading=panel.querySelector(':scope > h3');
   if(!heading)return;
   heading.setAttribute('title','Нажмите, чтобы свернуть или раскрыть CAM-инструмент');
   heading.addEventListener('click',e=>{
     e.stopPropagation();
-    panel.classList.toggle('collapsed');
+    const willOpen=panel.classList.contains('collapsed');
+    if(willOpen)document.querySelectorAll('#cam-endmill-panel, #cam-strip-panel, #cam-edge-profile-panel').forEach(other=>{
+      if(other!==panel)other.classList.add('collapsed');
+    });
+    panel.classList.toggle('collapsed',!willOpen);
   });
 });
 setWorkspace('monument');
