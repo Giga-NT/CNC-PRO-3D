@@ -2229,8 +2229,10 @@ function camAnalyticCaptureExtrudedProfile(shape, geometry, depth, geometryOffse
         source:'native-extruded-profile',
         plane:'XY',
         depth,
-        zMin:box.min.z+offsetZ,
-        zMax:box.max.z+offsetZ,
+        // geometry.boundingBox is already translated by geometryOffset in createStella().
+        // Do not add offsetZ again: that shifted the analytic front/back curves off the stock.
+        zMin:box.min.z,
+        zMax:box.max.z,
         offset,
         segments,
         tessellationIndependent:true
