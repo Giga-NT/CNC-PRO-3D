@@ -7658,6 +7658,32 @@ function camEdgeGetFeatureComponents(mesh,angleDeg=24){
   }
   return components;
 }
+function camEdgeLocalizeClosedChain(edges,seed,targetLength){
+  const adjacency=new Map();
+  edges.forEach((edge,id)=>{edge._camLocalId=id;for(const key of [edge.k0,edge.k1]){if(!adjacency.has(key))adjacency.set(key,[]);adjacency.get(key).push(id);}});
+  if([...adjacency.values()].some(ids=>ids.length>2))return edges;
+  const endpoints=[...adjacency.values()].filter(ids=>ids.length===1);
+  if(endpoints.length===2)return edges;
+  if(endpoints.length!==0)return edges;
+  const seedId=edges.indexOf(seed);if(seedId<0)return edges;
+  const edgeLength=e=>{const p=stellaMesh.geometry.getAttribute('position');return new THREE.Vector3().fromBufferAttribute(p,e.i0).distanceTo(new THREE.Vector3().fromBufferAttribute(p,e.i1));};
+  const total=edges.reduce((s,e)=>s+edgeLength(e),0);
+  const limit=Math.min(targetLength,total*0.44);
+  const chosen=new Set([seedId]);
+  let remaining=limit*0.5;
+  for(const startKey of [seed.k0,seed.k1]){
+    let key=startKey,previous=seedId,walked=0;
+    while(walked<remaining){
+      const next=(adjacency.get(key)||[]).find(id=>id!==previous&&!chosen.has(id));
+      if(next===undefined)break;
+      const edge=edges[next],len=edgeLength(edge);
+      if(walked+len>remaining&&walked>0)break;
+      chosen.add(next);walked+=len;
+      key=edge.k0===key?edge.k1:edge.k0;previous=next;
+    }
+  }
+  return [...chosen].map(id=>edges[id]);
+}
 function camEdgePickMeshAtEvent(e){
   if(!stellaMesh||!camEdgeMeshPickMode)return;
   const rect=renderer.domElement.getBoundingClientRect();
@@ -7671,7 +7697,7 @@ function camEdgePickMeshAtEvent(e){
     return;
   }
   const hitDepth=hits[0].point.clone().project(camera).z;
-  let best=null,bestD=Infinity;
+  let best=null,bestEdge=null,bestD=Infinity;
   const project=(x,y,z)=>{
     const v=new THREE.Vector3(x,y,z).applyMatrix4(stellaMesh.matrixWorld).project(camera);
     return {x:rect.left+(v.x+1)*0.5*rect.width,y:rect.top+(1-v.y)*0.5*rect.height,z:v.z};
@@ -7685,12 +7711,16 @@ function camEdgePickMeshAtEvent(e){
     const edgeDepth=a.z+(b.z-a.z)*u;
     if(Math.abs(edgeDepth-hitDepth)>0.035)continue; // reject projected edges hidden behind the clicked surface
     const d=Math.hypot(e.clientX-(a.x+u*dx),e.clientY-(a.y+u*dy));
-    if(d<bestD){bestD=d;best=comp;}
+    if(d<bestD){bestD=d;best=comp;bestEdge=edge;}
   }
   if(!best||bestD>28){
     document.getElementById('cam-edge-status').textContent='Рядом с курсором не найдено резкое ребро сетки. Приблизь модель и щёлкни ближе к кромке.';
     return;
   }
+  // Closed perimeter components are reduced to a local open arc around the clicked edge.
+  // This prevents a click on one arch edge from selecting the entire model perimeter.
+  const profileSize=readSlider('cam-edge-size',4)*0.001;
+  best=camEdgeLocalizeClosedChain(best,bestEdge,Math.max(0.012,Math.min(0.08,profileSize*12)));
   camEdgeClearVisuals();
   camEdgeSelection=null;
   camEdgeMeshSelection=best;
