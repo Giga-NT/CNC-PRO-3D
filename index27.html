@@ -7574,8 +7574,11 @@ function camStripBuild(){
   const z=side==='front'?bounds.max.z:bounds.min.z;
   const pts=camStripPoints.map(p=>new THREE.Vector3(p.x,p.y,z));
   const curve=new THREE.QuadraticBezierCurve3(pts[0],pts[1],pts[2]);
-  const length=curve.getLength(), w0=readSlider('cam-strip-w0',12)*0.001, w1=readSlider('cam-strip-w1',12)*0.001;
-  const depth=readSlider('cam-strip-depth',3)*0.001, profile=document.getElementById('cam-strip-profile').value;
+  let length=curve.getLength();
+  const w0=Number(document.getElementById('cam-strip-w0')?.value||12)*0.001;
+  const w1=Number(document.getElementById('cam-strip-w1')?.value||12)*0.001;
+  const depth=Number(document.getElementById('cam-strip-depth')?.value||3)*0.001;
+  const profile=document.getElementById('cam-strip-profile').value;
   const offsetX=Number(document.getElementById('cam-strip-offset-x')?.value||0)*0.001;
   const offsetY=Number(document.getElementById('cam-strip-offset-y')?.value||0)*0.001;
   const rotation=Number(document.getElementById('cam-strip-rotation')?.value||0)*Math.PI/180;
@@ -7588,15 +7591,20 @@ function camStripBuild(){
     p.y=center.y+x*sin+y*cos+offsetY;
   }
   const curveForSweep=new THREE.QuadraticBezierCurve3(pts[0],pts[1],pts[2]);
+  length=curveForSweep.getLength();
   if(length<0.001)throw new Error('Полоса слишком короткая.');
 
   const sections=[];
-  const n=profile==='u'?16:2;
+  const n=profile==='u'?24:24;
   for(let i=0;i<=n;i++){
     const u=-0.5+i/n;
     let v;
-    if(profile==='v')v=1-Math.abs(u)*2;
-    else v=Math.sqrt(Math.max(0,1-u*u));
+    if(profile==='v'){
+      // Slightly flattened V tip avoids a zero-width apex that can leave a
+      // tiny triangular sliver after the Boolean operation.
+      const a=Math.max(0,(Math.abs(u)-0.025)/0.475);
+      v=1-Math.min(1,a);
+    }else v=Math.sqrt(Math.max(0,1-u*u));
     sections.push([u,v]);
   }
   // The cutter occupies the space outside the stone and down to the U/V floor.
@@ -7683,14 +7691,26 @@ renderer.domElement.addEventListener('pointerdown',e=>{
   e.preventDefault();e.stopImmediatePropagation();
   if(!camStripSetPointFromEvent(e))setStatus('Щёлкни по видимой поверхности стелы.');
 },true);
-document.getElementById('cam-strip-preview')?.addEventListener('click',()=>{
+function camStripRenderPreview(){
   try{
-    camStripClearPreview();const built=camStripBuild();camStripPreviewCutter=built.cutter;
-    const g=built.cutter.geometry.clone();camStripPreview=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xff9a32,transparent:true,opacity:0.48,depthWrite:false,side:THREE.DoubleSide}));
-    scene.add(camStripPreview);camStripPreview.position.copy(built.cutter.position);camStripPreview.quaternion.copy(built.cutter.quaternion);camStripPreview.scale.copy(built.cutter.scale);
-    document.getElementById('cam-strip-status').textContent='Превью построено: '+(built.length*1000).toFixed(0)+' мм, ширина '+(built.widthStart*1000).toFixed(0)+'→'+(built.widthEnd*1000).toFixed(0)+' мм. Проверь положение перед вырезанием.';
-  }catch(e){document.getElementById('cam-strip-status').textContent='Ошибка: '+e.message;}
-});
+    camStripClearPreview();
+    const built=camStripBuild();
+    camStripPreviewCutter=built.cutter;
+    const g=built.cutter.geometry.clone();
+    camStripPreview=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xff9a32,transparent:true,opacity:0.48,depthWrite:false,side:THREE.DoubleSide}));
+    scene.add(camStripPreview);
+    camStripPreview.position.copy(built.cutter.position);
+    camStripPreview.quaternion.copy(built.cutter.quaternion);
+    camStripPreview.scale.copy(built.cutter.scale);
+    document.getElementById('cam-strip-status').textContent='Превью обновлено: '+(built.length*1000).toFixed(0)+' мм; ширина '+(built.widthStart*1000).toFixed(1)+'→'+(built.widthEnd*1000).toFixed(1)+' мм; глубина '+(built.depth*1000).toFixed(1)+' мм.';
+    return true;
+  }catch(e){
+    document.getElementById('cam-strip-status').textContent='Ошибка превью: '+e.message;
+    log('[CAM STRIP PREVIEW ERROR] '+(e.stack||e.message));
+    return false;
+  }
+}
+document.getElementById('cam-strip-preview')?.addEventListener('click',camStripRenderPreview);
 document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
   let cutter=null;const button=document.getElementById('cam-strip-cut');
   try{
@@ -7702,11 +7722,19 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
   }catch(e){if(cutter)disposeCSGBrush(cutter);document.getElementById('cam-strip-status').textContent='Ошибка Boolean: '+e.message;log('[CAM STRIP ERROR] '+(e.stack||e.message));}
   finally{button.disabled=false;}
 });
+let camStripPreviewActive=false;
 ['cam-strip-w0','cam-strip-w1','cam-strip-depth','cam-strip-offset-x','cam-strip-offset-y','cam-strip-rotation'].forEach(id=>{
- const el=document.getElementById(id);el?.addEventListener('input',()=>camStripClearPreview());
+ const el=document.getElementById(id);
+ el?.addEventListener('input',()=>{
+   if(camStripPreview||camStripPreviewCutter)camStripRenderPreview();
+ });
 });
-document.getElementById('cam-strip-profile')?.addEventListener('change',()=>camStripClearPreview());
-['cam-strip-side','cam-strip-w0','cam-strip-w1','cam-strip-depth'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>camStripClearPreview()));
+document.getElementById('cam-strip-profile')?.addEventListener('change',()=>{
+ if(camStripPreview||camStripPreviewCutter)camStripRenderPreview();
+});
+document.getElementById('cam-strip-side')?.addEventListener('change',()=>{
+ if(camStripPreview||camStripPreviewCutter)camStripRenderPreview();
+});
 
 /* ============================================================
    CAM EDGE PROFILING — rectangular stock, 12 selectable edges
