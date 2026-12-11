@@ -1232,6 +1232,12 @@ let activeCutSide = 'front';
 let activeTextSide = 'front';
 let activeProfileSide = 'front';
 
+// These are initialized later in the profile-canvas section. Theme controls
+// can fire while this module is paused at a top-level await, so keep them
+// nullable and let redrawProfile() safely no-op until initialization.
+let profileCanvas = null;
+let profileCtx = null;
+
 /* ============================================================
    4. THEME
    ============================================================ */
@@ -2412,8 +2418,8 @@ function updateDimensions() {
    15. PROFILE CANVAS (два профиля: front + back для loft)
    ============================================================ */
 
-const profileCanvas = document.getElementById('profile-canvas');
-const profileCtx = profileCanvas.getContext('2d');
+profileCanvas = document.getElementById('profile-canvas');
+profileCtx = profileCanvas ? profileCanvas.getContext('2d') : null;
 
 let profilePointsFront = [];
 let profilePointsBack = [];
@@ -2435,6 +2441,7 @@ function getProfileCanvasPos(e) {
 }
 
 function redrawProfile() {
+    if (!profileCanvas || !profileCtx) return;
     profileCtx.clearRect(0, 0, profileCanvas.width, profileCanvas.height);
 
     const gridColor = isLightTheme() ? '#dddddd' : '#333333';
