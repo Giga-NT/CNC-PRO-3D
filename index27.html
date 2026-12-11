@@ -2203,13 +2203,14 @@ function markBaseGeometryPolished(geometry) {
    Native CAD profiles are retained as curves before tessellation.
    Mesh edge picking is not a source of toolpath geometry.
    ============================================================ */
-function camAnalyticCaptureExtrudedProfile(shape, geometry, depth){
+function camAnalyticCaptureExtrudedProfile(shape, geometry, depth, geometryOffset){
     if(!shape || !Array.isArray(shape.curves) || !geometry) return null;
     if(!geometry.boundingBox) geometry.computeBoundingBox();
     const box=geometry.boundingBox;
-    const offsetX=-(box.min.x+box.max.x)*0.5;
-    const offsetY=-box.min.y;
-    const offsetZ=-(box.min.z+box.max.z)*0.5;
+    const offset=geometryOffset ? geometryOffset.clone() : new THREE.Vector3();
+    const offsetX=offset.x;
+    const offsetY=offset.y;
+    const offsetZ=offset.z;
     const segments=shape.curves.map((curve,index)=>({
         id:'profile-segment-'+index,
         type:curve.type || curve.constructor.name,
@@ -2230,7 +2231,7 @@ function camAnalyticCaptureExtrudedProfile(shape, geometry, depth){
         depth,
         zMin:box.min.z+offsetZ,
         zMax:box.max.z+offsetZ,
-        offset:new THREE.Vector3(offsetX,offsetY,offsetZ),
+        offset,
         segments,
         tessellationIndependent:true
     };
@@ -2246,7 +2247,7 @@ function camAnalyticBuildSurfaceFrame(edge,t,side,z){
     const sample=camAnalyticEvaluateEdge(edge,t,z);
     // Extruded profile: one adjacent face is the front/back plane,
     // the other is the analytically defined extrusion side.
-    const frontNormal=new THREE.Vector3(0,0,side==='back'?-1:1);
+    const frontNormal=new THREE.Vector3(0,0,side==='back'?1:-1);
     const tangent2D=sample.tangent.clone().normalize();
     const sideNormal=new THREE.Vector3(tangent2D.y,-tangent2D.x,0).normalize();
     return {
@@ -2286,9 +2287,14 @@ function createStella() {
 
     geometry.computeBoundingBox();
     const box = geometry.boundingBox;
-    geometry.translate(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+    const geometryOffset = new THREE.Vector3(
+        -(box.min.x + box.max.x) / 2,
+        -box.min.y,
+        -(box.min.z + box.max.z) / 2
+    );
+    geometry.translate(geometryOffset.x, geometryOffset.y, geometryOffset.z);
     markBaseGeometryPolished(geometry);
-    const analyticEdgeModel = camAnalyticCaptureExtrudedProfile(shape, geometry, params.depth);
+    const analyticEdgeModel = camAnalyticCaptureExtrudedProfile(shape, geometry, params.depth, geometryOffset);
 
     stellaMesh = new THREE.Mesh(geometry, getCSGMaterials());
     if (analyticEdgeModel) {
