@@ -7561,14 +7561,14 @@ document.getElementById('cam-end-export').addEventListener('click',()=>document.
 /* ============================================================
    CAM DECORATIVE STRIP — three-point quadratic recessed channel
    ============================================================ */
-let camStripMode=false, camStripPoints=[], camStripPreview=null, camStripPreviewCutter=null, camStripPreviewOutline=null;
+let camStripMode=false, camStripPoints=[], camStripPreview=null, camStripPreviewCutter=null, camStripPreviewOutline=null, camStripEntityReady=false;
 function camStripClearPreview(){
   if(camStripPreview){camStripPreview.parent?.remove(camStripPreview);camStripPreview.geometry.dispose();camStripPreview.material.dispose();camStripPreview=null;}
   if(camStripPreviewOutline){camStripPreviewOutline.parent?.remove(camStripPreviewOutline);camStripPreviewOutline.geometry.dispose();camStripPreviewOutline.material.dispose();camStripPreviewOutline=null;}
   if(camStripPreviewCutter){disposeCSGBrush(camStripPreviewCutter);camStripPreviewCutter=null;}
 }
 function camStripReset(message='Полоса сброшена.'){
-  camStripMode=false;camStripPoints=[];camStripClearPreview();
+  camStripMode=false;camStripPoints=[];camStripEntityReady=false;camStripClearPreview();
   document.getElementById('cam-strip-start')?.classList.remove('active-tool');
   const st=document.getElementById('cam-strip-status');if(st)st.textContent=message;
 }
@@ -7709,45 +7709,33 @@ renderer.domElement.addEventListener('pointerdown',e=>{
   if(!camStripSetPointFromEvent(e))setStatus('Щёлкни по видимой поверхности стелы.');
 },true);
 function camStripRenderPreview(){
-  let built=null,stock=null,intersection=null;
+  let built=null;
   try{
     camStripClearPreview();
-    if(!csgAvailable)throw new Error('CSG-модуль не загружен: точное превью недоступно.');
+    if(!csgAvailable)throw new Error('CSG-модуль не загружен.');
     built=camStripBuild();
-    stock=createStellaBrush();
-    stock.updateMatrixWorld(true);
-    built.cutter.updateMatrixWorld(true);
-    const previewEvaluator=new Evaluator();
-    previewEvaluator.attributes=['position','normal','uv'];
-    previewEvaluator.useGroups=true;
-    previewEvaluator.consolidateGroups=false;
-    previewEvaluator.removeUnusedMaterials=false;
-    // Show only the cutter volume that lies inside the stone, not the
-    // external approach volume. The Boolean cutter itself remains unchanged.
-    intersection=previewEvaluator.evaluate(stock,built.cutter,INTERSECTION);
-    const source=intersection&&intersection.geometry;
-    if(!source||!source.getAttribute('position')||source.getAttribute('position').count<3)
-      throw new Error('Резец не пересекает камень на выбранной стороне.');
-    const g=source.clone();
-    const count=g.index?g.index.count:g.getAttribute('position').count;
-    g.clearGroups();g.addGroup(0,count,0);
-    camStripPreview=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xff9a32,transparent:true,opacity:0.82,depthWrite:false,side:THREE.DoubleSide}));
-    camStripPreview.renderOrder=26;
-    stellaMesh.add(camStripPreview);
-    camStripPreviewOutline=new THREE.LineSegments(new THREE.EdgesGeometry(g,12),new THREE.LineBasicMaterial({color:0xffe0b2,transparent:true,opacity:1,depthTest:false}));
-    camStripPreviewOutline.renderOrder=32;
-    stellaMesh.add(camStripPreviewOutline);
-    document.getElementById('cam-strip-status').textContent='Превью реального съёма внутри камня: '+(built.length*1000).toFixed(0)+' мм; ширина '+(built.widthStart*1000).toFixed(1)+'→'+(built.widthEnd*1000).toFixed(1)+' мм; глубина '+(built.depth*1000).toFixed(1)+' мм; масштаб '+scalePctForStatus()+'%.';
+    camStripPreviewCutter=built.cutter;
+    // Keep one editable CAM entity. Preview is a lightweight mesh copy;
+    // no Boolean INTERSECTION is evaluated while moving/scaling it.
+    const previewGeometry=built.cutter.geometry.clone();
+    camStripPreview=new THREE.Mesh(previewGeometry,new THREE.MeshBasicMaterial({
+      color:0xff9a32,transparent:true,opacity:0.28,depthTest:true,depthWrite:false,
+      side:THREE.DoubleSide,wireframe:false
+    }));
+    camStripPreview.position.copy(built.cutter.position);
+    camStripPreview.quaternion.copy(built.cutter.quaternion);
+    camStripPreview.scale.copy(built.cutter.scale);
+    camStripPreview.renderOrder=8;
+    scene.add(camStripPreview);
+    camStripEntityReady=true;
+    const st=document.getElementById('cam-strip-status');
+    st.textContent='Полоса создана как CAM-объект. Перемещай, поворачивай и масштабируй; повторное построение не требуется. Готова к вырезанию.';
     return true;
   }catch(e){
-    document.getElementById('cam-strip-status').textContent='Ошибка превью: '+e.message;
+    document.getElementById('cam-strip-status').textContent='Ошибка построения полосы: '+e.message;
     log('[CAM STRIP PREVIEW ERROR] '+(e.stack||e.message));
-    camStripClearPreview();
+    camStripClearPreview();camStripEntityReady=false;
     return false;
-  }finally{
-    if(intersection)disposeCSGBrush(intersection);
-    if(stock)disposeCSGBrush(stock);
-    if(built?.cutter)disposeCSGBrush(built.cutter);
   }
 }
 function scalePctForStatus(){return Number(document.getElementById('cam-strip-scale')?.value||100).toFixed(0);}
@@ -7758,7 +7746,8 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
   try{
     if(!csgAvailable)throw new Error('CSG-модуль не загружен.');
     if(selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh)throw new Error('Инструмент пока работает только с основной стелой.');
-    camStripClearPreview();cutter=camStripBuild().cutter;button.disabled=true;
+    if(!camStripEntityReady||!camStripPreviewCutter)throw new Error('Сначала нажми «Построить превью» и настрой созданную полосу.');
+    cutter=camStripPreviewCutter;camStripPreviewCutter=null;camStripEntityReady=false;button.disabled=true;
     const ok=await runCSG([cutter],'Декоративная полоса — U/V канал',()=>camStripReset('Канал вырезан. Можно задать следующую полосу.'),SUBTRACTION,null,true);
     if(!ok)document.getElementById('cam-strip-status').textContent='Boolean не выполнен; смотри [CSG DIAG] в консоли.';
   }catch(e){if(cutter)disposeCSGBrush(cutter);document.getElementById('cam-strip-status').textContent='Ошибка Boolean: '+e.message;log('[CAM STRIP ERROR] '+(e.stack||e.message));}
@@ -7769,14 +7758,14 @@ let camStripPreviewActive=false;
  const el=document.getElementById(id);
  el?.addEventListener('input',()=>{
    if(id==='cam-strip-bend'||id==='cam-strip-scale'){const v=document.getElementById(id+'-value');if(v)v.textContent=el.value+'%';}
-   if(camStripPreview||camStripPreviewCutter)camStripRenderPreview();
+   if(camStripEntityReady)camStripRenderPreview();
  });
 });
 document.getElementById('cam-strip-profile')?.addEventListener('change',()=>{
- if(camStripPreview||camStripPreviewCutter)camStripRenderPreview();
+ if(camStripEntityReady)camStripRenderPreview();
 });
 document.getElementById('cam-strip-side')?.addEventListener('change',()=>{
- if(camStripPreview||camStripPreviewCutter)camStripRenderPreview();
+ if(camStripEntityReady)camStripRenderPreview();
 });
 
 /* ============================================================
