@@ -7474,26 +7474,43 @@ function camEdgeOrderMeshPath(edges){
   return {points,edges:ordered,length};
 }
 function camEdgeGetProfilePoints(profile,amount){
-  // Cross-sections are defined in the positive quadrant of the two inward
-  // face normals, so the same profiles work on curved physical edges.
-  const pts=[[0,0]],steps=32;
+  // Build the actual swept TOOL volume, not just the material wedge.
+  // The stock lies in the positive quadrant of the two inward face axes.
+  // The cutter therefore extends well outside both faces (negative axes)
+  // and its inner boundary defines the finished edge profile.
+  const inner=[];
+  const steps=16;
   if(profile==='chamfer'){
-    pts.push([amount,0],[0,amount]);
+    inner.push([amount,0],[0,amount]);
   }else if(profile==='roundover'){
-    pts.push([amount,0]);
-    for(let i=1;i<=16;i++){const a=Math.PI*0.5*i/16;pts.push([amount*Math.cos(a),amount*Math.sin(a)]);}
+    inner.push([amount,0]);
+    for(let i=1;i<=steps;i++){
+      const a=Math.PI*0.5*i/steps;
+      inner.push([amount*Math.cos(a),amount*Math.sin(a)]);
+    }
   }else if(profile==='ogee'){
-    pts.push([amount,0]);
-    for(let i=1;i<=steps;i++){const u=1-i/steps,t=i/steps;pts.push([amount*(u*u*u+3*u*u*t*0.15+3*u*t*t*0.85),amount*(3*u*u*t*0.35+3*u*t*t*0.65+t*t*t)]);}
+    inner.push([amount,0]);
+    for(let i=1;i<=steps;i++){
+      const u=1-i/steps,t=i/steps;
+      inner.push([amount*(u*u*u+3*u*u*t*0.15+3*u*t*t*0.85),amount*(3*u*u*t*0.35+3*u*t*t*0.65+t*t*t)]);
+    }
   }else if(profile==='step'){
-    pts.push([amount,0],[amount,amount*0.32],[amount*0.62,amount*0.32],[amount*0.62,amount],[0,amount]);
+    inner.push([amount,0],[amount,amount*0.32],[amount*0.62,amount*0.32],[amount*0.62,amount],[0,amount]);
   }else if(profile==='v-groove'){
-    pts.push([amount,0],[amount*0.5,amount*0.5],[0,amount]);
+    inner.push([amount,0],[amount*0.5,amount*0.5],[0,amount]);
   }else if(profile==='cove'){
-    pts.push([amount,0]);
-    for(let i=1;i<=steps;i++){const t=i/steps;pts.push([amount*(1-t)*(1-t),amount*(2*t-t*t)]);}
+    inner.push([amount,0]);
+    for(let i=1;i<=steps;i++){
+      const t=i/steps;
+      inner.push([amount*(1-t)*(1-t),amount*(2*t-t*t)]);
+    }
   }else throw new Error('Неизвестный профиль фрезы.');
-  return pts;
+  if(inner.length<2)throw new Error('Не удалось построить сечение профиля.');
+  // Close the section around the outside of the stock. This avoids a
+  // coplanar cutter that starts exactly on the selected edge and makes the
+  // Boolean remove the intended corner volume rather than an internal sliver.
+  const reach=amount*3;
+  return [[-reach,-reach],[reach,-reach],[reach,0],...inner,[0,reach],[-reach,reach]];
 }
 function camEdgeBuildMeshCutter(){
   if(!stellaMesh||!camEdgeMeshSelection)throw new Error('Сначала выбери реальную кромку на модели.');
