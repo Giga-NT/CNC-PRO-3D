@@ -4826,7 +4826,9 @@ function buildFrameGrooveGeometry(depth, pointsPx, finishPass = false) {
     if (!Array.isArray(center) || center.length < 3 || center.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) {
         throw new Error('Центральная траектория шва вырождена: требуется минимум 3 корректные точки');
     }
-    const levels = 12;
+    // More Z slices for the six shared shaped profiles; retain the lighter
+    // original tessellation for the rough rectangular/U/V groove pass.
+    const levels = finishPass ? 40 : 12;
     const left = [], right = [];
     for (let k = 0; k <= levels; k++) {
         const t = k / levels;
