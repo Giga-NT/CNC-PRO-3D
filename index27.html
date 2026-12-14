@@ -1123,25 +1123,6 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       </div>
       <button type="button" id="cam-edge-clear" style="width:100%;margin:4px 0">Снять выделение / убрать метку</button>
       <div id="cam-edge-status" class="draw-instructions">Ребро не выбрано.</div>
-      <div class="checkbox-row" style="margin:8px 0">
-        <label><input type="checkbox" id="cam-edge-with-bevel" checked> С фаской</label>
-      </div>
-      <div id="cam-edge-profile-options">
-      <label>Профиль фаски</label>
-      <select id="cam-edge-profile" style="width:100%">
-        <option value="pencil">Pencil — малое скругление ребра</option>
-        <option value="eased">Eased — мягкое притупление угла</option>
-        <option value="demi-bullnose">Demi Bullnose — полускругление</option>
-        <option value="bullnose">Full Bullnose — полный радиус</option>
-        <option value="chamfer">Bevel 45° — прямая фаска</option>
-        <option value="ogee">Ogee — S-образный профиль</option>
-        <option value="dupont">Dupont — выступ и фигурный переход</option>
-        <option value="cove">Cove — вогнутый профиль</option>
-        <option value="cove-dupont">Cove Dupont — галтель с уступом</option>
-        <option value="waterfall">Waterfall — ступенчатый каскад</option>
-        <option value="double-bullnose">Double Bullnose — двойное скругление</option>
-      </select>
-      </div>
       <label>Размер обработки, мм <span class="val" id="cam-edge-size-val">4</span></label>
       <input type="range" id="cam-edge-size" min="0.5" max="20" step="0.5" value="4">
       <div class="btn-row" style="margin-top:7px">
@@ -1173,6 +1154,27 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         <label>V+, мм<input type="number" id="cam-end-margin-v1" min="0" step="0.5" value="0"></label>
       </div>
       <div class="draw-instructions">U−/U+ и V−/V+ — отступы от противоположных краёв выбранной поверхности. Обработка выполняется только внутри получившейся площадки.</div>
+      <div class="checkbox-row" style="margin:10px 0">
+        <label><input type="checkbox" id="cam-end-with-bevel" checked> Одновременно обработать кромку с фаской</label>
+      </div>
+      <div id="cam-end-profile-options">
+        <label>Профиль кромки</label>
+        <select id="cam-end-profile" style="width:100%">
+          <option value="pencil">Pencil — малое скругление ребра</option>
+          <option value="eased">Eased — мягкое притупление угла</option>
+          <option value="demi-bullnose">Demi Bullnose — полускругление</option>
+          <option value="bullnose">Full Bullnose — полный радиус</option>
+          <option value="chamfer">Bevel 45° — прямая фаска</option>
+          <option value="ogee">Ogee — S-образный профиль</option>
+          <option value="dupont">Dupont — выступ и фигурный переход</option>
+          <option value="cove">Cove — вогнутый профиль</option>
+          <option value="cove-dupont">Cove Dupont — галтель с уступом</option>
+          <option value="waterfall">Waterfall — ступенчатый каскад</option>
+          <option value="double-bullnose">Double Bullnose — двойное скругление</option>
+        </select>
+        <label>Размер профиля кромки, мм <span class="val" id="cam-end-bevel-size-val">4</span></label>
+        <input type="range" id="cam-end-bevel-size" min="0.5" max="20" step="0.5" value="4">
+      </div>
       <label>Диаметр фрезы, мм <span class="val" id="cam-end-diameter-val">6</span></label>
       <input type="range" id="cam-end-diameter" min="1" max="30" step="0.5" value="6">
       <label>Снять слой с торца, мм <span class="val" id="cam-end-depth-val">1</span></label>
@@ -7962,10 +7964,29 @@ async function camEndApplyCut(){
     log('[CAM END MILL] ABORT: cutter does not overlap target.');
     return;
   }
+  const cutters=[cutter];
+  if(document.getElementById('cam-end-with-bevel').checked){
+    const edgeSize=readSlider('cam-end-bevel-size',4)*0.001;
+    if(!(edgeSize>0)||edgeSize*1.05>=Math.min(size.x,size.y,size.z)){
+      disposeCSGBrush(cutter);status.textContent='Размер профиля кромки слишком велик для заготовки.';return;
+    }
+    const u=work.u,v=work.v;
+    const edgeDefs=[
+      {axis:u,aAxis:axis,aSign:sign,bAxis:v,bSign:-1},
+      {axis:u,aAxis:axis,aSign:sign,bAxis:v,bSign:1},
+      {axis:v,aAxis:axis,aSign:sign,bAxis:u,bSign:-1},
+      {axis:v,aAxis:axis,aSign:sign,bAxis:u,bSign:1}
+    ];
+    try{
+      for(const edgeSel of edgeDefs)cutters.push(camEdgeBuildCutter(edgeSel));
+    }catch(error){
+      cutters.forEach(disposeCSGBrush);status.textContent='Не удалось построить профиль кромки: '+error.message;return;
+    }
+  }
   const button=document.getElementById('cam-end-cut');button.disabled=true;
-  status.textContent='Снимается слой '+(depth*1000).toFixed(2)+' мм с '+camEndFaceNames[camEndSelectedFace]+'…';
+  status.textContent='Снимается слой с '+camEndFaceNames[camEndSelectedFace]+(cutters.length>1?' вместе с профилем четырёх кромок…':'…');
   try{
-    const ok=await runCSG([cutter],'CAM — обработка торца',count=>{
+    const ok=await runCSG(cutters,'CAM — плоскость и кромки',count=>{
       camEndClearVisuals();camEndSelectedFace=null;
       document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.remove('active-tool'));
       document.getElementById('cam-end-face-status').textContent='Торец обработан. Выбери следующий торец или экспортируй модель.';
@@ -8348,11 +8369,11 @@ function camEdgeBuildCutter(selectionOverride=null){
   if(!stellaMesh||!sel)throw new Error('Сначала выбери кромку.');
   const bounds=camEndGetBounds(), frame=camEdgeGetFrame(sel,bounds);
   if(!(frame.length>1e-6))throw new Error('Длина выбранной кромки равна нулю.');
-  const amount=readSlider('cam-edge-size',4)*0.001;
+  const amount=readSlider('cam-end-bevel-size',4)*0.001;
   const minDim=Math.min(bounds.max.x-bounds.min.x,bounds.max.y-bounds.min.y,bounds.max.z-bounds.min.z);
   if(amount<=0||amount*1.05>=minDim)throw new Error('Размер профиля слишком велик для этой заготовки.');
   const shape=new THREE.Shape();
-  const profile=document.getElementById('cam-edge-profile').value;
+  const profile=document.getElementById('cam-end-profile')?.value||'chamfer';
   const pts=camEdgeGetProfilePoints(profile,amount);
   shape.moveTo(pts[0][0],pts[0][1]);
   for(let i=1;i<pts.length;i++)shape.lineTo(pts[i][0],pts[i][1]);
@@ -8454,7 +8475,7 @@ function camEdgeOrderMeshPath(edges){
 function camEdgeGetProfilePoints(profile,amount){
   // Без фаски: прямоугольный съём с выбранной кромки. С фаской:
   // использовать ту же общую библиотеку профилей, что и обработка фигур.
-  if(!document.getElementById('cam-edge-with-bevel')?.checked){
+  if(!document.getElementById('cam-end-with-bevel')?.checked){
     return [[0,0],[amount,0],[amount,amount],[0,amount]];
   }
   const inner=camToolGetProfileCurve(profile,40).map(p=>[p[0]*amount,p[1]*amount]);
@@ -8519,7 +8540,7 @@ function camEdgeBuildMeshCutter(){
   if(!Array.isArray(camEdgeMeshSelection)||!camEdgeMeshSelection.length)throw new Error('Сначала выбери кромку на модели.');
   const amount=readSlider('cam-edge-size',4)*0.001;
   if(!(amount>0))throw new Error('Размер профиля должен быть больше нуля.');
-  const profile=document.getElementById('cam-edge-profile').value;
+  const profile=document.getElementById('cam-end-profile').value;
   const section=camEdgeGetProfilePoints(profile,amount);
   if(!Array.isArray(section)||section.length<3)throw new Error('Некорректное сечение фрезы.');
   const ordered=camEdgeOrderMeshPath(camEdgeMeshSelection);
@@ -9020,12 +9041,13 @@ document.getElementById('cam-edge-size').addEventListener('input',e=>{
   document.getElementById('cam-edge-size-val').textContent=e.target.value;
   camEdgeClearPreview();
 });
-document.getElementById('cam-edge-profile').addEventListener('change',camEdgeClearPreview);
-document.getElementById('cam-edge-with-bevel').addEventListener('change',e=>{
-  document.getElementById('cam-edge-profile-options').style.display=e.target.checked?'block':'none';
+document.getElementById('cam-end-profile').addEventListener('change',camEdgeClearPreview);
+document.getElementById('cam-end-with-bevel').addEventListener('change',e=>{
+  document.getElementById('cam-end-profile-options').style.display=e.target.checked?'block':'none';
   camEdgeClearPreview();
 });
-document.getElementById('cam-edge-profile-options').style.display=document.getElementById('cam-edge-with-bevel').checked?'block':'none';
+document.getElementById('cam-end-profile-options').style.display=document.getElementById('cam-end-with-bevel').checked?'block':'none';
+document.getElementById('cam-end-bevel-size').addEventListener('input',e=>document.getElementById('cam-end-bevel-size-val').textContent=e.target.value);
 document.getElementById('cam-edge-preview').addEventListener('click',camEdgeShowPreview);
 document.getElementById('cam-edge-cut').addEventListener('click',()=>camEdgeApplyCut());
 
