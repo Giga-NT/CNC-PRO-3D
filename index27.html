@@ -1100,7 +1100,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         <h2>Обработка камня</h2>
         <p>Выбери тип операции. Настрой параметры, проверь объём съёма на модели и только потом применяй обработку.</p>
       </div>
-      <details class="cam-group cam-group-edge" style="display:none" aria-hidden="true">
+      <details class="cam-group cam-group-edge">
         <summary><span class="cam-group-number">01</span><span class="cam-group-title">Кромки и профиль</span><span class="cam-group-hint">Фаски, скругления и фигурные края</span></summary>
         <div id="cam-edge-profile-panel" class="cam-panel-content">
       <h3>🪚 CAM — профилирование кромок</h3>
@@ -7979,7 +7979,12 @@ async function camEndApplyCut(){
     ];
     try{
       for(const edgeSel of edgeDefs){
-        const edgeResult=camEdgeBuildCutter(edgeSel);
+        // Ограничиваем кромочные резцы периметром выбранной площадки,
+        // а не внешним AABB всей стелы.
+        const edgeBounds=b.clone();
+        edgeBounds.min[work.u]=work.u0; edgeBounds.max[work.u]=work.u1;
+        edgeBounds.min[work.v]=work.v0; edgeBounds.max[work.v]=work.v1;
+        const edgeResult=camEdgeBuildCutter(edgeSel,edgeBounds);
         if(!edgeResult?.cutter||typeof edgeResult.cutter.updateMatrixWorld!=='function'){
           throw new Error('Построитель профиля вернул некорректный Boolean-резец.');
         }
@@ -8370,10 +8375,10 @@ function camEdgeSelect(value){
   document.getElementById('cam-edge-status').textContent='Выбрана реальная кромка '+sel.axis.toUpperCase()+' · '+sel.a+' / '+sel.b+' · длина '+(frame.length*1000).toFixed(1)+' мм. Компенсация фаски учтена.';
   document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.classList.toggle('active-tool',btn.dataset.camEdge===value));
 }
-function camEdgeBuildCutter(selectionOverride=null){
+function camEdgeBuildCutter(selectionOverride=null,boundsOverride=null){
   const sel=selectionOverride||camEdgeSelection;
   if(!stellaMesh||!sel)throw new Error('Сначала выбери кромку.');
-  const bounds=camEndGetBounds(), frame=camEdgeGetFrame(sel,bounds);
+  const bounds=boundsOverride||camEndGetBounds(), frame=camEdgeGetFrame(sel,bounds);
   if(!(frame.length>1e-6))throw new Error('Длина выбранной кромки равна нулю.');
   const amount=readSlider('cam-end-bevel-size',4)*0.001;
   const minDim=Math.min(bounds.max.x-bounds.min.x,bounds.max.y-bounds.min.y,bounds.max.z-bounds.min.z);
