@@ -6324,6 +6324,7 @@ function updateAssemblyTransformFields() {
         selectedAssemblyTarget.position[axis] = value;
         selectedAssemblyTarget.updateMatrix();
         selectedAssemblyTarget.updateWorldMatrix(true, true);
+        updateOrbitZoomLimits();
         updateAssemblyTransformFields();
         setStatus('Координата ' + axis.toUpperCase() + ' установлена: ' + value.toFixed(3) + ' м');
     });
@@ -6342,6 +6343,7 @@ function updateAssemblyTransformFields() {
         }
         target.updateMatrix();
         target.updateWorldMatrix(true, true);
+        updateOrbitZoomLimits();
         updateAssemblyTransformFields();
         setStatus(mode === 'dimensions'
             ? 'Размер ' + axis.toUpperCase() + ' установлен: ' + value.toFixed(1) + ' мм'
