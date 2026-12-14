@@ -7903,16 +7903,35 @@ function camEndSelectFace(id){
   const center=b.getCenter(new THREE.Vector3());
   const axis=id[0], sign=id[1]==='+'?1:-1;
   const u=axis==='x'?'y':'x', v=axis==='z'?'y':'z';
-  // Calibrated planar overlay, aligned with the selected local bounding face.
-  const geometry=axis==='x'?new THREE.PlaneGeometry(size[v],size[u]):new THREE.PlaneGeometry(size[u],size[v]);
+  let geometry=null,contourMatched=false;
+  // Front/back faces of native profile monuments use the actual analytic outline,
+  // not the rectangular bounding box. This keeps the selection overlay honest.
+  if(axis==='z'){
+    try{
+      const outline=camEndGetAnalyticFaceContour(axis,sign);
+      if(outline&&outline.length>=3){
+        const shape=new THREE.Shape();
+        shape.moveTo(outline[0].x,outline[0].y);
+        for(let i=1;i<outline.length;i++)shape.lineTo(outline[i].x,outline[i].y);
+        shape.closePath();
+        geometry=new THREE.ShapeGeometry(shape,1);
+        contourMatched=true;
+      }
+    }catch(error){log('[CAM END] Не удалось построить контур подсветки: '+error.message);}
+  }
+  if(!geometry){
+    geometry=axis==='x'?new THREE.PlaneGeometry(size[v],size[u]):new THREE.PlaneGeometry(size[u],size[v]);
+  }
   const material=new THREE.MeshBasicMaterial({color:0xffa500,transparent:true,opacity:0.42,depthTest:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2});
   camEndFaceOverlay=new THREE.Mesh(geometry,material);
-  if(axis==='x')camEndFaceOverlay.rotation.y=sign*Math.PI/2;
-  else if(axis==='y')camEndFaceOverlay.rotation.x=-sign*Math.PI/2;
+  if(!contourMatched){
+    if(axis==='x')camEndFaceOverlay.rotation.y=sign*Math.PI/2;
+    else if(axis==='y')camEndFaceOverlay.rotation.x=-sign*Math.PI/2;
+  }
   camEndFaceOverlay.position.copy(center);
   camEndFaceOverlay.position[axis]=sign>0?b.max[axis]+0.00015:b.min[axis]-0.00015;
   camEndFaceOverlay.renderOrder=20;stellaMesh.add(camEndFaceOverlay);
-  document.getElementById('cam-end-face-status').textContent='Выбрана поверхность: '+camEndFaceNames[id]+'. Полный размер: '+(size[u]*1000).toFixed(1)+' × '+(size[v]*1000).toFixed(1)+' мм. Подсветка выровнена по выбранной стороне.';
+  document.getElementById('cam-end-face-status').textContent='Выбрана поверхность: '+camEndFaceNames[id]+'. '+(contourMatched?'Подсветка повторяет фактический контур модели.':'Полный размер: '+(size[u]*1000).toFixed(1)+' × '+(size[v]*1000).toFixed(1)+' мм.');
   document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.toggle('active-tool',btn.dataset.camEnd===id));
   document.getElementById('cam-end-path-status').textContent='Траектория сброшена — построй её заново.';
 }
