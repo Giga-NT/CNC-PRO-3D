@@ -5150,9 +5150,6 @@ function buildBaseCutGeometry(cd, customPoints, holesPx = null) {
 
     const type = document.getElementById('sel-cut-type')?.value || 'normal';
     const profile = document.getElementById('sel-cut-profile')?.value || 'rectangular';
-    const useBevel = readCheck('chk-cut-bevel');
-    const bevelRequested = getCutBevelSizeMeters();
-    const bevelAmt = Math.min(bevelRequested, Math.max(0.0001, cd * 0.45));
     const holesToApply = holesPx || [];
 
     // ИСПРАВЛЕНИЕ: curveSegments = 32 для плавных кривых
