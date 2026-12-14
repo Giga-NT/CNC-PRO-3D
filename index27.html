@@ -4762,6 +4762,52 @@ function frameCenterlineMeters(pointsPx, widthM, gapM, side) {
     return offsetClosedPathAligned(path, inward * shift);
 }
 
+// Единая библиотека поперечных сечений фасонных фрез.
+// Координаты нормированы: X — ширина профиля, Y — глубина.
+function camToolGetProfileCurve(profile,steps=40){
+  const pts=[];
+  if(profile==='chamfer'){
+    pts.push([1,0],[0,1]);
+  }else if(profile==='roundover'){
+    for(let i=0;i<=steps;i++){
+      const a=Math.PI*0.5*i/steps;
+      pts.push([Math.cos(a),Math.sin(a)]);
+    }
+  }else if(profile==='ogee'){
+    for(let i=0;i<=steps;i++){
+      const t=i/steps,u=1-t;
+      const x=u*u*u+3*u*u*t*0.15+3*u*t*t*0.85;
+      const y=3*u*u*t*0.35+3*u*t*t*0.65+t*t*t;
+      pts.push([x,y]);
+    }
+  }else if(profile==='step'){
+    pts.push([1,0],[1,0.32],[0.62,0.32],[0.62,1],[0,1]);
+  }else if(profile==='v-groove'){
+    pts.push([1,0],[0.5,0.5],[0,1]);
+  }else if(profile==='cove'){
+    pts.push([1,0]);
+    for(let i=1;i<=steps;i++){
+      const t=i/steps;
+      pts.push([(1-t)*(1-t),2*t-t*t]);
+    }
+  }else{
+    throw new Error('Неизвестный профиль фрезы: '+profile);
+  }
+  return pts;
+}
+function camToolGetProfileWidthFactor(profile,depthT){
+  const t=Math.max(0,Math.min(1,depthT));
+  const curve=camToolGetProfileCurve(profile,64);
+  for(let i=1;i<curve.length;i++){
+    const a=curve[i-1],b=curve[i];
+    if(t<=b[1]+1e-9){
+      const span=b[1]-a[1],u=span>1e-9?(t-a[1])/span:0;
+      return Math.max(0,Math.min(1,a[0]+(b[0]-a[0])*u));
+    }
+  }
+  return curve[curve.length-1][0];
+}
+
 function buildFrameGrooveGeometry(depth, pointsPx, finishPass = false) {
     const profile = document.getElementById('sel-cut-profile')?.value || 'rectangular';
     // inp-cs scales the SVG artwork, but must not change physical tool dimensions.
@@ -4786,9 +4832,8 @@ function buildFrameGrooveGeometry(depth, pointsPx, finishPass = false) {
             // а расширяющаяся верхняя часть снимает только кромки у входа.
             const extra = Math.min(getCutBevelSizeMeters() / artworkScale, Math.max(widthM * 0.75, 0.0005));
             const finishProfile = document.getElementById('sel-frame-finish-profile')?.value || 'bevel';
-            let shapeFactor = 1 - t;
-            if (finishProfile === 'round') shapeFactor = Math.sqrt(Math.max(0, 1 - t * t));
-            else if (finishProfile === 'ogee') shapeFactor = 0.5 + 0.5 * Math.cos(Math.PI * t);
+            const toolProfile = finishProfile === 'round' ? 'roundover' : (finishProfile === 'ogee' ? 'ogee' : 'chamfer');
+            const shapeFactor = camToolGetProfileWidthFactor(toolProfile,t);
             halfWidth = widthM / 2 + extra * shapeFactor;
         } else if (profile === 'v') halfWidth = Math.max(0.00035, (widthM / 2) * (1 - t));
         else if (profile === 'u') halfWidth = Math.max(0.001, (widthM / 2) * Math.sqrt(Math.max(0, 1 - t * t)));
@@ -8009,34 +8054,7 @@ function camEdgeBuildCutter(){
   if(amount<=0||amount*1.05>=minDim)throw new Error('Размер профиля слишком велик для этой заготовки.');
   const shape=new THREE.Shape();
   const profile=document.getElementById('cam-edge-profile').value;
-  const pts=[[0,0]], steps=40;
-  if(profile==='chamfer'){
-    pts.push([amount,0],[0,amount]);
-  }else if(profile==='roundover'){
-    pts.push([amount,0]);
-    for(let i=1;i<=steps;i++){
-      const a=-Math.PI/2-(Math.PI/2)*(i/steps);
-      pts.push([amount+Math.cos(a)*amount,amount+Math.sin(a)*amount]);
-    }
-  }else if(profile==='ogee'){
-    pts.push([amount,0]);
-    for(let i=1;i<=steps;i++){
-      const t=i/steps,u=1-t;
-      const x=u*u*u*amount+3*u*u*t*(amount*0.15)+3*u*t*t*(amount*0.85);
-      const y=3*u*u*t*(amount*0.35)+3*u*t*t*(amount*0.65)+t*t*t*amount;
-      pts.push([x,y]);
-    }
-  }else if(profile==='step'){
-    pts.push([amount,0],[amount,amount*0.32],[amount*0.62,amount*0.32],[amount*0.62,amount],[0,amount]);
-  }else if(profile==='v-groove'){
-    pts.push([amount,0],[amount*0.5,amount*0.5],[0,amount]);
-  }else if(profile==='cove'){
-    pts.push([amount,0]);
-    for(let i=1;i<=steps;i++){
-      const t=i/steps;
-      pts.push([amount*(1-t)*(1-t),amount*(2*t-t*t)]);
-    }
-  }
+  const pts=[[0,0],...camToolGetProfileCurve(profile,40).map(p=>[p[0]*amount,p[1]*amount])];
   shape.moveTo(pts[0][0],pts[0][1]);
   for(let i=1;i<pts.length;i++)shape.lineTo(pts[i][0],pts[i][1]);
   shape.closePath();
@@ -8135,37 +8153,8 @@ function camEdgeOrderMeshPath(edges){
   return {points,edges:ordered,length};
 }
 function camEdgeGetProfilePoints(profile,amount){
-  // Build the actual swept TOOL volume, not just the material wedge.
-  // The stock lies in the positive quadrant of the two inward face axes.
-  // The cutter therefore extends well outside both faces (negative axes)
-  // and its inner boundary defines the finished edge profile.
-  const inner=[];
-  const steps=16;
-  if(profile==='chamfer'){
-    inner.push([amount,0],[0,amount]);
-  }else if(profile==='roundover'){
-    inner.push([amount,0]);
-    for(let i=1;i<=steps;i++){
-      const a=Math.PI*0.5*i/steps;
-      inner.push([amount*Math.cos(a),amount*Math.sin(a)]);
-    }
-  }else if(profile==='ogee'){
-    inner.push([amount,0]);
-    for(let i=1;i<=steps;i++){
-      const u=1-i/steps,t=i/steps;
-      inner.push([amount*(u*u*u+3*u*u*t*0.15+3*u*t*t*0.85),amount*(3*u*u*t*0.35+3*u*t*t*0.65+t*t*t)]);
-    }
-  }else if(profile==='step'){
-    inner.push([amount,0],[amount,amount*0.32],[amount*0.62,amount*0.32],[amount*0.62,amount],[0,amount]);
-  }else if(profile==='v-groove'){
-    inner.push([amount,0],[amount*0.5,amount*0.5],[0,amount]);
-  }else if(profile==='cove'){
-    inner.push([amount,0]);
-    for(let i=1;i<=steps;i++){
-      const t=i/steps;
-      inner.push([amount*(1-t)*(1-t),amount*(2*t-t*t)]);
-    }
-  }else throw new Error('Неизвестный профиль фрезы.');
+  // Та же библиотека сечений используется прямым, аналитическим и mesh CAM.
+  const inner=camToolGetProfileCurve(profile,40).map(p=>[p[0]*amount,p[1]*amount]);
   if(inner.length<2)throw new Error('Не удалось построить сечение профиля.');
   // Close the cutter only through the intended profile depth. The previous
   // polygon extended to +reach on the face-normal axis, so a 20 mm profile
