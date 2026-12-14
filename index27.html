@@ -862,12 +862,16 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
                 <option value="v">V-образный шов</option>
             </select>
             <div id="frame-finish-options" style="display:none; margin-top:6px;">
-                <label>Профиль второго прохода:</label>
+                <label>Профиль фрезы для контурного шва:</label>
                 <select id="sel-frame-finish-profile">
-                    <option value="bevel">Прямая фасонная фаска</option>
-                    <option value="round">Скруглённая кромка</option>
-                    <option value="ogee">Фигурный профиль (S-образный)</option>
+                    <option value="chamfer">Прямая фаска</option>
+                    <option value="roundover">R-скругление</option>
+                    <option value="ogee">S-образный (фигурный)</option>
+                    <option value="step">Ступенчатый</option>
+                    <option value="v-groove">V-образный</option>
+                    <option value="cove">Вогнутый (галтель)</option>
                 </select>
+                <div class="draw-instructions">Профиль чистового прохода совпадает с библиотекой фрез раздела «Кромки». Черновой проход формирует основу шва, выбранная фасонная фреза задаёт его окончательное сечение.</div>
             </div>
         </div>
 
@@ -4831,8 +4835,11 @@ function buildFrameGrooveGeometry(depth, pointsPx, finishPass = false) {
             // Второй проход: узкая часть фрезы входит в уже выбранный шов,
             // а расширяющаяся верхняя часть снимает только кромки у входа.
             const extra = Math.min(getCutBevelSizeMeters() / artworkScale, Math.max(widthM * 0.75, 0.0005));
-            const finishProfile = document.getElementById('sel-frame-finish-profile')?.value || 'bevel';
-            const toolProfile = finishProfile === 'round' ? 'roundover' : (finishProfile === 'ogee' ? 'ogee' : 'chamfer');
+            const finishProfile = document.getElementById('sel-frame-finish-profile')?.value || 'chamfer';
+            // Backward compatibility for projects/UI state created before the
+            // shared six-profile selector was introduced.
+            const legacyProfileMap = { bevel:'chamfer', round:'roundover' };
+            const toolProfile = legacyProfileMap[finishProfile] || finishProfile;
             const shapeFactor = camToolGetProfileWidthFactor(toolProfile,t);
             halfWidth = widthM / 2 + extra * shapeFactor;
         } else if (profile === 'v') halfWidth = Math.max(0.00035, (widthM / 2) * (1 - t));
