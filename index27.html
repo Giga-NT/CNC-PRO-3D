@@ -1123,7 +1123,11 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       </div>
       <button type="button" id="cam-edge-clear" style="width:100%;margin:4px 0">Снять выделение / убрать метку</button>
       <div id="cam-edge-status" class="draw-instructions">Ребро не выбрано.</div>
-      <label>Профиль фрезы</label>
+      <div class="checkbox-row" style="margin:8px 0">
+        <label><input type="checkbox" id="cam-edge-with-bevel" checked> С фаской</label>
+      </div>
+      <div id="cam-edge-profile-options">
+      <label>Профиль фаски</label>
       <select id="cam-edge-profile" style="width:100%">
         <option value="pencil">Pencil — малое скругление ребра</option>
         <option value="eased">Eased — мягкое притупление угла</option>
@@ -1137,7 +1141,8 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         <option value="waterfall">Waterfall — ступенчатый каскад</option>
         <option value="double-bullnose">Double Bullnose — двойное скругление</option>
       </select>
-      <label>Размер профиля, мм <span class="val" id="cam-edge-size-val">4</span></label>
+      </div>
+      <label>Размер обработки, мм <span class="val" id="cam-edge-size-val">4</span></label>
       <input type="range" id="cam-edge-size" min="0.5" max="20" step="0.5" value="4">
       <div class="btn-row" style="margin-top:7px">
         <button type="button" id="cam-edge-preview" class="primary">Показать объём обработки</button>
@@ -8348,7 +8353,7 @@ function camEdgeBuildCutter(selectionOverride=null){
   if(amount<=0||amount*1.05>=minDim)throw new Error('Размер профиля слишком велик для этой заготовки.');
   const shape=new THREE.Shape();
   const profile=document.getElementById('cam-edge-profile').value;
-  const pts=[[0,0],...camToolGetProfileCurve(profile,40).map(p=>[p[0]*amount,p[1]*amount])];
+  const pts=camEdgeGetProfilePoints(profile,amount);
   shape.moveTo(pts[0][0],pts[0][1]);
   for(let i=1;i<pts.length;i++)shape.lineTo(pts[i][0],pts[i][1]);
   shape.closePath();
@@ -8447,7 +8452,11 @@ function camEdgeOrderMeshPath(edges){
   return {points,edges:ordered,length};
 }
 function camEdgeGetProfilePoints(profile,amount){
-  // Та же библиотека сечений используется прямым, аналитическим и mesh CAM.
+  // Без фаски: прямоугольный съём с выбранной кромки. С фаской:
+  // использовать ту же общую библиотеку профилей, что и обработка фигур.
+  if(!document.getElementById('cam-edge-with-bevel')?.checked){
+    return [[0,0],[amount,0],[amount,amount],[0,amount]];
+  }
   const inner=camToolGetProfileCurve(profile,40).map(p=>[p[0]*amount,p[1]*amount]);
   if(inner.length<2)throw new Error('Не удалось построить сечение профиля.');
   // Close the cutter only through the intended profile depth. The previous
@@ -9012,6 +9021,11 @@ document.getElementById('cam-edge-size').addEventListener('input',e=>{
   camEdgeClearPreview();
 });
 document.getElementById('cam-edge-profile').addEventListener('change',camEdgeClearPreview);
+document.getElementById('cam-edge-with-bevel').addEventListener('change',e=>{
+  document.getElementById('cam-edge-profile-options').style.display=e.target.checked?'block':'none';
+  camEdgeClearPreview();
+});
+document.getElementById('cam-edge-profile-options').style.display=document.getElementById('cam-edge-with-bevel').checked?'block':'none';
 document.getElementById('cam-edge-preview').addEventListener('click',camEdgeShowPreview);
 document.getElementById('cam-edge-cut').addEventListener('click',()=>camEdgeApplyCut());
 
