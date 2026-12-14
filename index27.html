@@ -4823,7 +4823,7 @@ function camToolGetProfileCurve(profile,steps=48){
       pts.push([1,0],[1,0.18],[0.72,0.18],[0.72,0.48],[0.43,0.48],[0.43,0.78],[0,1]);break;
     case 'double-bullnose':
       // Два последовательных радиусных перехода, разделённых короткой полкой.
-      for(let i=0;i<=n;i++){const t=i/n;const x=t<0.48?0.52+0.48*Math.sqrt(Math.max(0,1-Math.pow(t/0.48,2))):0.48*Math.sqrt(Math.max(0,1-Math.pow((t-0.48)/0.52,2)));pts.push([x,t]);}
+      for(let i=0;i<=n;i++){const t=i/n;const x=t<0.48?0.52+0.48*Math.sqrt(Math.max(0,1-Math.pow(t/0.48,2))):0.52*Math.sqrt(Math.max(0,1-Math.pow((t-0.48)/0.52,2)));pts.push([x,t]);}
       break;
     case 'step':
       // Legacy profile name: сохраняем совместимость старых проектов.
@@ -4862,7 +4862,7 @@ function buildFrameGrooveGeometry(depth, pointsPx, finishPass = false) {
     if (!Array.isArray(center) || center.length < 3 || center.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) {
         throw new Error('Центральная траектория шва вырождена: требуется минимум 3 корректные точки');
     }
-    // More Z slices for the six shared shaped profiles; retain the lighter
+    // More Z slices for the shared stone-edge profiles; retain the lighter
     // original tessellation for the rough rectangular/U/V groove pass.
     const levels = finishPass ? 40 : 12;
     const left = [], right = [];
