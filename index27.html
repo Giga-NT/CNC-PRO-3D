@@ -8176,7 +8176,98 @@ function camEdgeGetProfilePoints(profile,amount){
   return [[-reach,-reach],[reach,-reach],[reach,0],...inner,[-reach,amount]];
 }
 function camEdgeBuildMeshCutter(){
-  throw new Error('Выбор по сетке отключён. Выбери исходную аналитическую кромку CAD.');
+  if(!stellaMesh)throw new Error('Нет активной стелы.');
+  if(!Array.isArray(camEdgeMeshSelection)||!camEdgeMeshSelection.length)throw new Error('Сначала выбери кромку на модели.');
+  const amount=readSlider('cam-edge-size',4)*0.001;
+  if(!(amount>0))throw new Error('Размер профиля должен быть больше нуля.');
+  const profile=document.getElementById('cam-edge-profile').value;
+  const section=camEdgeGetProfilePoints(profile,amount);
+  if(!Array.isArray(section)||section.length<3)throw new Error('Некорректное сечение фрезы.');
+  const ordered=camEdgeOrderMeshPath(camEdgeMeshSelection);
+  const points=ordered.points, edges=ordered.edges, pos=stellaMesh.geometry.getAttribute('position');
+  if(points.length<3)throw new Error('Для построения криволинейного резца нужно не менее трёх точек цепочки.');
+  // A cut needs two real adjacent surface normals. Open mesh boundaries can
+  // be highlighted, but are deliberately rejected until their missing side
+  // can be reconstructed without guessing.
+  const pairs=[];
+  for(let i=0;i<edges.length;i++){
+    const ns=edges[i].normals||[];
+    if(ns.length<2)throw new Error('Эта кромка является открытой границей сетки: для безопасного профилирования нужны две прилегающие поверхности.');
+    let a=ns[0].clone().normalize(),b=ns[1].clone().normalize();
+    if(i>0){
+      const prev=pairs[i-1];
+      const direct=prev[0].dot(a)+prev[1].dot(b);
+      const swapped=prev[0].dot(b)+prev[1].dot(a);
+      if(swapped>direct){const t=a;a=b;b=t;}
+      if(prev[0].dot(a)<0)a.negate();
+      if(prev[1].dot(b)<0)b.negate();
+    }
+    pairs.push([a,b]);
+  }
+  // Build a stable local frame at each path vertex by averaging the two
+  // neighboring face normals. The profile axes point into the stock.
+  const frames=[];
+  for(let i=0;i<points.length;i++){
+    const prev=points[Math.max(0,i-1)],next=points[Math.min(points.length-1,i+1)];
+    const tangent=next.clone().sub(prev).normalize();
+    if(tangent.lengthSq()<1e-12)throw new Error('В выбранной цепочке обнаружен нулевой сегмент.');
+    const adjacent=[];
+    if(i>0)adjacent.push(pairs[i-1]);
+    if(i<edges.length)adjacent.push(pairs[i]);
+    let n1=new THREE.Vector3(),n2=new THREE.Vector3();
+    adjacent.forEach(pair=>{n1.add(pair[0]);n2.add(pair[1]);});
+    n1.normalize();n2.normalize();
+    n1.addScaledVector(tangent,-n1.dot(tangent)).normalize();
+    n2.addScaledVector(tangent,-n2.dot(tangent)).normalize();
+    if(n1.lengthSq()<1e-10||n2.lengthSq()<1e-10||Math.abs(n1.dot(n2))>0.985)throw new Error('Не удалось устойчиво определить две стороны кромки. Выбери более чёткий участок.');
+    frames.push({p:points[i],tangent,inward1:n1.negate(),inward2:n2.negate()});
+  }
+  // Orient the section consistently along the path and close it with caps.
+  let area=0;
+  for(let i=0;i<section.length;i++){const a=section[i],b=section[(i+1)%section.length];area+=a[0]*b[1]-b[0]*a[1];}
+  const contour=area<0?section.slice().reverse():section.slice();
+  const capFaces=THREE.ShapeUtils.triangulateShape(contour.map(p=>new THREE.Vector2(p[0],p[1])),[]);
+  if(!capFaces.length)throw new Error('Не удалось триангулировать торец резца.');
+  const ringSize=contour.length,positions=[],indices=[];
+  const extension=amount*2.5;
+  for(let i=0;i<frames.length;i++){
+    const frame=frames[i],p=frame.p.clone();
+    if(i===0)p.addScaledVector(frame.tangent,-extension);
+    if(i===frames.length-1)p.addScaledVector(frame.tangent,extension);
+    for(const q of contour){
+      const v=p.clone().addScaledVector(frame.inward1,q[0]).addScaledVector(frame.inward2,q[1]);
+      positions.push(v.x,v.y,v.z);
+    }
+  }
+  for(let r=0;r<frames.length-1;r++)for(let j=0;j<ringSize;j++){
+    const jn=(j+1)%ringSize,a=r*ringSize+j,b=r*ringSize+jn,c=(r+1)*ringSize+jn,d=(r+1)*ringSize+j;
+    indices.push(a,b,c,a,c,d);
+  }
+  for(const tri of capFaces){
+    indices.push(tri[2],tri[1],tri[0]);
+    const base=(frames.length-1)*ringSize;
+    indices.push(base+tri[0],base+tri[1],base+tri[2]);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setIndex(indices);
+  let volume6=0;
+  for(let i=0;i<indices.length;i+=3){
+    const ia=indices[i]*3,ib=indices[i+1]*3,ic=indices[i+2]*3;
+    const a=new THREE.Vector3(positions[ia],positions[ia+1],positions[ia+2]);
+    const b=new THREE.Vector3(positions[ib],positions[ib+1],positions[ib+2]);
+    const c=new THREE.Vector3(positions[ic],positions[ic+1],positions[ic+2]);
+    volume6+=a.dot(new THREE.Vector3().crossVectors(b,c));
+  }
+  if(Math.abs(volume6)<1e-12){geo.dispose();throw new Error('Резец по сеточной кромке имеет нулевой объём.');}
+  if(volume6<0){for(let i=0;i+2<indices.length;i+=3){const b=indices[i+1],c=indices[i+2];indices[i+1]=c;indices[i+2]=b;}geo.setIndex(indices);}
+  geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
+  const size=new THREE.Vector3();geo.boundingBox.getSize(size);
+  if(size.x<1e-6||size.y<1e-6||size.z<1e-6){geo.dispose();throw new Error('Габарит резца по сеточной кромке вырожден.');}
+  const cutter=createCutterBrush(geo,new THREE.Vector3(),new THREE.Vector3(1,1,1),0);
+  geo.dispose();cutter.updateMatrixWorld(true);
+  log('[CAM MESH ADAPTER] sweep: '+(frames.length-1)+' сегментов × '+ringSize+' точек; длина='+(ordered.length*1000).toFixed(1)+' мм; signedVolume6='+volume6.toExponential(3));
+  return {cutter,amount,profile,frame:{length:ordered.length},analytic:false,mesh:true};
 }
 function camEdgeBuildAnalyticCutter(){
   if(!stellaMesh)throw new Error('Нет активной стелы.');
