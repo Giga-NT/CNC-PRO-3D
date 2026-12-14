@@ -4799,16 +4799,16 @@ function camToolGetProfileCurve(profile,steps=48){
       pts.push([0.92,1]); break;
     case 'roundover':
     case 'bullnose':
-      // Полный плавный радиус от верхней к нижней точке.
-      sample(t=>Math.cos(Math.PI*0.5*t)); break;
+      // Full bullnose: semicircular nose, widest at mid-thickness,
+      // with matching top and bottom returns.
+      sample(t=>0.5+0.5*Math.sin(Math.PI*t)); break;
     case 'demi-bullnose':
       // Верхняя половина скруглена, нижняя часть остаётся прямой.
       for(let i=0;i<=n;i++){const t=i/n;if(t<=0.58){const u=t/0.58;pts.push([0.42+0.58*Math.sqrt(Math.max(0,1-u*u)),t]);}else pts.push([0.42,t]);}
       break;
     case 'ogee':
-      // Ogee: two joined opposing arcs; inflection at the waist.
-      for(let i=0;i<=n;i++){const t=i/n;let x;if(t<=0.5){const u=t*2;x=1-0.34*(1-Math.cos(Math.PI*0.5*u));}else{const u=(t-0.5)*2;x=0.66-0.66*Math.sin(Math.PI*0.5*u);}pts.push([x,t]);}
-      break;
+      // Smooth S-curve with a single inflection and matched tangent at the waist.
+      sample(t=>1-3*t*t+2*t*t*t); break;
     case 'dupont':
       // Dupont: a short vertical drop, then a convex quarter-ellipse
       // turning smoothly into the lower horizontal underside.
