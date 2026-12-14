@@ -1178,7 +1178,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <label>Диаметр фрезы, мм <span class="val" id="cam-end-diameter-val">6</span></label>
       <input type="range" id="cam-end-diameter" min="1" max="30" step="0.5" value="6">
       <label>Снять слой с торца, мм <span class="val" id="cam-end-depth-val">1</span></label>
-      <input type="range" id="cam-end-depth" min="0.2" max="10" step="0.2" value="1">
+      <input type="range" id="cam-end-depth" min="0.2" max="100" step="0.2" value="1">
       <label>Перекрытие проходов, % <span class="val" id="cam-end-overlap-val">40</span></label>
       <input type="range" id="cam-end-overlap" min="5" max="80" step="5" value="40">
       <div class="btn-row" style="margin-top:7px">
@@ -8381,8 +8381,12 @@ function camEdgeBuildCutter(selectionOverride=null){
   const shape=new THREE.Shape();
   const profile=document.getElementById('cam-end-profile')?.value||'chamfer';
   const pts=camEdgeGetProfilePoints(profile,amount);
-  shape.moveTo(pts[0][0],pts[0][1]);
-  for(let i=1;i<pts.length;i++)shape.lineTo(pts[i][0],pts[i][1]);
+  // Снимаемый объём — область между наружным углом заготовки,
+  // двумя прилегающими поверхностями и линией выбранного профиля.
+  shape.moveTo(0,0);
+  shape.lineTo(amount,0);
+  for(const p of pts)shape.lineTo(p[0],p[1]);
+  shape.lineTo(0,amount);
   shape.closePath();
   const length=frame.length+amount*2;
   const geometry=new THREE.ExtrudeGeometry(shape,{depth:length,bevelEnabled:false,steps:1,curveSegments:32});
@@ -8416,8 +8420,8 @@ function camEdgeBuildCutter(selectionOverride=null){
       p.needsUpdate=true;
     }
   }
-  // Match the previously working cutter placement: start at the actual
-  // AABB corner and extend the cutter beyond both ends of the selected edge.
+  // Place the compact profile wedge exactly at the outer stock corner.
+  // Its cross-section extends only inward along the two adjacent faces.
   const corner=frame.start.clone();
   corner[sel.axis]-=amount;
   corner[sel.aAxis]=sel.aSign>0?bounds.max[sel.aAxis]:bounds.min[sel.aAxis];
@@ -8479,20 +8483,15 @@ function camEdgeOrderMeshPath(edges){
   return {points,edges:ordered,length};
 }
 function camEdgeGetProfilePoints(profile,amount){
-  // Без фаски: прямоугольный съём с выбранной кромки. С фаской:
-  // использовать ту же общую библиотеку профилей, что и обработка фигур.
+  // Возвращаем только линию формообразования в локальном сечении.
+  // Сам объём резца строится отдельным замкнутым контуром от внешнего угла
+  // до этой линии — так Boolean получает компактный watertight wedge.
   if(!document.getElementById('cam-end-with-bevel')?.checked){
-    return [[0,0],[amount,0],[amount,amount],[0,amount]];
+    return [[1,0],[0,1]];
   }
-  const inner=camToolGetProfileCurve(profile,40).map(p=>[p[0]*amount,p[1]*amount]);
-  if(inner.length<2)throw new Error('Не удалось построить сечение профиля.');
-  // Close the cutter only through the intended profile depth. The previous
-  // polygon extended to +reach on the face-normal axis, so a 20 mm profile
-  // could cut up to 60 mm into the plate and leave transverse bands on its
-  // side wall. Keep the outside of the cutter generous, but cap its inward
-  // reach at the actual profile endpoint (0, amount).
-  const reach=amount*3;
-  return [[-reach,-reach],[reach,-reach],[reach,0],...inner,[-reach,amount]];
+  const points=camToolGetProfileCurve(profile,48);
+  if(!Array.isArray(points)||points.length<2)throw new Error('Не удалось построить сечение профиля.');
+  return points.map(p=>[p[0]*amount,p[1]*amount]);
 }
 function camEdgeResolveAdjacentNormals(edge,pos,triCount){
   const read=i=>new THREE.Vector3().fromBufferAttribute(pos,i);
