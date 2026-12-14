@@ -4789,13 +4789,14 @@ function camToolGetProfileCurve(profile,steps=48){
     case 'chamfer':
       pts.push([1,0],[0,1]); break;
     case 'pencil':
-      // Малый радиус только на верхнем ребре, далее почти вертикальная стенка.
-      for(let i=0;i<=n;i++){const t=i/n,r=0.22,y=t*0.22;pts.push([1-r+r*Math.sqrt(Math.max(0,1-(y/r)*(y/r))),y]);}
+      // Pencil round: correct quarter-circle tangent to the top face,
+      // followed by a straight vertical face. Radius occupies 22% of depth.
+      for(let i=0;i<=n;i++){const t=i/n,r=0.22,y=t*r;pts.push([1-r+Math.sqrt(Math.max(0,r*r-(y-r)*(y-r))),y]);}
       pts.push([0.78,1]); break;
     case 'eased':
-      // Очень короткий easing-radius с длинной плоской боковой гранью.
-      for(let i=0;i<=n;i++){const t=i/n,r=0.12;pts.push([1-r+r*Math.sqrt(Math.max(0,1-t*t)),t*0.12]);}
-      pts.push([0.88,1]); break;
+      // Small eased radius with the same correct tangent orientation as pencil.
+      for(let i=0;i<=n;i++){const t=i/n,r=0.08,y=t*r;pts.push([1-r+Math.sqrt(Math.max(0,r*r-(y-r)*(y-r))),y]);}
+      pts.push([0.92,1]); break;
     case 'roundover':
     case 'bullnose':
       // Полный плавный радиус от верхней к нижней точке.
@@ -4805,11 +4806,14 @@ function camToolGetProfileCurve(profile,steps=48){
       for(let i=0;i<=n;i++){const t=i/n;if(t<=0.58){const u=t/0.58;pts.push([0.42+0.58*Math.sqrt(Math.max(0,1-u*u)),t]);}else pts.push([0.42,t]);}
       break;
     case 'ogee':
-      // S-образный профиль: выпуклый переход сменяется вогнутым.
-      sample(t=>1-t+0.19*Math.sin(2*Math.PI*t)*Math.sin(Math.PI*t)); break;
+      // Ogee: two joined opposing arcs; inflection at the waist.
+      for(let i=0;i<=n;i++){const t=i/n;let x;if(t<=0.5){const u=t*2;x=1-0.34*(1-Math.cos(Math.PI*0.5*u));}else{const u=(t-0.5)*2;x=0.66-0.66*Math.sin(Math.PI*0.5*u);}pts.push([x,t]);}
+      break;
     case 'dupont':
-      // Характерный верхний выступ, вогнутый переход и нижняя прямая полка.
-      for(let i=0;i<=n;i++){const t=i/n;let x;if(t<0.18)x=1;else if(t<0.62){const u=(t-0.18)/0.44;x=1-0.58*smooth(u);}else x=0.42;pts.push([x,t]);}
+      // Dupont: a short vertical drop, then a convex quarter-ellipse
+      // turning smoothly into the lower horizontal underside.
+      pts.push([1,0],[1,0.18]);
+      for(let i=1;i<=n;i++){const u=i/n,a=Math.PI*0.5*u;pts.push([1-0.58*(1-Math.cos(a)),0.18+0.82*Math.sin(a)]);}
       break;
     case 'cove':
       // Вогнутая дуга с быстрым раскрытием у нижней части.
