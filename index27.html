@@ -8046,15 +8046,38 @@ async function camEndApplyCut(){
   // A single closed box is a watertight Boolean cutter for face-skim milling.
   // It removes one uniform layer from the selected rectangular end face.
   let work;try{work=camEndGetWorkRect(b,axis);}catch(error){status.textContent=error.message;return;}
-  const dims=size.clone();dims[axis]=depth+0.0002;
-  dims.x+=0.0002;dims.y+=0.0002;dims.z+=0.0002;
-  dims[work.u]=work.u1-work.u0;dims[work.v]=work.v1-work.v0;
-  const center=b.getCenter(new THREE.Vector3());
-  center[axis]=sign>0?b.max[axis]-(depth-0.0002)/2:b.min[axis]+(depth-0.0002)/2;
-  center[work.u]=(work.u0+work.u1)/2;center[work.v]=(work.v0+work.v1)/2;
-  const geometry=new THREE.BoxGeometry(dims.x,dims.y,dims.z);
-  const cutter=createCutterBrush(geometry,center,new THREE.Vector3(1,1,1),0);geometry.dispose();
+  let cutter,faceContour=null,contourSource='rectangular-fallback';
+  // For front/back native profile faces, the stock-removal volume must follow
+  // the actual closed outline. A BoxGeometry here silently machines the AABB.
+  if(axis==='z'){
+    faceContour=camEndGetAnalyticFaceContour(axis,sign);
+    if(faceContour)faceContour=camEndClipContourToWorkRect(faceContour,work);
+  }
+  if(faceContour&&faceContour.length>=3){
+    const area=Math.abs(contourSignedArea(faceContour));
+    if(area<1e-10)throw new Error('Контур обрабатываемой поверхности имеет нулевую площадь.');
+    const cx=faceContour.reduce((v,p)=>v+p.x,0)/faceContour.length;
+    const cy=faceContour.reduce((v,p)=>v+p.y,0)/faceContour.length;
+    const shape=new THREE.Shape();
+    shape.moveTo(faceContour[0].x-cx,faceContour[0].y-cy);
+    for(let i=1;i<faceContour.length;i++)shape.lineTo(faceContour[i].x-cx,faceContour[i].y-cy);
+    shape.closePath();
+    const geometry=new THREE.ExtrudeGeometry(shape,{steps:1,depth:depth+0.0002,bevelEnabled:false,curveSegments:12});
+    const position=new THREE.Vector3(cx,cy,sign>0?b.max.z-depth-0.0002:b.min.z-0.0002);
+    cutter=createCutterBrush(geometry,position,new THREE.Vector3(1,1,1),0);
+    geometry.dispose();contourSource='analytic-outline';
+  }else{
+    const dims=size.clone();dims[axis]=depth+0.0002;
+    dims.x+=0.0002;dims.y+=0.0002;dims.z+=0.0002;
+    dims[work.u]=work.u1-work.u0;dims[work.v]=work.v1-work.v0;
+    const center=b.getCenter(new THREE.Vector3());
+    center[axis]=sign>0?b.max[axis]-(depth-0.0002)/2:b.min[axis]+(depth-0.0002)/2;
+    center[work.u]=(work.u0+work.u1)/2;center[work.v]=(work.v0+work.v1)/2;
+    const geometry=new THREE.BoxGeometry(dims.x,dims.y,dims.z);
+    cutter=createCutterBrush(geometry,center,new THREE.Vector3(1,1,1),0);geometry.dispose();
+  }
   cutter.updateMatrixWorld(true);
+  log('[CAM END MILL] face cutter source='+contourSource+'; contourPoints='+(faceContour?.length||0));
   const cutterBounds=new THREE.Box3().setFromObject(cutter);
   const targetBounds=new THREE.Box3().setFromObject(stellaMesh);
   const overlaps=targetBounds.intersectsBox(cutterBounds);
@@ -8732,7 +8755,7 @@ function camEdgeBuildAnalyticCutter(){
   const amount=readSlider('cam-end-bevel-size',4)*0.001;
   if(!(amount>0))throw new Error('Размер профиля должен быть больше нуля.');
   const profile=document.getElementById('cam-end-profile').value;
-  const section=camEdgeGetProfilePoints(profile,amount);
+  const section=camEdgeGetProfilePoints(profile,amount,true);
   if(!Array.isArray(section)||section.length<3)throw new Error('Некорректное сечение фрезы.');
   let area=0;
   for(let i=0;i<section.length;i++){const a=section[i],b=section[(i+1)%section.length];area+=a[0]*b[1]-b[0]*a[1];}
