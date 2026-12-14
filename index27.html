@@ -8457,6 +8457,35 @@ function camEdgeGetProfilePoints(profile,amount){
   const reach=amount*3;
   return [[-reach,-reach],[reach,-reach],[reach,0],...inner,[-reach,amount]];
 }
+function camEdgeResolveAdjacentNormals(edge,pos,triCount){
+  const read=i=>new THREE.Vector3().fromBufferAttribute(pos,i);
+  const a=read(edge.i0),b=read(edge.i1),dir=b.clone().sub(a),length=dir.length();
+  if(length<1e-8)return edge.normals||[];
+  dir.normalize();
+  const normals=(edge.normals||[]).map(n=>n.clone().normalize());
+  const tolerance=0.00008, minOverlap=Math.max(0.00002,length*0.35);
+  for(let f=0;f<triCount;f++){
+    const ids=[0,1,2].map(k=>pos===null?-1:(stellaMesh.geometry.index?stellaMesh.geometry.index.getX(f*3+k):f*3+k));
+    const p0=read(ids[0]),p1=read(ids[1]),p2=read(ids[2]);
+    const normal=new THREE.Vector3().subVectors(p1,p0).cross(new THREE.Vector3().subVectors(p2,p0));
+    if(normal.lengthSq()<1e-18)continue;normal.normalize();
+    let matches=false;
+    for(let k=0;k<3&&!matches;k++){
+      const q0=read(ids[k]),q1=read(ids[(k+1)%3]);
+      const eDir=q1.clone().sub(q0),eLen=eDir.length();if(eLen<1e-8)continue;eDir.normalize();
+      if(Math.abs(Math.abs(eDir.dot(dir))-1)>0.001)continue;
+      const d0=q0.clone().sub(a),d1=q1.clone().sub(a);
+      if(d0.clone().addScaledVector(dir,-d0.dot(dir)).length()>tolerance)continue;
+      if(d1.clone().addScaledVector(dir,-d1.dot(dir)).length()>tolerance)continue;
+      const lo=Math.max(0,Math.min(d0.dot(dir),d1.dot(dir)));
+      const hi=Math.min(length,Math.max(d0.dot(dir),d1.dot(dir)));
+      if(hi-lo>=minOverlap)matches=true;
+    }
+    if(matches&&!normals.some(n=>n.dot(normal)>0.9995))normals.push(normal);
+    if(normals.length>=2)break;
+  }
+  return normals;
+}
 function camEdgeBuildMeshCutter(){
   if(!stellaMesh)throw new Error('Нет активной стелы.');
   if(!Array.isArray(camEdgeMeshSelection)||!camEdgeMeshSelection.length)throw new Error('Сначала выбери кромку на модели.');
@@ -8471,10 +8500,14 @@ function camEdgeBuildMeshCutter(){
   // A cut needs two real adjacent surface normals. Open mesh boundaries can
   // be highlighted, but are deliberately rejected until their missing side
   // can be reconstructed without guessing.
-  const pairs=[];
+  const pairs=[],triCount=Math.floor((stellaMesh.geometry.index?stellaMesh.geometry.index.count:pos.count)/3);
   for(let i=0;i<edges.length;i++){
-    const ns=edges[i].normals||[];
-    if(ns.length!==2)throw new Error(ns.length<2?'Эта кромка является открытой границей сетки: для безопасного профилирования нужны две прилегающие поверхности.':'У этой кромки неоднозначная топология (больше двух прилегающих граней). Выбери соседний участок.');
+    // Boolean results can contain split/T-junction edges: coordinate-key
+    // adjacency sees only one triangle although a coplanar/side neighbor
+    // geometrically shares the same segment. Recover that neighbor by testing
+    // collinear overlapping triangle edges before classifying a true boundary.
+    const ns=camEdgeResolveAdjacentNormals(edges[i],pos,triCount);
+    if(ns.length!==2)throw new Error(ns.length<2?'У выбранной кромки действительно не найдена вторая прилегающая поверхность. Попробуй выбрать соседний участок непосредственно по линии стыка плоскости и боковой стенки.':'У этой кромки неоднозначная топология (больше двух прилегающих граней). Выбери соседний участок.');
     let a=ns[0].clone().normalize(),b=ns[1].clone().normalize();
     if(i>0){
       const prev=pairs[i-1];
