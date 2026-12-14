@@ -8384,7 +8384,6 @@ function camEdgeBuildCutter(selectionOverride=null){
   // Снимаемый объём — область между наружным углом заготовки,
   // двумя прилегающими поверхностями и линией выбранного профиля.
   shape.moveTo(0,0);
-  shape.lineTo(amount,0);
   for(const p of pts)shape.lineTo(p[0],p[1]);
   shape.lineTo(0,amount);
   shape.closePath();
