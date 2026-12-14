@@ -5337,9 +5337,16 @@ function showContourIn3D() {
 
         const pattern = document.getElementById('sel-pattern').value;
         const pts = getEffectiveContour();
+        const previewHoles = [];
+        contourHoles.forEach(hIdx => {
+            const hole = drawContours[hIdx];
+            if (hole && hole.length >= 3 && pointInPolygon(hole[0], drawPoints)) {
+                previewHoles.push(getEffectiveContourFor(hole));
+            }
+        });
 
         if (pattern === 'single') {
-            const geo = buildBaseCutGeometry(extrudeDepth, pts);
+            const geo = buildBaseCutGeometry(extrudeDepth, pts, previewHoles);
             const mat = new THREE.MeshStandardMaterial({
                 color: 0xff2222, transparent: true, opacity: 0.4,
                 roughness: 0.7, metalness: 0, side: THREE.DoubleSide, depthWrite: false
@@ -5369,7 +5376,7 @@ function showContourIn3D() {
                 scene.add(cutPreviewMesh);
             }
         } else {
-            const baseGeo = buildBaseCutGeometry(extrudeDepth, pts);
+            const baseGeo = buildBaseCutGeometry(extrudeDepth, pts, previewHoles);
             const instances = generatePatternInstances(cx, cy, rot);
             const mat = new THREE.MeshStandardMaterial({
                 color: 0xff2222, transparent: true, opacity: 0.35,
