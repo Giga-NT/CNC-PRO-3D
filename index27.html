@@ -7989,7 +7989,8 @@ function camEndBuildPath(){
       }
       hits.sort((a,z)=>a-z);
       for(let k=0;k+1<hits.length;k+=2){
-        const lo=Math.max(u0,hits[k]),hi=Math.min(u1,hits[k+1]);
+        const lo=analytic.curved?hits[k]:Math.max(u0,hits[k]);
+        const hi=analytic.curved?hits[k+1]:Math.min(u1,hits[k+1]);
         if(hi-lo>1e-6)intervals.push([lo,hi]);
       }
     }else intervals=[[u0,u1]];
