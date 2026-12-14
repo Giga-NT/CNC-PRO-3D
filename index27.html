@@ -7864,7 +7864,7 @@ function camEndSelectFace(id){
   const axis=id[0], sign=id[1]==='+'?1:-1;
   const u=axis==='x'?'y':'x', v=axis==='z'?'y':'z';
   // Calibrated planar overlay, aligned with the selected local bounding face.
-  const geometry=new THREE.PlaneGeometry(size[u],size[v]);
+  const geometry=axis==='x'?new THREE.PlaneGeometry(size[v],size[u]):new THREE.PlaneGeometry(size[u],size[v]);
   const material=new THREE.MeshBasicMaterial({color:0xffa500,transparent:true,opacity:0.42,depthTest:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2});
   camEndFaceOverlay=new THREE.Mesh(geometry,material);
   if(axis==='x')camEndFaceOverlay.rotation.y=sign*Math.PI/2;
