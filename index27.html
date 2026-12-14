@@ -7955,16 +7955,38 @@ function camEndBuildPath(){
   const diameter=readSlider('cam-end-diameter',6)*0.001;
   const overlap=readSlider('cam-end-overlap',40)/100;
   const pitch=Math.max(diameter*(1-overlap),0.0001);
-  const coords=[], outer=diameter*0.5;
+  const coords=[];
   let work;try{work=camEndGetWorkRect(b,axis);}catch(error){status.textContent=error.message;return;}
   const {u,v,u0,u1,v0,v1}=work;
+  const analytic=axis==='z'?camEndGetAnalyticFaceContour(axis,sign):null;
+  const contour=analytic?camEndClipContourToWorkRect(analytic,work):null;
   const n=Math.max(1,Math.ceil((v1-v0)/pitch));
   const plane=sign>0?b.max[axis]+0.00008:b.min[axis]-0.00008;
+  const addSegment=(a,z,vv)=>{
+    const p1={x:0,y:0,z:0},p2={x:0,y:0,z:0};
+    p1[axis]=plane;p2[axis]=plane;p1[u]=a;p2[u]=z;p1[v]=vv;p2[v]=vv;
+    coords.push(p1.x,p1.y,p1.z,p2.x,p2.y,p2.z);
+  };
   for(let i=0;i<=n;i++){
     const vv=v0+(v1-v0)*i/n;
-    const a=i%2===0?u0:u1, z=i%2===0?u1:u0;
-    const p1={x:0,y:0,z:0},p2={x:0,y:0,z:0};p1[axis]=plane;p2[axis]=plane;p1[u]=a;p2[u]=z;p1[v]=vv;p2[v]=vv;
-    coords.push(p1.x,p1.y,p1.z,p2.x,p2.y,p2.z);
+    let intervals=[];
+    if(contour&&contour.length>=3){
+      const hits=[];
+      for(let k=0;k<contour.length;k++){
+        const a=contour[k],z=contour[(k+1)%contour.length];
+        if((a.y<=vv&&z.y>vv)||(z.y<=vv&&a.y>vv)){
+          const t=(vv-a.y)/(z.y-a.y);
+          hits.push(a.x+(z.x-a.x)*t);
+        }
+      }
+      hits.sort((a,z)=>a-z);
+      for(let k=0;k+1<hits.length;k+=2){
+        const lo=Math.max(u0,hits[k]),hi=Math.min(u1,hits[k+1]);
+        if(hi-lo>1e-6)intervals.push([lo,hi]);
+      }
+    }else intervals=[[u0,u1]];
+    if(i%2)intervals.reverse();
+    for(const [lo,hi] of intervals)addSegment(i%2?hi:lo,i%2?lo:hi,vv);
   }
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
   const mat=new THREE.LineBasicMaterial({color:0x00e5ff,transparent:true,opacity:1,depthTest:false});
@@ -8081,12 +8103,13 @@ async function camEndApplyCut(){
   cutter.updateMatrixWorld(true);
   log('[CAM END MILL] face cutter source='+contourSource+'; contourPoints='+(faceContour?.length||0));
   const cutterBounds=new THREE.Box3().setFromObject(cutter);
+  const cutterSize=cutterBounds.getSize(new THREE.Vector3());
   const targetBounds=new THREE.Box3().setFromObject(stellaMesh);
   const overlaps=targetBounds.intersectsBox(cutterBounds);
   log('[CAM END MILL] face='+camEndSelectedFace+
       '; depthMm='+(depth*1000).toFixed(2)+
       '; targetSize='+JSON.stringify(size.toArray())+
-      '; cutterSize='+JSON.stringify(dims.toArray())+
+      '; cutterSize='+JSON.stringify(cutterSize.toArray())+
       '; cutterBounds='+JSON.stringify({min:cutterBounds.min.toArray(),max:cutterBounds.max.toArray()})+
       '; overlap='+overlaps);
   if(!overlaps){
