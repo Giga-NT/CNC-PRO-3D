@@ -1558,6 +1558,33 @@ controls.maxDistance = 40;
 controls.zoomToCursor = false;
 controls.target.set(0, 1, 0);
 
+// Keep the camera outside the current workpiece when zooming in.
+// A fixed minDistance lets OrbitControls move the camera through tall/thick
+// stones, after which the front faces disappear because the camera is inside.
+function updateOrbitZoomLimits() {
+    if (!stellaMesh || !stellaMesh.geometry) return;
+    stellaMesh.updateWorldMatrix(true, false);
+    const box = new THREE.Box3().setFromObject(stellaMesh);
+    if (box.isEmpty()) return;
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const radius = Math.max(sphere.radius, 0.05);
+    controls.minDistance = Math.max(0.06, radius * 1.06);
+    controls.maxDistance = Math.max(40, radius * 60);
+
+    // Keep near/far clipping proportional to the actual model size.
+    camera.near = Math.max(0.0001, Math.min(0.01, radius * 0.001));
+    camera.far = Math.max(100, radius * 100);
+    camera.updateProjectionMatrix();
+
+    const offset = camera.position.clone().sub(controls.target);
+    if (offset.lengthSq() < 1e-8) offset.set(1, 0.7, 1);
+    if (offset.length() < controls.minDistance * 1.02) {
+        offset.setLength(controls.minDistance * 1.02);
+        camera.position.copy(controls.target).add(offset);
+    }
+    controls.update();
+}
+
 /* Raycaster для рисования в 3D */
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
@@ -2025,6 +2052,7 @@ function replaceStellaFromBrush(resultBrush) {
     stellaMesh.castShadow = true;
     stellaMesh.receiveShadow = true;
     scene.add(stellaMesh);
+    updateOrbitZoomLimits();
 
     // Keep the assembly registry and active selection pointing at the replacement mesh.
     const primaryItem = assemblyItems.find(item => item.isPrimary && item.root === previousStella) ||
@@ -2535,6 +2563,7 @@ function createStella() {
     stellaMesh.castShadow = true;
     stellaMesh.receiveShadow = true;
     scene.add(stellaMesh);
+    updateOrbitZoomLimits();
     registerPrimaryAssemblyModel(stellaMesh);
 
     clearUndoStack();
@@ -2583,6 +2612,7 @@ function createStellaFromProfile(frontPts, backPts) {
     stellaMesh.castShadow = true;
     stellaMesh.receiveShadow = true;
     scene.add(stellaMesh);
+    updateOrbitZoomLimits();
     registerPrimaryAssemblyModel(stellaMesh);
 
     isCustomProfile = true;
@@ -6193,6 +6223,7 @@ function addImportedAssemblyModel(root, fileName) {
         }
     });
     assemblyRoot.add(root);
+    updateOrbitZoomLimits();
 
     // При загрузке выравниваем центр импортированной модели по X
     // относительно основной CAD-модели. Это проверка по мировым bbox,
