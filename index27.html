@@ -7941,7 +7941,33 @@ function camEndBuildPath(){
   camEndPathObject=new THREE.LineSegments(geo,mat);camEndPathObject.renderOrder=21;stellaMesh.add(camEndPathObject);
   status.textContent='Показаны проходы внутри площадки с отступами U−/U+/V−/V+: '+(n+1)+' линий · шаг '+(pitch*1000).toFixed(2)+' мм.';
 }
-async function camEndApplyCut(){
+async function camEndBuildFacePerimeterProfile(bounds,work,axis,sign,profileId,width){
+  const path=[{x:work.u0,y:work.v0},{x:work.u1,y:work.v0},{x:work.u1,y:work.v1},{x:work.u0,y:work.v1}];
+  const area=contourSignedArea(path),orientation=Math.sign(area);
+  if(!orientation)throw new Error('Контур выбранной площадки имеет нулевую площадь.');
+  const curve=camToolGetProfileCurve(profileId,64);
+  if(!Array.isArray(curve)||curve.length<2)throw new Error('Не удалось построить профиль кромки.');
+  const x0=curve[0][0],x1=curve[curve.length-1][0],minX=Math.min(...curve.map(p=>p[0])),maxX=Math.max(...curve.map(p=>p[0]));
+  const factorAt=t=>{const raw=camToolGetProfileWidthFactor(profileId,t);if(Math.abs(x0-x1)<1e-5)return 0.05+0.95*Math.max(0,Math.min(1,(raw-minX)/Math.max(1e-6,maxX-minX)));return Math.max(0.001,Math.min(1.5,(raw-x1)/(x0-x1)));};
+  const overlap=Math.min(0.0003,Math.max(0.0001,width*0.02)),inner=camNormalFinishOffsetRing(path,orientation*overlap),levels=48,rings=[];
+  for(let k=0;k<=levels;k++){const ring=camNormalFinishOffsetRing(path,orientation*(overlap-width*factorAt(k/levels)));if(ring.length!==path.length||ring.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))throw new Error('Не удалось построить замкнутый профиль по периметру площадки.');rings.push(ring);}
+  const point=(p,depth)=>{const v=new THREE.Vector3();v[work.u]=p.x;v[work.v]=p.y;v[axis]=(sign>0?bounds.max[axis]:bounds.min[axis])-sign*depth;return v;};
+  const positions=[];
+  const push=(a,b,c,n)=>{const normal=new THREE.Vector3().crossVectors(b.clone().sub(a),c.clone().sub(a));if(normal.dot(n)>=0)positions.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z);else positions.push(a.x,a.y,a.z,c.x,c.y,c.z,b.x,b.y,b.z);};
+  const quad=(a,b,c,d,n)=>{push(a,b,c,n);push(a,c,d,n);};
+  const sideNormal=(a,b,flip)=>{const dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1,n=new THREE.Vector3();n[work.u]=(flip?-1:1)*orientation*dy/l;n[work.v]=(flip?1:-1)*orientation*dx/l;return n;};
+  const topN=new THREE.Vector3(),bottomN=new THREE.Vector3();topN[axis]=sign;bottomN[axis]=-sign;
+  for(let i=0;i<4;i++){const j=(i+1)%4;
+    quad(point(inner[i],0),point(inner[j],0),point(rings[0][j],0),point(rings[0][i],0),topN);
+    quad(point(inner[i],width),point(inner[j],width),point(rings[levels][j],width),point(rings[levels][i],width),bottomN);
+    quad(point(inner[i],0),point(inner[j],0),point(inner[j],width),point(inner[i],width),sideNormal(inner[i],inner[j],true));
+    for(let k=0;k<levels;k++){const z0=width*k/levels,z1=width*(k+1)/levels;quad(point(rings[k][i],z0),point(rings[k][j],z0),point(rings[k+1][j],z1),point(rings[k+1][i],z1),sideNormal(rings[0][i],rings[0][j],false));}
+  }
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();geo.clearGroups();geo.addGroup(0,positions.length/3,0);
+  const brush=createCutterBrush(geo,new THREE.Vector3(),new THREE.Vector3(1,1,1),0);geo.dispose();brush.updateMatrixWorld(true);return brush;
+}
+
+function camEndApplyCut(){
   const status=document.getElementById('cam-end-path-status');
   if(!csgAvailable){status.textContent='CSG-модуль не загружен.';return;}
   if(!camEndSelectedFace||!stellaMesh){status.textContent='Сначала выбери торец.';return;}
@@ -7981,33 +8007,9 @@ async function camEndApplyCut(){
   const cutters=[cutter];
   if(document.getElementById('cam-end-with-bevel').checked){
     const edgeSize=readSlider('cam-end-bevel-size',4)*0.001;
-    if(!(edgeSize>0)||edgeSize*1.05>=Math.min(size.x,size.y,size.z)){
-      disposeCSGBrush(cutter);status.textContent='Размер профиля кромки слишком велик для заготовки.';return;
-    }
-    const u=work.u,v=work.v;
-    const edgeDefs=[
-      {axis:u,aAxis:axis,aSign:sign,bAxis:v,bSign:-1},
-      {axis:u,aAxis:axis,aSign:sign,bAxis:v,bSign:1},
-      {axis:v,aAxis:axis,aSign:sign,bAxis:u,bSign:-1},
-      {axis:v,aAxis:axis,aSign:sign,bAxis:u,bSign:1}
-    ];
-    try{
-      for(const edgeSel of edgeDefs){
-        // Ограничиваем кромочные резцы периметром выбранной площадки,
-        // а не внешним AABB всей стелы.
-        const edgeBounds=b.clone();
-        edgeBounds.min[work.u]=work.u0; edgeBounds.max[work.u]=work.u1;
-        edgeBounds.min[work.v]=work.v0; edgeBounds.max[work.v]=work.v1;
-        const facePlane=sign>0?b.max[axis]-depth:b.min[axis]+depth;
-        const edgeResult=camEdgeBuildCutter(edgeSel,edgeBounds,facePlane);
-        if(!edgeResult?.cutter||typeof edgeResult.cutter.updateMatrixWorld!=='function'){
-          throw new Error('Построитель профиля вернул некорректный Boolean-резец.');
-        }
-        cutters.push(edgeResult.cutter);
-      }
-    }catch(error){
-      cutters.forEach(disposeCSGBrush);status.textContent='Не удалось построить профиль кромки: '+error.message;return;
-    }
+    if(!(edgeSize>0)||edgeSize*1.05>=Math.min(size.x,size.y,size.z)){disposeCSGBrush(cutter);status.textContent='Размер профиля кромки слишком велик для заготовки.';return;}
+    try{const profile=document.getElementById('cam-end-profile')?.value||'chamfer';cutters.push(camEndBuildFacePerimeterProfile(b,work,axis,sign,profile,edgeSize));}
+    catch(error){cutters.forEach(disposeCSGBrush);status.textContent='Не удалось построить профиль периметра площадки: '+error.message;return;}
   }
   const button=document.getElementById('cam-end-cut');button.disabled=true;
   status.textContent='Снимается слой с '+camEndFaceNames[camEndSelectedFace]+(cutters.length>1?' вместе с профилем четырёх кромок…':'…');
