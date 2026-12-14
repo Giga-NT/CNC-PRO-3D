@@ -371,6 +371,30 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
     #sidebar, #mobile-menu-backdrop { transition:none!important; }
 }
 
+
+/* CAM workspace: workflow-first layout */
+.cam-workspace{margin:14px 0 18px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.cam-workspace-intro{padding:14px 14px 12px;border:1px solid var(--border);border-radius:10px;background:var(--panel-bg)}
+.cam-workspace-kicker{font-size:10px;letter-spacing:.14em;font-weight:800;color:var(--accent);margin-bottom:5px}
+.cam-workspace-intro h2{font-size:18px;line-height:1.2;margin:0 0 6px;color:var(--text-main)}
+.cam-workspace-intro p{font-size:12px;line-height:1.45;margin:0;color:var(--text-main);opacity:.78}
+.cam-group{border:1px solid var(--border);border-radius:10px;background:var(--panel-bg);overflow:hidden;min-width:0}
+.cam-group>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:30px minmax(0,1fr);column-gap:9px;align-items:center;padding:12px 13px;position:relative;user-select:none}
+.cam-group>summary::-webkit-details-marker{display:none}
+.cam-group>summary:after{content:'＋';position:absolute;right:13px;top:50%;transform:translateY(-50%);font-size:18px;color:var(--text-main);opacity:.7}
+.cam-group[open]>summary:after{content:'−'}
+.cam-group>summary:hover{background:rgba(127,127,127,.08)}
+.cam-group-number{grid-row:span 2;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-size:11px;font-weight:800;background:rgba(127,127,127,.15);color:var(--text-main)}
+.cam-group-title{font-size:14px;font-weight:750;color:var(--text-main);padding-right:25px}
+.cam-group-hint{grid-column:2;font-size:11px;line-height:1.35;color:var(--text-main);opacity:.68;padding-right:24px}
+.cam-panel-content{margin:0!important;padding:4px 13px 14px!important;border:0!important;border-top:1px solid var(--border)!important;border-radius:0!important;min-width:0}
+.cam-panel-content>h3{font-size:14px;margin:10px 0 7px}
+.cam-panel-content .draw-instructions{line-height:1.45}
+.cam-panel-content label{display:block;margin-top:10px}
+.cam-panel-content input,.cam-panel-content select,.cam-panel-content textarea{max-width:100%}
+.cam-panel-content .btn-row{display:flex;gap:7px;flex-wrap:wrap}
+.cam-panel-content .btn-row>button{flex:1 1 130px;min-width:0}
+@media(max-width:600px){.cam-workspace{gap:7px;margin:10px 0}.cam-workspace-intro{padding:12px}.cam-group>summary{padding:11px}.cam-panel-content{padding:4px 10px 12px!important}.cam-panel-content .btn-row>button{flex:1 1 100%}.cam-panel-content [style*="grid-template-columns:repeat(3"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 </style>
 
 <script type="importmap">
@@ -1040,75 +1064,15 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
     </div>
 
 
-    <div class="cam-section-heading">CAM · ИНСТРУМЕНТЫ ОБРАБОТКИ</div>
-
-    <div id="cam-endmill-panel" style="margin-top:7px;padding:10px;border:1px solid #64748b;border-radius:8px">
-      <h3>🧱 CAM — обработка торцов прямоугольной стелы</h3>
-      <div class="draw-instructions">Простой режим: выбери одну из шести плоских сторон. Выбранная сторона подсветится целиком, затем построй траекторию и сними слой материала.</div>
-      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0">
-        <button type="button" data-cam-end="x-" class="cam-end-face">−X · левый</button>
-        <button type="button" data-cam-end="x+" class="cam-end-face">+X · правый</button>
-        <button type="button" data-cam-end="y-" class="cam-end-face">−Y · низ</button>
-        <button type="button" data-cam-end="y+" class="cam-end-face">+Y · верх</button>
-        <button type="button" data-cam-end="z-" class="cam-end-face">−Z · задний</button>
-        <button type="button" data-cam-end="z+" class="cam-end-face">+Z · передний</button>
+    <section class="cam-workspace" aria-label="Инструменты CAM">
+      <div class="cam-workspace-intro">
+        <div class="cam-workspace-kicker">CAM WORKSPACE</div>
+        <h2>Обработка камня</h2>
+        <p>Выбери тип операции. Настрой параметры, проверь объём съёма на модели и только потом применяй обработку.</p>
       </div>
-      <div id="cam-end-face-status" class="draw-instructions">Торец не выбран.</div>
-      <label>Диаметр фрезы, мм <span class="val" id="cam-end-diameter-val">6</span></label>
-      <input type="range" id="cam-end-diameter" min="1" max="30" step="0.5" value="6">
-      <label>Снять слой с торца, мм <span class="val" id="cam-end-depth-val">1</span></label>
-      <input type="range" id="cam-end-depth" min="0.2" max="10" step="0.2" value="1">
-      <label>Перекрытие проходов, % <span class="val" id="cam-end-overlap-val">40</span></label>
-      <input type="range" id="cam-end-overlap" min="5" max="80" step="5" value="40">
-      <div class="btn-row" style="margin-top:7px">
-        <button type="button" id="cam-end-preview" class="primary">〰 Показать проходы фрезы</button>
-        <button type="button" id="cam-end-cut" class="danger">⛏ Обработать торец</button>
-      </div>
-      <div id="cam-end-path-status" class="draw-instructions">Траектория не построена.</div>
-      <button type="button" id="cam-end-export" class="primary" style="width:100%;margin-top:6px">💾 Скачать обработанную модель GLB</button>
-      <div class="draw-instructions">Для прямоугольной заготовки обработка торца сейчас моделируется как снятие ровного слоя по всей выбранной плоскости. Линии показывают растровые проходы. Это первый простой face-milling сценарий, не симуляция кинематики и не G-code.</div>
-    </div>
-
-    <div id="cam-strip-panel" style="margin-top:8px;padding:10px;border:1px solid #a78bfa;border-radius:8px">
-      <h3>〰 Декоративная полоса в камне</h3>
-      <div class="draw-instructions">Три клика по лицевой стороне: начало, точка изгиба, конец. Затем построй превью и вырежи канал.</div>
-      <div class="btn-row">
-        <button type="button" id="cam-strip-start" class="primary" style="flex:1">＋ Задать полосу на модели</button>
-        <button type="button" id="cam-strip-cancel" class="danger">Отмена</button>
-        <button type="button" id="cam-strip-reset">Сбросить</button>
-      </div>
-      <label>Сторона</label>
-      <select id="cam-strip-side"><option value="front">Лицевая</option><option value="back">Оборотная</option></select>
-      <label>Ширина в начале, мм</label>
-      <input id="cam-strip-w0" type="number" min="0.1" step="0.1" value="12">
-      <label>Ширина в конце, мм</label>
-      <input id="cam-strip-w1" type="number" min="0.1" step="0.1" value="12">
-      <label>Глубина канала, мм</label>
-      <input id="cam-strip-depth" type="number" min="0.1" step="0.1" value="3">
-      <label>Сила изгиба: <span id="cam-strip-bend-value">100%</span></label>
-      <input id="cam-strip-bend" type="range" min="0" max="300" step="5" value="100">
-      <label>Масштаб полосы: <span id="cam-strip-scale-value">100%</span></label>
-      <input id="cam-strip-scale" type="range" min="10" max="400" step="5" value="100">
-      <div class="draw-instructions">Положение и поворот после задания трёх точек:</div>
-      <label>Смещение X, мм</label><input id="cam-strip-offset-x" type="number" step="1" value="0">
-      <label>Смещение Y, мм</label><input id="cam-strip-offset-y" type="number" step="1" value="0">
-      <label>Поворот в плоскости, °</label><input id="cam-strip-rotation" type="number" step="1" value="0">
-      <label>Сечение канала</label>
-      <select id="cam-strip-profile"><option value="u">U — округлое</option><option value="v">V — угловое</option></select>
-      <div class="btn-row">
-        <button type="button" id="cam-strip-preview" class="primary" style="flex:1">Построить превью</button>
-        <button type="button" id="cam-strip-cut" class="danger" style="flex:1">Вырезать в камне</button>
-      </div>
-      <div id="cam-strip-status" class="draw-instructions">Полоса не задана.</div>
-      <div class="draw-instructions">Точные координаты и настройки можно сохранить и повторно использовать на такой же стеле.</div>
-      <div class="btn-row">
-        <button type="button" id="cam-strip-copy-params">Копировать параметры</button>
-        <button type="button" id="cam-strip-load-params" class="primary">Создать по координатам</button>
-      </div>
-      <textarea id="cam-strip-params" rows="7" spellcheck="false" placeholder="Здесь появятся координаты и параметры полосы в JSON (мм)."></textarea>
-    </div>
-
-    <div id="cam-edge-profile-panel" style="margin-top:8px;padding:10px;border:1px solid #0ea5e9;border-radius:8px">
+      <details class="cam-group cam-group-edge" open>
+        <summary><span class="cam-group-number">01</span><span class="cam-group-title">Кромки и профиль</span><span class="cam-group-hint">Фаски, скругления и фигурные края</span></summary>
+        <div id="cam-edge-profile-panel" class="cam-panel-content">
       <h3>🪚 CAM — профилирование кромок</h3>
       <div class="draw-instructions">Для прямоугольной стелы доступны 12 типовых рёбер. Для арочных и фигурных деталей включи выбор по реальной геометрии.</div>
       <button type="button" id="cam-edge-pick-mesh" class="primary" style="width:100%;margin:7px 0" title="Выбор исходной CAD-кривой или ребра, созданного Boolean-операцией">Выбрать кромку на модели</button>
@@ -1151,6 +1115,78 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       </div>
       <div class="draw-instructions">Выбор прямых кромок рассчитан на плоскую прямоугольную стелу; координаты компенсируют фаску. Превью показывает только фактическое пересечение резца с материалом. Арочные и произвольные контуры пока требуют отдельного выбора по реальной сетке — габаритные прямоугольники для них не используются. Это геометрическая Boolean-операция, не G-code.</div>
     </div>
+      </details>
+      <details class="cam-group cam-group-surface">
+        <summary><span class="cam-group-number">02</span><span class="cam-group-title">Плоскости и торцы</span><span class="cam-group-hint">Снятие слоя с выбранной стороны</span></summary>
+        <div id="cam-endmill-panel" class="cam-panel-content">
+      <h3>🧱 CAM — обработка торцов прямоугольной стелы</h3>
+      <div class="draw-instructions">Простой режим: выбери одну из шести плоских сторон. Выбранная сторона подсветится целиком, затем построй траекторию и сними слой материала.</div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0">
+        <button type="button" data-cam-end="x-" class="cam-end-face">−X · левый</button>
+        <button type="button" data-cam-end="x+" class="cam-end-face">+X · правый</button>
+        <button type="button" data-cam-end="y-" class="cam-end-face">−Y · низ</button>
+        <button type="button" data-cam-end="y+" class="cam-end-face">+Y · верх</button>
+        <button type="button" data-cam-end="z-" class="cam-end-face">−Z · задний</button>
+        <button type="button" data-cam-end="z+" class="cam-end-face">+Z · передний</button>
+      </div>
+      <div id="cam-end-face-status" class="draw-instructions">Торец не выбран.</div>
+      <label>Диаметр фрезы, мм <span class="val" id="cam-end-diameter-val">6</span></label>
+      <input type="range" id="cam-end-diameter" min="1" max="30" step="0.5" value="6">
+      <label>Снять слой с торца, мм <span class="val" id="cam-end-depth-val">1</span></label>
+      <input type="range" id="cam-end-depth" min="0.2" max="10" step="0.2" value="1">
+      <label>Перекрытие проходов, % <span class="val" id="cam-end-overlap-val">40</span></label>
+      <input type="range" id="cam-end-overlap" min="5" max="80" step="5" value="40">
+      <div class="btn-row" style="margin-top:7px">
+        <button type="button" id="cam-end-preview" class="primary">〰 Показать проходы фрезы</button>
+        <button type="button" id="cam-end-cut" class="danger">⛏ Обработать торец</button>
+      </div>
+      <div id="cam-end-path-status" class="draw-instructions">Траектория не построена.</div>
+      <button type="button" id="cam-end-export" class="primary" style="width:100%;margin-top:6px">💾 Скачать обработанную модель GLB</button>
+      <div class="draw-instructions">Для прямоугольной заготовки обработка торца сейчас моделируется как снятие ровного слоя по всей выбранной плоскости. Линии показывают растровые проходы. Это первый простой face-milling сценарий, не симуляция кинематики и не G-code.</div>
+    </div>
+      </details>
+      <details class="cam-group cam-group-decor">
+        <summary><span class="cam-group-number">03</span><span class="cam-group-title">Декоративные каналы</span><span class="cam-group-hint">U- и V-образные канавки по траектории</span></summary>
+        <div id="cam-strip-panel" class="cam-panel-content">
+      <h3>〰 Декоративная полоса в камне</h3>
+      <div class="draw-instructions">Три клика по лицевой стороне: начало, точка изгиба, конец. Затем построй превью и вырежи канал.</div>
+      <div class="btn-row">
+        <button type="button" id="cam-strip-start" class="primary" style="flex:1">＋ Задать полосу на модели</button>
+        <button type="button" id="cam-strip-cancel" class="danger">Отмена</button>
+        <button type="button" id="cam-strip-reset">Сбросить</button>
+      </div>
+      <label>Сторона</label>
+      <select id="cam-strip-side"><option value="front">Лицевая</option><option value="back">Оборотная</option></select>
+      <label>Ширина в начале, мм</label>
+      <input id="cam-strip-w0" type="number" min="0.1" step="0.1" value="12">
+      <label>Ширина в конце, мм</label>
+      <input id="cam-strip-w1" type="number" min="0.1" step="0.1" value="12">
+      <label>Глубина канала, мм</label>
+      <input id="cam-strip-depth" type="number" min="0.1" step="0.1" value="3">
+      <label>Сила изгиба: <span id="cam-strip-bend-value">100%</span></label>
+      <input id="cam-strip-bend" type="range" min="0" max="300" step="5" value="100">
+      <label>Масштаб полосы: <span id="cam-strip-scale-value">100%</span></label>
+      <input id="cam-strip-scale" type="range" min="10" max="400" step="5" value="100">
+      <div class="draw-instructions">Положение и поворот после задания трёх точек:</div>
+      <label>Смещение X, мм</label><input id="cam-strip-offset-x" type="number" step="1" value="0">
+      <label>Смещение Y, мм</label><input id="cam-strip-offset-y" type="number" step="1" value="0">
+      <label>Поворот в плоскости, °</label><input id="cam-strip-rotation" type="number" step="1" value="0">
+      <label>Сечение канала</label>
+      <select id="cam-strip-profile"><option value="u">U — округлое</option><option value="v">V — угловое</option></select>
+      <div class="btn-row">
+        <button type="button" id="cam-strip-preview" class="primary" style="flex:1">Построить превью</button>
+        <button type="button" id="cam-strip-cut" class="danger" style="flex:1">Вырезать в камне</button>
+      </div>
+      <div id="cam-strip-status" class="draw-instructions">Полоса не задана.</div>
+      <div class="draw-instructions">Точные координаты и настройки можно сохранить и повторно использовать на такой же стеле.</div>
+      <div class="btn-row">
+        <button type="button" id="cam-strip-copy-params">Копировать параметры</button>
+        <button type="button" id="cam-strip-load-params" class="primary">Создать по координатам</button>
+      </div>
+      <textarea id="cam-strip-params" rows="7" spellcheck="false" placeholder="Здесь появятся координаты и параметры полосы в JSON (мм)."></textarea>
+    </div>
+      </details>
+    </section>
 
     <div id="cam-zones-panel" style="display:none!important" aria-hidden="true">
       <h3>🧭 CAM — зональная обработка</h3>
@@ -9997,6 +10033,17 @@ window.CNC = {
     chaikinSmooth
 };
 console.log('%c[CNC v26] window.CNC доступен', 'color:#0f0;font-weight:bold');
+</script>
+
+<script>
+// Keep the CAM workflow focused: only one operation group is expanded at a time.
+document.addEventListener('DOMContentLoaded', function(){
+  const groups = Array.from(document.querySelectorAll('.cam-workspace .cam-group'));
+  groups.forEach(group => group.addEventListener('toggle', function(){
+    if(!group.open) return;
+    groups.forEach(other => { if(other !== group) other.open = false; });
+  }));
+});
 </script>
 </body>
 </html>
