@@ -7958,9 +7958,11 @@ function camEndBuildPath(){
   const coords=[];
   let work;try{work=camEndGetWorkRect(b,axis);}catch(error){status.textContent=error.message;return;}
   const {u,v,u0,u1,v0,v1}=work;
-  const analytic=axis==='z'?camEndGetAnalyticFaceContour(axis,sign):null;
-  const contour=analytic?camEndClipContourToWorkRect(analytic,work):null;
-  const n=Math.max(1,Math.ceil((v1-v0)/pitch));
+  const analytic=axis==='z'?camEndGetScaledAnalyticContour(axis,sign,work):{contour:null,curved:false};
+  const contour=analytic.contour;
+  const scanMin=analytic.curved?Math.min(...contour.map(p=>p.y)):v0;
+  const scanMax=analytic.curved?Math.max(...contour.map(p=>p.y)):v1;
+  const n=Math.max(1,Math.ceil((scanMax-scanMin)/pitch));
   const plane=sign>0?b.max[axis]+0.00008:b.min[axis]-0.00008;
   const addSegment=(a,z,vv)=>{
     const p1={x:0,y:0,z:0},p2={x:0,y:0,z:0};
@@ -7968,7 +7970,7 @@ function camEndBuildPath(){
     coords.push(p1.x,p1.y,p1.z,p2.x,p2.y,p2.z);
   };
   for(let i=0;i<=n;i++){
-    const vv=v0+(v1-v0)*i/n;
+    const vv=scanMin+(scanMax-scanMin)*i/n;
     let intervals=[];
     if(contour&&contour.length>=3){
       const hits=[];
@@ -7991,7 +7993,7 @@ function camEndBuildPath(){
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
   const mat=new THREE.LineBasicMaterial({color:0x00e5ff,transparent:true,opacity:1,depthTest:false});
   camEndPathObject=new THREE.LineSegments(geo,mat);camEndPathObject.renderOrder=21;stellaMesh.add(camEndPathObject);
-  status.textContent='Показаны проходы внутри площадки с отступами U−/U+/V−/V+: '+(n+1)+' линий · шаг '+(pitch*1000).toFixed(2)+' мм.';
+  status.textContent=analytic.curved?'Показаны проходы по масштабированному контуру стелы ('+(n+1)+' линий).':'Показаны проходы внутри площадки с отступами U−/U+/V−/V+ ('+(n+1)+' линий).';
 }
 function camEndClipContourToWorkRect(path,work){
   let out=path.map(p=>({x:p.x,y:p.y}));
@@ -8028,13 +8030,35 @@ function camEndGetAnalyticFaceContour(axis,sign){
   if(clean.length<3||Math.abs(contourSignedArea(clean))<1e-10)throw new Error('Не удалось восстановить замкнутый аналитический контур поверхности.');
   return clean;
 }
+function camEndGetScaledAnalyticContour(axis,sign,work){
+  const model=stellaMesh?.userData?.cadAnalytic;
+  const source=camEndGetAnalyticFaceContour(axis,sign);
+  if(!source||source.length<3)return {contour:null,curved:false};
+  const curved=Array.isArray(model?.segments)&&model.segments.some(edge=>{
+    const type=String(edge.type||edge.curve?.type||edge.curve?.constructor?.name||'');
+    return type!=='LineCurve'&&type!=='LineCurve3';
+  });
+  if(!curved)return {contour:camEndClipContourToWorkRect(source,work),curved:false};
+  let twiceArea=0,cx=0,cy=0,minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for(let i=0;i<source.length;i++){
+    const a=source[i],b=source[(i+1)%source.length],cross=a.x*b.y-b.x*a.y;
+    twiceArea+=cross;cx+=(a.x+b.x)*cross;cy+=(a.y+b.y)*cross;
+    minX=Math.min(minX,a.x);maxX=Math.max(maxX,a.x);minY=Math.min(minY,a.y);maxY=Math.max(maxY,a.y);
+  }
+  if(Math.abs(twiceArea)<1e-12)return {contour:source,curved:true};
+  cx/=3*twiceArea;cy/=3*twiceArea;
+  const sx=Math.max(0.001,(maxX-minX-(work.m.u0+work.m.u1))/Math.max(1e-9,maxX-minX));
+  const sy=Math.max(0.001,(maxY-minY-(work.m.v0+work.m.v1))/Math.max(1e-9,maxY-minY));
+  const contour=source.map(p=>({x:cx+(p.x-cx)*sx,y:cy+(p.y-cy)*sy}));
+  return {contour,curved:true,scale:{x:sx,y:sy},center:{x:cx,y:cy}};
+}
 function camEndBuildFacePerimeterProfile(bounds,work,axis,sign,profileId,width){
-  const analyticPath=camEndGetAnalyticFaceContour(axis,sign);
+  const analytic=camEndGetScaledAnalyticContour(axis,sign,work);
   const rectPath=[{x:work.u0,y:work.v0},{x:work.u1,y:work.v0},{x:work.u1,y:work.v1},{x:work.u0,y:work.v1}];
-  const path=analyticPath?camEndClipContourToWorkRect(analyticPath,work):cleanClosedPath(rectPath,1e-7);
+  const path=analytic.contour||cleanClosedPath(rectPath,1e-7);
   if(path.length<3)throw new Error('Контур выбранной поверхности пуст после применения отступов.');
   const area=contourSignedArea(path);if(path.length<3||Math.abs(area)<1e-10)throw new Error('Контур площадки некорректен.');
-  log('[CAM END PROFILE] contour='+(analyticPath?'analytic':'rectangular')+'; points='+path.length+'; area='+area.toFixed(6));
+  log('[CAM END PROFILE] contour='+(analytic.contour?(analytic.curved?'analytic-scaled':'analytic-linear'):'rectangular')+'; points='+path.length+'; area='+area.toFixed(6));
   const orientation=Math.sign(area),curve=camToolGetProfileCurve(profileId,64),x0=curve[0][0],x1=curve[curve.length-1][0],minX=Math.min(...curve.map(p=>p[0])),maxX=Math.max(...curve.map(p=>p[0]));
   const factorAt=t=>{const raw=camToolGetProfileWidthFactor(profileId,t);if(Math.abs(x0-x1)<1e-5)return 0.05+0.95*Math.max(0,Math.min(1,(raw-minX)/Math.max(1e-6,maxX-minX)));return Math.max(0.001,Math.min(1.5,(raw-x1)/(x0-x1)));};
   const overlap=Math.min(0.0003,Math.max(0.0001,width*0.02)),inner=camNormalFinishOffsetRing(path,orientation*overlap),levels=32,rings=[];
@@ -8072,8 +8096,9 @@ async function camEndApplyCut(){
   // For front/back native profile faces, the stock-removal volume must follow
   // the actual closed outline. A BoxGeometry here silently machines the AABB.
   if(axis==='z'){
-    faceContour=camEndGetAnalyticFaceContour(axis,sign);
-    if(faceContour)faceContour=camEndClipContourToWorkRect(faceContour,work);
+    const analytic=camEndGetScaledAnalyticContour(axis,sign,work);
+    faceContour=analytic.contour;
+    if(analytic.curved)log('[CAM END MILL] curved profile scaled about centroid; scale='+JSON.stringify(analytic.scale));
   }
   if(faceContour&&faceContour.length>=3){
     const area=Math.abs(contourSignedArea(faceContour));
