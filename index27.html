@@ -5063,6 +5063,34 @@ function framePreviewRails(pointsPx) {
    A separate closed cutter collar follows every segment of the selected
    contour. Its outer offset is driven by the shared stone-tool profile curve.
    The same geometry is used by preview and CSG. */
+function camNormalFinishOffsetRing(path, distance) {
+    const n=path.length, area=contourSignedArea(path);
+    if(n<3 || Math.abs(area)<1e-12) throw new Error('Некорректный контур фаски');
+    const ring=[];
+    for(let i=0;i<n;i++){
+        const prev=path[(i+n-1)%n], cur=path[i], next=path[(i+1)%n];
+        const ax=cur.x-prev.x, ay=cur.y-prev.y;
+        const bx=next.x-cur.x, by=next.y-cur.y;
+        const al=Math.hypot(ax,ay), bl=Math.hypot(bx,by);
+        if(al<1e-10 || bl<1e-10) throw new Error('Слишком короткий сегмент контура');
+        const an={x:-ay/al,y:ax/al}, bn={x:-by/bl,y:bx/bl};
+        const dot=Math.max(-1,Math.min(1,(ax*bx+ay*by)/(al*bl)));
+        const denom=1+dot;
+        let mx=an.x+bn.x, my=an.y+bn.y;
+        const factor=denom>1e-5?1/denom:1;
+        mx*=factor; my*=factor;
+        let m=Math.hypot(mx,my);
+        // Keep a stable one-to-one ring correspondence. Acute/noisy vertices
+        // are bevel-limited instead of producing long spikes or reordered loops.
+        const limit=4;
+        if(!Number.isFinite(m) || m<1e-8){mx=an.x;my=an.y;m=1;}
+        if(m>limit){mx*=limit/m;my*=limit/m;}
+        ring.push({x:cur.x+mx*distance,y:cur.y+my*distance});
+    }
+    if(ring.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y))) throw new Error('Смещение фасонного профиля дало некорректные точки');
+    return ring;
+}
+
 function buildNormalContourFinishGeometry(depth, pointsPx, holesPx = []) {
     const requested = getCutBevelSizeMeters();
     const artworkScale = Math.max(0.001, Math.abs(readSlider('inp-cs', 0.5)));
@@ -5104,11 +5132,10 @@ function buildNormalContourFinishGeometry(depth, pointsPx, holesPx = []) {
         for(let k=0;k<=levels;k++){
             const t=k/levels, w=width*factorAt(t);
             const offset=-sign*w;
-            const ring=offsetClosedPathAligned(path,offset);
+            const ring=camNormalFinishOffsetRing(path,offset);
             if(ring.length!==n || ring.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y))) throw new Error('Не удалось построить фаску по контуру. Уменьшите размер профиля или проверьте самопересечения.');
             outer.push(ring);
         }
-        const tiny=path.map((p,i)=>({x:p.x+(outer[levels][i].x-p.x),y:p.y+(outer[levels][i].y-p.y)}));
         const outward=(a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1;return {x:sign*dy/l,y:-sign*dx/l,z:0};};
         for(let i=0;i<n;i++){
             const j=(i+1)%n;
