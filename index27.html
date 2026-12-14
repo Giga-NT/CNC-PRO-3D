@@ -1160,6 +1160,14 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         <button type="button" data-cam-end="z+" class="cam-end-face">+Z · передний</button>
       </div>
       <div id="cam-end-face-status" class="draw-instructions">Торец не выбран.</div>
+      <div style="font-weight:600;font-size:12px;margin:8px 0 4px">Границы обрабатываемой площадки — отступы от четырёх краёв</div>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px">
+        <label>U−, мм<input type="number" id="cam-end-margin-u0" min="0" step="0.5" value="0"></label>
+        <label>U+, мм<input type="number" id="cam-end-margin-u1" min="0" step="0.5" value="0"></label>
+        <label>V−, мм<input type="number" id="cam-end-margin-v0" min="0" step="0.5" value="0"></label>
+        <label>V+, мм<input type="number" id="cam-end-margin-v1" min="0" step="0.5" value="0"></label>
+      </div>
+      <div class="draw-instructions">U−/U+ и V−/V+ — отступы от противоположных краёв выбранной поверхности. Обработка выполняется только внутри получившейся площадки.</div>
       <label>Диаметр фрезы, мм <span class="val" id="cam-end-diameter-val">6</span></label>
       <input type="range" id="cam-end-diameter" min="1" max="30" step="0.5" value="6">
       <label>Снять слой с торца, мм <span class="val" id="cam-end-depth-val">1</span></label>
@@ -7853,21 +7861,31 @@ function camEndSelectFace(id){
   camEndClearVisuals(); camEndSelectedFace=id;
   const size=new THREE.Vector3();b.getSize(size);
   const center=b.getCenter(new THREE.Vector3());
-  const eps=Math.max(Math.min(size.x,size.y,size.z)*0.001,0.00002);
-  let dims, pos;
-  if(id[0]==='x'){dims=new THREE.Vector3(eps,size.y,size.z);}
-  if(id[0]==='y'){dims=new THREE.Vector3(size.x,eps,size.z);}
-  if(id[0]==='z'){dims=new THREE.Vector3(size.x,size.y,eps);}
-  pos=center.clone();
   const axis=id[0], sign=id[1]==='+'?1:-1;
-  pos[axis]=sign>0?b.max[axis]+eps*0.5:b.min[axis]-eps*0.5;
-  dims[axis]=eps*2;
-  const g=new THREE.BoxGeometry(dims.x,dims.y,dims.z);
-  const m=new THREE.MeshBasicMaterial({color:0xffa500,transparent:true,opacity:0.72,depthTest:false,side:THREE.DoubleSide});
-  camEndFaceOverlay=new THREE.Mesh(g,m);camEndFaceOverlay.renderOrder=20;stellaMesh.add(camEndFaceOverlay);
-  document.getElementById('cam-end-face-status').textContent='Выбран весь торец: '+camEndFaceNames[id]+'. Размер: '+(axis==='x'?size.y.toFixed(4)+' × '+size.z.toFixed(4):axis==='y'?size.x.toFixed(4)+' × '+size.z.toFixed(4):size.x.toFixed(4)+' × '+size.y.toFixed(4))+' м.';
+  const u=axis==='x'?'y':'x', v=axis==='z'?'y':'z';
+  // Calibrated planar overlay, aligned with the selected local bounding face.
+  const geometry=new THREE.PlaneGeometry(size[u],size[v]);
+  const material=new THREE.MeshBasicMaterial({color:0xffa500,transparent:true,opacity:0.42,depthTest:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2});
+  camEndFaceOverlay=new THREE.Mesh(geometry,material);
+  if(axis==='x')camEndFaceOverlay.rotation.y=sign*Math.PI/2;
+  else if(axis==='y')camEndFaceOverlay.rotation.x=-sign*Math.PI/2;
+  camEndFaceOverlay.position.copy(center);
+  camEndFaceOverlay.position[axis]=sign>0?b.max[axis]+0.00015:b.min[axis]-0.00015;
+  camEndFaceOverlay.renderOrder=20;stellaMesh.add(camEndFaceOverlay);
+  document.getElementById('cam-end-face-status').textContent='Выбрана поверхность: '+camEndFaceNames[id]+'. Полный размер: '+(size[u]*1000).toFixed(1)+' × '+(size[v]*1000).toFixed(1)+' мм. Подсветка выровнена по выбранной стороне.';
   document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.toggle('active-tool',btn.dataset.camEnd===id));
   document.getElementById('cam-end-path-status').textContent='Траектория сброшена — построй её заново.';
+}
+function camEndGetMargins(){
+  const read=id=>Math.max(0,(Number(document.getElementById(id)?.value)||0)/1000);
+  return {u0:read('cam-end-margin-u0'),u1:read('cam-end-margin-u1'),v0:read('cam-end-margin-v0'),v1:read('cam-end-margin-v1')};
+}
+function camEndGetWorkRect(bounds,axis){
+  const u=axis==='x'?'y':'x',v=axis==='z'?'y':'z',m=camEndGetMargins();
+  const u0=bounds.min[u]+m.u0,u1=bounds.max[u]-m.u1;
+  const v0=bounds.min[v]+m.v0,v1=bounds.max[v]-m.v1;
+  if(u1-u0<=0.001||v1-v0<=0.001)throw new Error('Сумма отступов должна оставлять положительную площадь обработки.');
+  return {u,v,u0,u1,v0,v1,m};
 }
 function camEndBuildPath(){
   const status=document.getElementById('cam-end-path-status');
@@ -7879,8 +7897,8 @@ function camEndBuildPath(){
   const overlap=readSlider('cam-end-overlap',40)/100;
   const pitch=Math.max(diameter*(1-overlap),0.0001);
   const coords=[], outer=diameter*0.5;
-  const u=axis==='x'?'y':'x', v=axis==='z'?'y':'z';
-  const u0=b.min[u]-outer,u1=b.max[u]+outer,v0=b.min[v]-outer,v1=b.max[v]+outer;
+  let work;try{work=camEndGetWorkRect(b,axis);}catch(error){status.textContent=error.message;return;}
+  const {u,v,u0,u1,v0,v1}=work;
   const n=Math.max(1,Math.ceil((v1-v0)/pitch));
   const plane=sign>0?b.max[axis]+0.00008:b.min[axis]-0.00008;
   for(let i=0;i<=n;i++){
@@ -7892,7 +7910,7 @@ function camEndBuildPath(){
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
   const mat=new THREE.LineBasicMaterial({color:0x00e5ff,transparent:true,opacity:1,depthTest:false});
   camEndPathObject=new THREE.LineSegments(geo,mat);camEndPathObject.renderOrder=21;stellaMesh.add(camEndPathObject);
-  status.textContent='Показаны растровые проходы по всему торцу: '+(n+1)+' линий · шаг '+(pitch*1000).toFixed(2)+' мм. Голубые линии — центр прохода фрезы.';
+  status.textContent='Показаны проходы внутри площадки с отступами U−/U+/V−/V+: '+(n+1)+' линий · шаг '+(pitch*1000).toFixed(2)+' мм.';
 }
 async function camEndApplyCut(){
   const status=document.getElementById('cam-end-path-status');
@@ -7906,10 +7924,13 @@ async function camEndApplyCut(){
   if(!(depth>0)||depth>=size[axis]){status.textContent='Глубина должна быть больше нуля и меньше толщины заготовки по выбранной оси.';return;}
   // A single closed box is a watertight Boolean cutter for face-skim milling.
   // It removes one uniform layer from the selected rectangular end face.
+  let work;try{work=camEndGetWorkRect(b,axis);}catch(error){status.textContent=error.message;return;}
   const dims=size.clone();dims[axis]=depth+0.0002;
   dims.x+=0.0002;dims.y+=0.0002;dims.z+=0.0002;
+  dims[work.u]=work.u1-work.u0;dims[work.v]=work.v1-work.v0;
   const center=b.getCenter(new THREE.Vector3());
   center[axis]=sign>0?b.max[axis]-(depth-0.0002)/2:b.min[axis]+(depth-0.0002)/2;
+  center[work.u]=(work.u0+work.u1)/2;center[work.v]=(work.v0+work.v1)/2;
   const geometry=new THREE.BoxGeometry(dims.x,dims.y,dims.z);
   const cutter=createCutterBrush(geometry,center,new THREE.Vector3(1,1,1),0);geometry.dispose();
   cutter.updateMatrixWorld(true);
@@ -7946,6 +7967,7 @@ async function camEndApplyCut(){
 document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.addEventListener('click',()=>camEndSelectFace(btn.dataset.camEnd)));
 [['cam-end-diameter','cam-end-diameter-val'],['cam-end-depth','cam-end-depth-val'],['cam-end-overlap','cam-end-overlap-val']].forEach(([id,out])=>document.getElementById(id).addEventListener('input',e=>{document.getElementById(out).textContent=e.target.value;if(camEndPathObject){stellaMesh?.remove(camEndPathObject);camEndPathObject.geometry.dispose();camEndPathObject.material.dispose();camEndPathObject=null;}}));
 document.getElementById('cam-end-preview').addEventListener('click',camEndBuildPath);
+['cam-end-margin-u0','cam-end-margin-u1','cam-end-margin-v0','cam-end-margin-v1'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{if(camEndPathObject){camEndPathObject.parent?.remove(camEndPathObject);camEndPathObject.geometry.dispose();camEndPathObject.material.dispose();camEndPathObject=null;}document.getElementById('cam-end-path-status').textContent='Отступы изменены — перестрой траекторию.';}));
 document.getElementById('cam-end-cut').addEventListener('click',()=>camEndApplyCut().catch(e=>{document.getElementById('cam-end-path-status').textContent='Ошибка: '+e.message;log('[CAM END MILL] '+(e.stack||e.message));}));
 document.getElementById('cam-end-export').addEventListener('click',()=>document.getElementById('cam-export-glb')?.click());
 
