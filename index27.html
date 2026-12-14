@@ -8490,10 +8490,11 @@ function camEdgeResolveAdjacentNormals(edge,pos,triCount){
 function camEdgeResolveOuterRectSelection(points,bounds){
   if(!Array.isArray(points)||points.length<2||!bounds)return null;
   const span={x:bounds.max.x-bounds.min.x,y:bounds.max.y-bounds.min.y,z:bounds.max.z-bounds.min.z};
-  const axes=['x','y','z'].sort((a,b)=>span[b]-span[a]);
+  const ranges={};for(const a of ['x','y','z']){const v=points.map(p=>p[a]);ranges[a]=Math.max(...v)-Math.min(...v);}
+  const axes=['x','y','z'].sort((a,b)=>ranges[b]-ranges[a]);
   const axis=axes[0],aAxis=axes[1],bAxis=axes[2];
   const values=points.map(p=>p[axis]),lo=Math.min(...values),hi=Math.max(...values);
-  if(hi-lo<Math.max(0.002,span[axis]*0.015))return null;
+  if(hi-lo<Math.max(0.002,span[axis]*0.015)||ranges[axis]<ranges[aAxis]*3)return null;
   const meanA=points.reduce((v,p)=>v+p[aAxis],0)/points.length;
   const meanB=points.reduce((v,p)=>v+p[bAxis],0)/points.length;
   const signA=Math.abs(meanA-bounds.max[aAxis])<=Math.abs(meanA-bounds.min[aAxis])?1:-1;
