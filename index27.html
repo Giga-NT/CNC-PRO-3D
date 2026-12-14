@@ -7978,7 +7978,13 @@ async function camEndApplyCut(){
       {axis:v,aAxis:axis,aSign:sign,bAxis:u,bSign:1}
     ];
     try{
-      for(const edgeSel of edgeDefs)cutters.push(camEdgeBuildCutter(edgeSel));
+      for(const edgeSel of edgeDefs){
+        const edgeResult=camEdgeBuildCutter(edgeSel);
+        if(!edgeResult?.cutter||typeof edgeResult.cutter.updateMatrixWorld!=='function'){
+          throw new Error('Построитель профиля вернул некорректный Boolean-резец.');
+        }
+        cutters.push(edgeResult.cutter);
+      }
     }catch(error){
       cutters.forEach(disposeCSGBrush);status.textContent='Не удалось построить профиль кромки: '+error.message;return;
     }
