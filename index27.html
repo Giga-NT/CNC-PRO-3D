@@ -7934,8 +7934,15 @@ function camEndSelectFace(id){
     if(axis==='x')camEndFaceOverlay.rotation.y=sign*Math.PI/2;
     else if(axis==='y')camEndFaceOverlay.rotation.x=-sign*Math.PI/2;
   }
-  camEndFaceOverlay.position.copy(center);
-  camEndFaceOverlay.position[axis]=sign>0?b.max[axis]+0.00015:b.min[axis]-0.00015;
+  if(contourMatched){
+    // Analytic contour coordinates already include geometryOffset and are in
+    // stellaMesh-local space. Do not add the bounding-box center a second time.
+    camEndFaceOverlay.position.set(0,0,0);
+    camEndFaceOverlay.position[axis]=sign>0?b.max[axis]+0.00015:b.min[axis]-0.00015;
+  }else{
+    camEndFaceOverlay.position.copy(center);
+    camEndFaceOverlay.position[axis]=sign>0?b.max[axis]+0.00015:b.min[axis]-0.00015;
+  }
   camEndFaceOverlay.renderOrder=20;stellaMesh.add(camEndFaceOverlay);
   document.getElementById('cam-end-face-status').textContent='Выбрана поверхность: '+camEndFaceNames[id]+'. '+(contourMatched?'Подсветка повторяет фактический контур модели.':'Полный размер: '+(size[u]*1000).toFixed(1)+' × '+(size[v]*1000).toFixed(1)+' мм.');
   document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.toggle('active-tool',btn.dataset.camEnd===id));
