@@ -1100,7 +1100,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         <h2>Обработка камня</h2>
         <p>Выбери тип операции. Настрой параметры, проверь объём съёма на модели и только потом применяй обработку.</p>
       </div>
-      <details class="cam-group cam-group-edge" open>
+      <details class="cam-group cam-group-edge" style="display:none" aria-hidden="true">
         <summary><span class="cam-group-number">01</span><span class="cam-group-title">Кромки и профиль</span><span class="cam-group-hint">Фаски, скругления и фигурные края</span></summary>
         <div id="cam-edge-profile-panel" class="cam-panel-content">
       <h3>🪚 CAM — профилирование кромок</h3>
@@ -1136,7 +1136,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         <summary><span class="cam-group-number">02</span><span class="cam-group-title">Плоскости и торцы</span><span class="cam-group-hint">Снятие слоя с выбранной стороны</span></summary>
         <div id="cam-endmill-panel" class="cam-panel-content">
       <h3>🧱 CAM — обработка торцов прямоугольной стелы</h3>
-      <div class="draw-instructions">Простой режим: выбери одну из шести плоских сторон. Выбранная сторона подсветится целиком, затем построй траекторию и сними слой материала.</div>
+      <div class="draw-instructions">Выбери одну из шести плоских сторон, задай границы и глубину. При включённой опции фаска по выбранному профилю снимается одновременно по всему периметру этой поверхности — одной Boolean-операцией.</div>
       <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0">
         <button type="button" data-cam-end="x-" class="cam-end-face">−X · левый</button>
         <button type="button" data-cam-end="x+" class="cam-end-face">+X · правый</button>
@@ -1183,11 +1183,11 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <input type="range" id="cam-end-overlap" min="5" max="80" step="5" value="40">
       <div class="btn-row" style="margin-top:7px">
         <button type="button" id="cam-end-preview" class="primary">〰 Показать проходы фрезы</button>
-        <button type="button" id="cam-end-cut" class="danger">⛏ Обработать торец</button>
+        <button type="button" id="cam-end-cut" class="danger">⛏ Обработать плоскость и кромку</button>
       </div>
       <div id="cam-end-path-status" class="draw-instructions">Траектория не построена.</div>
       <button type="button" id="cam-end-export" class="primary" style="width:100%;margin-top:6px">💾 Скачать обработанную модель GLB</button>
-      <div class="draw-instructions">Для прямоугольной заготовки обработка торца сейчас моделируется как снятие ровного слоя по всей выбранной плоскости. Линии показывают растровые проходы. Это первый простой face-milling сценарий, не симуляция кинематики и не G-code.</div>
+      <div class="draw-instructions">Снимается слой выбранной площадки и, если включено, профильная фаска по четырём кромкам её периметра. Превью линий показывает проходы по плоскости; профиль кромки применяется при Boolean-обработке. Это геометрическая операция, не G-code.</div>
     </div>
       </details>
       <details class="cam-group cam-group-decor">
@@ -8538,7 +8538,7 @@ function camEdgeResolveOuterRectSelection(points,bounds){
 function camEdgeBuildMeshCutter(){
   if(!stellaMesh)throw new Error('Нет активной стелы.');
   if(!Array.isArray(camEdgeMeshSelection)||!camEdgeMeshSelection.length)throw new Error('Сначала выбери кромку на модели.');
-  const amount=readSlider('cam-edge-size',4)*0.001;
+  const amount=readSlider('cam-end-bevel-size',4)*0.001;
   if(!(amount>0))throw new Error('Размер профиля должен быть больше нуля.');
   const profile=document.getElementById('cam-end-profile').value;
   const section=camEdgeGetProfilePoints(profile,amount);
@@ -8640,9 +8640,9 @@ function camEdgeBuildAnalyticCutter(){
   const model=stellaMesh.userData?.cadAnalytic, sel=camEdgeAnalyticSelection;
   if(!model||model.schema!=='cnc-analytic-edge-v1'||!sel?.segment)throw new Error('Сначала выбери аналитическую кромку CAD.');
   // Bevel compensation is included in the captured analytic edge coordinates.
-  const amount=readSlider('cam-edge-size',4)*0.001;
+  const amount=readSlider('cam-end-bevel-size',4)*0.001;
   if(!(amount>0))throw new Error('Размер профиля должен быть больше нуля.');
-  const profile=document.getElementById('cam-edge-profile').value;
+  const profile=document.getElementById('cam-end-profile').value;
   const section=camEdgeGetProfilePoints(profile,amount);
   if(!Array.isArray(section)||section.length<3)throw new Error('Некорректное сечение фрезы.');
   let area=0;
