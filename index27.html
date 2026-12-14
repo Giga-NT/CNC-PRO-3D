@@ -5358,7 +5358,7 @@ function showContourIn3D() {
             const useFinish = readCheck('chk-cut-bevel');
             if (useFinish) {
                 const finish = type === 'normal'
-                    ? buildNormalContourFinishGeometry(extrudeDepth, pts)
+                    ? buildNormalContourFinishGeometry(extrudeDepth, pts, previewHoles)
                     : buildFrameFinishGeometry(extrudeDepth, pts);
                 const finishMat = new THREE.MeshStandardMaterial({ color: 0xffa726, transparent: true, opacity: 0.48, roughness: 0.65, side: THREE.DoubleSide, depthWrite: false });
                 const finishMesh = new THREE.Mesh(finish.geometry, finishMat);
@@ -5397,7 +5397,7 @@ function showContourIn3D() {
             const useFinish = readCheck('chk-cut-bevel');
             if (useFinish) {
                 const finish = type === 'normal'
-                    ? buildNormalContourFinishGeometry(extrudeDepth, pts)
+                    ? buildNormalContourFinishGeometry(extrudeDepth, pts, previewHoles)
                     : buildFrameFinishGeometry(extrudeDepth, pts);
                 const finishMat = new THREE.MeshStandardMaterial({ color: 0xffa726, transparent: true, opacity: 0.42, roughness: 0.65, side: THREE.DoubleSide, depthWrite: false });
                 const finishInst = new THREE.InstancedMesh(finish.geometry, finishMat, instances.length);
@@ -6210,7 +6210,7 @@ document.getElementById('btn-apply-pattern').addEventListener('click', () => {
     if (readCheck('chk-cut-bevel')) {
         try {
             const finish = type === 'normal'
-                ? buildNormalContourFinishGeometry(extrudeDepth, pts)
+                ? buildNormalContourFinishGeometry(extrudeDepth, pts, previewHoles)
                 : buildFrameFinishGeometry(extrudeDepth, pts);
             finishBase = finish.geometry;
             finishDepth = finish.depth;
