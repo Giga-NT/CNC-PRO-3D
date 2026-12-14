@@ -922,6 +922,21 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         <div class="checkbox-row">
             <label id="lbl-cut-bevel"><input type="checkbox" id="chk-cut-bevel" checked> Фасонный чистовой проход по контуру</label>
         </div>
+        <div id="normal-finish-options" style="display:block; margin-top:6px;">
+            <label>Профиль фаски по контуру выреза:</label>
+            <select id="sel-normal-finish-profile"><option value="pencil">Pencil — малое скругление</option>
+                    <option value="eased">Eased — притуплённая кромка</option>
+                    <option value="demi-bullnose">Demi Bullnose — полускругление</option>
+                    <option value="bullnose">Full Bullnose — полный радиус</option>
+                    <option value="chamfer">Bevel 45° — фаска</option>
+                    <option value="ogee">Ogee — S-образный профиль</option>
+                    <option value="dupont">Dupont — фигурный выступ</option>
+                    <option value="cove">Cove — вогнутый профиль</option>
+                    <option value="cove-dupont">Cove Dupont — галтель с уступом</option>
+                    <option value="waterfall">Waterfall — ступенчатый каскад</option>
+                    <option value="double-bullnose">Double Bullnose — двойной радиус</option></select>
+            <div class="draw-instructions">Профиль повторяет весь замкнутый контур выреза, включая окружности, кривые и внутренние отверстия.</div>
+        </div>
         <label id="lbl-cut-bevel-size">Размер фасонного профиля / глубина второго прохода: <span class="val" id="val-cut-bevel">3.0</span> мм</label>
         <input type="range" id="inp-cut-bevel" min="0.2" max="15" step="0.1" value="3">
 
@@ -5044,6 +5059,84 @@ function framePreviewRails(pointsPx) {
     return { a:a.map(toPx), b:b.map(toPx) };
 }
 
+/* ---- NORMAL CONTOUR FINISH PROFILE ----
+   A separate closed cutter collar follows every segment of the selected
+   contour. Its outer offset is driven by the shared stone-tool profile curve.
+   The same geometry is used by preview and CSG. */
+function buildNormalContourFinishGeometry(depth, pointsPx, holesPx = []) {
+    const requested = getCutBevelSizeMeters();
+    const artworkScale = Math.max(0.001, Math.abs(readSlider('inp-cs', 0.5)));
+    const width = requested / artworkScale;
+    const finishDepth = Math.min(getCutDepthMeters(), requested) + EPS_TOP;
+    if (!(width > 0) || !(finishDepth > 0)) throw new Error('Размер фасонного профиля должен быть больше нуля');
+    const selectedType = document.getElementById('sel-cut-type')?.value || 'normal';
+    const profileId = selectedType === 'normal'
+        ? (document.getElementById('sel-normal-finish-profile')?.value || 'chamfer')
+        : (document.getElementById('sel-frame-finish-profile')?.value || 'chamfer');
+    const curve = camToolGetProfileCurve(profileId, 64);
+    const x0 = curve[0][0], x1 = curve[curve.length - 1][0];
+    const factorAt = t => {
+        const raw = camToolGetProfileWidthFactor(profileId, t);
+        return Math.max(0.001, Math.min(1.5, (raw - x1) / Math.max(1e-6, x0 - x1)));
+    };
+    const loops = [pointsPx, ...(holesPx || [])].filter(p => p && p.length >= 3)
+        .map(px => cleanClosedPath(px.map(toMeters), 1e-7));
+    const positions = [];
+    const pushTri = (a,b,c,expected) => {
+        const ab={x:b.x-a.x,y:b.y-a.y,z:b.z-a.z}, ac={x:c.x-a.x,y:c.y-a.y,z:c.z-a.z};
+        const n={x:ab.y*ac.z-ab.z*ac.y,y:ab.z*ac.x-ab.x*ac.z,z:ab.x*ac.y-ab.y*ac.x};
+        if(n.x*expected.x+n.y*expected.y+n.z*expected.z>=0) positions.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z);
+        else positions.push(a.x,a.y,a.z,c.x,c.y,c.z,b.x,b.y,b.z);
+    };
+    const quad=(a,b,c,d,n)=>{pushTri(a,b,c,n);pushTri(a,c,d,n);};
+    const v=(p,z)=>({x:p.x,y:p.y,z});
+    const levels=32, topZ=finishDepth/2, bottomZ=-finishDepth/2;
+    for(const path of loops){
+        const area=contourSignedArea(path);
+        if(Math.abs(area)<1e-10) throw new Error('Контур фаски имеет нулевую площадь');
+        const sign=Math.sign(area), n=path.length;
+        const outer=[];
+        for(let k=0;k<=levels;k++){
+            const t=k/levels, w=width*factorAt(t);
+            const offset=-sign*w;
+            const ring=offsetClosedPathAligned(path,offset);
+            if(ring.length!==n || ring.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y))) throw new Error('Не удалось построить фаску по контуру. Уменьшите размер профиля или проверьте самопересечения.');
+            outer.push(ring);
+        }
+        const tiny=path.map((p,i)=>({x:p.x+(outer[levels][i].x-p.x),y:p.y+(outer[levels][i].y-p.y)}));
+        const outward=(a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1;return {x:sign*dy/l,y:-sign*dx/l,z:0};};
+        for(let i=0;i<n;i++){
+            const j=(i+1)%n;
+            // Top and bottom annular caps.
+            quad(v(path[i],topZ),v(outer[0][i],topZ),v(outer[0][j],topZ),v(path[j],topZ),{x:0,y:0,z:1});
+            quad(v(path[i],bottomZ),v(path[j],bottomZ),v(outer[levels][j],bottomZ),v(outer[levels][i],bottomZ),{x:0,y:0,z:-1});
+            // Inner vertical wall closes against the rough-cut wall.
+            const innerN=outward(path[i],path[j]);
+            quad(v(path[i],topZ),v(path[j],topZ),v(path[j],bottomZ),v(path[i],bottomZ),{x:-innerN.x,y:-innerN.y,z:0});
+            // Outer profiled wall.
+            const outerN=outward(outer[0][i],outer[0][j]);
+            for(let k=0;k<levels;k++){
+                const z0=topZ-(k/levels)*finishDepth,z1=topZ-((k+1)/levels)*finishDepth;
+                quad(v(outer[k][i],z0),v(outer[k][j],z0),v(outer[k+1][j],z1),v(outer[k+1][i],z1),outerN);
+            }
+        }
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    const attr=geo.getAttribute('position');
+    for(let i=0;i<attr.count;i++) if(!Number.isFinite(attr.getX(i))||!Number.isFinite(attr.getY(i))||!Number.isFinite(attr.getZ(i))){geo.dispose();throw new Error('Фасонная фреза содержит некорректные координаты');}
+    geo.computeVertexNormals(); geo.computeBoundingBox(); geo.computeBoundingSphere(); geo.clearGroups(); geo.addGroup(0,attr.count,0);
+    return {geometry:geo,depth:finishDepth};
+}
+
+function computeNormalFinishZCenter(depth) {
+    const czo=readSlider('inp-czo',0);
+    const bounds=getSelectedAssemblyZBounds();
+    const surface=bounds?(activeCutSide==='front'?bounds.max:bounds.min):(activeCutSide==='front'?getStellaHalfDepth():-getStellaHalfDepth());
+    const direction=activeCutSide==='front'?1:-1;
+    return surface-direction*depth/2+direction*EPS_TOP+direction*czo/100;
+}
+
 /* ---- BUILD CUT GEOMETRY (улучшенная, с качественной фаской) ---- */
 
 function buildBaseCutGeometry(cd, customPoints, holesPx = null) {
@@ -5423,7 +5516,7 @@ if (cutWidthSlider && cutWidthExact) {
     });
 }
 
-['sel-cut-type', 'sel-frame-side', 'sel-cut-profile', 'sel-frame-finish-profile', 'chk-cut-bevel'].forEach(id => {
+['sel-cut-type', 'sel-frame-side', 'sel-cut-profile', 'sel-frame-finish-profile', 'sel-normal-finish-profile', 'chk-cut-bevel'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     const refresh = () => {
@@ -5437,11 +5530,13 @@ if (cutWidthSlider && cutWidthExact) {
             outerOptions.style.display = side === 'outside' ? 'block' : 'none';
         }
         const finishOptions = document.getElementById('frame-finish-options');
-        const finishEnabled = type !== 'normal' && readCheck('chk-cut-bevel');
-        if (finishOptions) finishOptions.style.display = finishEnabled ? 'block' : 'none';
+        const normalFinishOptions = document.getElementById('normal-finish-options');
+        const finishEnabled = readCheck('chk-cut-bevel');
+        if (finishOptions) finishOptions.style.display = type !== 'normal' && finishEnabled ? 'block' : 'none';
+        if (normalFinishOptions) normalFinishOptions.style.display = type === 'normal' && finishEnabled ? 'block' : 'none';
         const bevelLabel = document.getElementById('lbl-cut-bevel');
         const sizeLabel = document.getElementById('lbl-cut-bevel-size');
-        if (bevelLabel) bevelLabel.lastChild.textContent = type === 'normal' ? ' Фаска на вырезе' : ' Второй проход: фасонная фреза по готовому шву';
+        if (bevelLabel) bevelLabel.lastChild.textContent = type === 'normal' ? ' Фасонный профиль по контуру выреза' : ' Второй проход: фасонная фреза по готовому шву';
         if (sizeLabel && sizeLabel.firstChild) sizeLabel.firstChild.textContent = type === 'normal' ? 'Фаска: ' : 'Ширина профиля: ';
         redrawDrawCanvas();
         if (drawPoints.length >= 3 && (cutPreviewMesh || cutPreviewGroup)) schedulePreview();
