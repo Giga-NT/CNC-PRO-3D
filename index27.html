@@ -5177,10 +5177,12 @@ function buildBaseCutGeometry(cd, customPoints, holesPx = null) {
         const geo = new THREE.ExtrudeGeometry(shape, {
             steps: 1,
             depth: cd,
-            bevelEnabled: useBevel,
-            bevelThickness: useBevel ? bevelAmt : 0,
-            bevelSize: useBevel ? bevelAmt : 0,
-            bevelSegments: useBevel ? 8 : 1, // Плавная фаска по кромке выреза
+            // Обычный контур режется без встроенного Extrude bevel.
+            // Фасонный профиль выполняется отдельным контурным cutter ниже.
+            bevelEnabled: false,
+            bevelThickness: 0,
+            bevelSize: 0,
+            bevelSegments: 1
             curveSegments: CURVE_SEGMENTS
         });
         geo.computeBoundingBox();
