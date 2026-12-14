@@ -5343,12 +5343,14 @@ function showContourIn3D() {
             mainMesh.position.set(mirrorX(cx), cutModelY(cy), positionZ);
             mainMesh.scale.set(cs, cs, 1);
             mainMesh.rotation.set(0, ry, mirrorRot(rot) * Math.PI / 180);
-            const useFinish = type !== 'normal' && readCheck('chk-cut-bevel');
+            const useFinish = readCheck('chk-cut-bevel');
             if (useFinish) {
-                const finish = buildFrameFinishGeometry(extrudeDepth, pts);
+                const finish = type === 'normal'
+                    ? buildNormalContourFinishGeometry(extrudeDepth, pts)
+                    : buildFrameFinishGeometry(extrudeDepth, pts);
                 const finishMat = new THREE.MeshStandardMaterial({ color: 0xffa726, transparent: true, opacity: 0.48, roughness: 0.65, side: THREE.DoubleSide, depthWrite: false });
                 const finishMesh = new THREE.Mesh(finish.geometry, finishMat);
-                finishMesh.position.set(mirrorX(cx), cutModelY(cy), computeFrameFinishZCenter(finish.depth));
+                finishMesh.position.set(mirrorX(cx), cutModelY(cy), type === 'normal' ? computeNormalFinishZCenter(finish.depth) : computeFrameFinishZCenter(finish.depth));
                 finishMesh.scale.set(cs, cs, 1);
                 finishMesh.rotation.copy(mainMesh.rotation);
                 const nextPreviewGroup = new THREE.Group();
@@ -5380,15 +5382,17 @@ function showContourIn3D() {
                 instMesh.setMatrixAt(i, m4);
             });
             instMesh.instanceMatrix.needsUpdate = true;
-            const useFinish = type !== 'normal' && readCheck('chk-cut-bevel');
+            const useFinish = readCheck('chk-cut-bevel');
             if (useFinish) {
-                const finish = buildFrameFinishGeometry(extrudeDepth, pts);
+                const finish = type === 'normal'
+                    ? buildNormalContourFinishGeometry(extrudeDepth, pts)
+                    : buildFrameFinishGeometry(extrudeDepth, pts);
                 const finishMat = new THREE.MeshStandardMaterial({ color: 0xffa726, transparent: true, opacity: 0.42, roughness: 0.65, side: THREE.DoubleSide, depthWrite: false });
                 const finishInst = new THREE.InstancedMesh(finish.geometry, finishMat, instances.length);
                 const finishPos = new THREE.Vector3();
                 const finishScale = new THREE.Vector3(cs, cs, 1);
                 instances.forEach((inst, i) => {
-                    finishPos.set(mirrorX(inst.x), cutModelY(inst.y), computeFrameFinishZCenter(finish.depth));
+                    finishPos.set(mirrorX(inst.x), cutModelY(inst.y), type === 'normal' ? computeNormalFinishZCenter(finish.depth) : computeFrameFinishZCenter(finish.depth));
                     q.setFromEuler(new THREE.Euler(0, ry, mirrorRot(inst.rot) * Math.PI / 180));
                     m4.compose(finishPos, q, finishScale);
                     finishInst.setMatrixAt(i, m4);
@@ -5453,6 +5457,16 @@ function showAllContoursIn3D() {
             m.scale.set(cs, cs, 1);
             m.rotation.set(0, ry, mirrorRot(rot) * Math.PI / 180);
             grp.add(m);
+            if(readCheck('chk-cut-bevel')){
+                const finish=type==='normal'
+                    ? buildNormalContourFinishGeometry(extrudeDepth,outer,holes)
+                    : buildFrameFinishGeometry(extrudeDepth,outer);
+                const fm=new THREE.Mesh(finish.geometry,new THREE.MeshStandardMaterial({color:0xffa726,transparent:true,opacity:0.45,roughness:0.65,side:THREE.DoubleSide,depthWrite:false}));
+                fm.position.set(mirrorX(cx),cutModelY(cy),type==='normal'?computeNormalFinishZCenter(finish.depth):computeFrameFinishZCenter(finish.depth));
+                fm.scale.set(cs,cs,1);
+                fm.rotation.copy(m.rotation);
+                grp.add(fm);
+            }
         } catch (e) { log(`Превью контура: ${e.message}`); }
     });
 
@@ -6069,12 +6083,14 @@ document.getElementById('btn-cut').addEventListener('click', () => {
         mirrorRot(rot) * Math.PI / 180,
         ry
     )];
-    if (type !== 'normal' && readCheck('chk-cut-bevel')) {
+    if (readCheck('chk-cut-bevel')) {
         try {
-            const finish = buildFrameFinishGeometry(extrudeDepth, activePts);
+            const finish = type === 'normal'
+                ? buildNormalContourFinishGeometry(extrudeDepth, activePts, holes)
+                : buildFrameFinishGeometry(extrudeDepth, activePts);
             cutters.push(createCutterBrush(
                 finish.geometry,
-                new THREE.Vector3(mirrorX(cx), cutModelY(cy), computeFrameFinishZCenter(finish.depth)),
+                new THREE.Vector3(mirrorX(cx), cutModelY(cy), type === 'normal' ? computeNormalFinishZCenter(finish.depth) : computeFrameFinishZCenter(finish.depth)),
                 new THREE.Vector3(cs, cs, 1),
                 mirrorRot(rot) * Math.PI / 180,
                 ry
@@ -6115,9 +6131,11 @@ document.getElementById('btn-cut-all')?.addEventListener('click', () => {
             const holes=group.holes.map(h=>getEffectiveContourFor(h));
             const geo=buildBaseCutGeometry(depth,outer,holes);
             cutters.push(createCutterBrush(geo,new THREE.Vector3(mirrorX(cx),cutModelY(cy),z),new THREE.Vector3(cs,cs,1),mirrorRot(rot)*Math.PI/180,ry));
-            if(type!=='normal' && readCheck('chk-cut-bevel')){
-                const finish=buildFrameFinishGeometry(depth,outer);
-                cutters.push(createCutterBrush(finish.geometry,new THREE.Vector3(mirrorX(cx),cutModelY(cy),computeFrameFinishZCenter(finish.depth)),new THREE.Vector3(cs,cs,1),mirrorRot(rot)*Math.PI/180,ry));
+            if(readCheck('chk-cut-bevel')){
+                const finish=type==='normal'
+                    ? buildNormalContourFinishGeometry(depth,outer,holes)
+                    : buildFrameFinishGeometry(depth,outer);
+                cutters.push(createCutterBrush(finish.geometry,new THREE.Vector3(mirrorX(cx),cutModelY(cy),type==='normal'?computeNormalFinishZCenter(finish.depth):computeFrameFinishZCenter(finish.depth)),new THREE.Vector3(cs,cs,1),mirrorRot(rot)*Math.PI/180,ry));
             }
         }
     } catch(e) { cutters.forEach(disposeCSGBrush); return setStatus('❌ '+e.message); }
