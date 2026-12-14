@@ -1123,6 +1123,20 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       </div>
       <button type="button" id="cam-edge-clear" style="width:100%;margin:4px 0">Снять выделение / убрать метку</button>
       <div id="cam-edge-status" class="draw-instructions">Ребро не выбрано.</div>
+      <label>Профиль кромки</label>
+      <select id="cam-edge-profile" style="width:100%">
+        <option value="pencil">Pencil — малое скругление ребра</option>
+        <option value="eased">Eased — мягкое притупление угла</option>
+        <option value="demi-bullnose">Demi Bullnose — полускругление</option>
+        <option value="bullnose">Full Bullnose — полный радиус</option>
+        <option value="chamfer" selected>Bevel 45° — прямая фаска</option>
+        <option value="ogee">Ogee — S-образный профиль</option>
+        <option value="dupont">Dupont — выступ и фигурный переход</option>
+        <option value="cove">Cove — вогнутый профиль</option>
+        <option value="cove-dupont">Cove Dupont — галтель с уступом</option>
+        <option value="waterfall">Waterfall — ступенчатый каскад</option>
+        <option value="double-bullnose">Double Bullnose — двойное скругление</option>
+      </select>
       <label>Размер обработки, мм <span class="val" id="cam-edge-size-val">4</span></label>
       <input type="range" id="cam-edge-size" min="0.5" max="20" step="0.5" value="4">
       <div class="btn-row" style="margin-top:7px">
@@ -8378,14 +8392,15 @@ function camEdgeSelect(value){
 function camEdgeBuildCutter(selectionOverride=null,boundsOverride=null){
   const sel=selectionOverride||camEdgeSelection;
   if(!stellaMesh||!sel)throw new Error('Сначала выбери кромку.');
+  const faceOperation=!!boundsOverride;
   const bounds=boundsOverride||camEndGetBounds(), frame=camEdgeGetFrame(sel,bounds);
   if(!(frame.length>1e-6))throw new Error('Длина выбранной кромки равна нулю.');
-  const amount=readSlider('cam-end-bevel-size',4)*0.001;
+  const amount=readSlider(faceOperation?'cam-end-bevel-size':'cam-edge-size',4)*0.001;
   const minDim=Math.min(bounds.max.x-bounds.min.x,bounds.max.y-bounds.min.y,bounds.max.z-bounds.min.z);
   if(amount<=0||amount*1.05>=minDim)throw new Error('Размер профиля слишком велик для этой заготовки.');
   const shape=new THREE.Shape();
-  const profile=document.getElementById('cam-end-profile')?.value||'chamfer';
-  const pts=camEdgeGetProfilePoints(profile,amount);
+  const profile=document.getElementById(faceOperation?'cam-end-profile':'cam-edge-profile')?.value||'chamfer';
+  const pts=camEdgeGetProfilePoints(profile,amount,faceOperation?document.getElementById('cam-end-with-bevel')?.checked:true);
   // Снимаемый объём — область между наружным углом заготовки,
   // двумя прилегающими поверхностями и линией выбранного профиля.
   shape.moveTo(0,0);
@@ -8486,13 +8501,9 @@ function camEdgeOrderMeshPath(edges){
   if(length<1e-5)throw new Error('Длина выбранной цепочки слишком мала.');
   return {points,edges:ordered,length};
 }
-function camEdgeGetProfilePoints(profile,amount){
-  // Возвращаем только линию формообразования в локальном сечении.
-  // Сам объём резца строится отдельным замкнутым контуром от внешнего угла
-  // до этой линии — так Boolean получает компактный watertight wedge.
-  if(!document.getElementById('cam-end-with-bevel')?.checked){
-    return [[1,0],[0,1]];
-  }
+function camEdgeGetProfilePoints(profile,amount,withBevel=document.getElementById('cam-end-with-bevel')?.checked){
+  // Линия формообразования; объём резца замыкается по двум поверхностям.
+  if(!withBevel)return [[1,0],[0,1]];
   const points=camToolGetProfileCurve(profile,48);
   if(!Array.isArray(points)||points.length<2)throw new Error('Не удалось построить сечение профиля.');
   return points.map(p=>[p[0]*amount,p[1]*amount]);
@@ -8547,10 +8558,10 @@ function camEdgeResolveOuterRectSelection(points,bounds){
 function camEdgeBuildMeshCutter(){
   if(!stellaMesh)throw new Error('Нет активной стелы.');
   if(!Array.isArray(camEdgeMeshSelection)||!camEdgeMeshSelection.length)throw new Error('Сначала выбери кромку на модели.');
-  const amount=readSlider('cam-end-bevel-size',4)*0.001;
+  const amount=readSlider('cam-edge-size',4)*0.001;
   if(!(amount>0))throw new Error('Размер профиля должен быть больше нуля.');
-  const profile=document.getElementById('cam-end-profile').value;
-  const section=camEdgeGetProfilePoints(profile,amount);
+  const profile=document.getElementById('cam-edge-profile')?.value||'chamfer';
+  const section=camEdgeGetProfilePoints(profile,amount,true);
   if(!Array.isArray(section)||section.length<3)throw new Error('Некорректное сечение фрезы.');
   const ordered=camEdgeOrderMeshPath(camEdgeMeshSelection);
   const points=ordered.points, edges=ordered.edges, pos=stellaMesh.geometry.getAttribute('position');
@@ -9050,6 +9061,7 @@ document.getElementById('cam-edge-size').addEventListener('input',e=>{
   document.getElementById('cam-edge-size-val').textContent=e.target.value;
   camEdgeClearPreview();
 });
+document.getElementById('cam-edge-profile').addEventListener('change',camEdgeClearPreview);
 document.getElementById('cam-end-profile').addEventListener('change',camEdgeClearPreview);
 document.getElementById('cam-end-with-bevel').addEventListener('change',e=>{
   document.getElementById('cam-end-profile-options').style.display=e.target.checked?'block':'none';
