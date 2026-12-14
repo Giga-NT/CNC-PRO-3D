@@ -8062,7 +8062,9 @@ async function camEndApplyCut(){
     shape.moveTo(faceContour[0].x-cx,faceContour[0].y-cy);
     for(let i=1;i<faceContour.length;i++)shape.lineTo(faceContour[i].x-cx,faceContour[i].y-cy);
     shape.closePath();
-    const geometry=new THREE.ExtrudeGeometry(shape,{steps:1,depth:depth+0.0002,bevelEnabled:false,curveSegments:12});
+    // Extend 0.2 mm beyond the selected face so the cutter has a real
+    // volumetric intersection instead of merely touching the stock boundary.
+    const geometry=new THREE.ExtrudeGeometry(shape,{steps:1,depth:depth+0.0004,bevelEnabled:false,curveSegments:12});
     const position=new THREE.Vector3(cx,cy,sign>0?b.max.z-depth-0.0002:b.min.z-0.0002);
     cutter=createCutterBrush(geometry,position,new THREE.Vector3(1,1,1),0);
     geometry.dispose();contourSource='analytic-outline';
