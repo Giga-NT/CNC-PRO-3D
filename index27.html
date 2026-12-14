@@ -7998,7 +7998,8 @@ async function camEndApplyCut(){
         const edgeBounds=b.clone();
         edgeBounds.min[work.u]=work.u0; edgeBounds.max[work.u]=work.u1;
         edgeBounds.min[work.v]=work.v0; edgeBounds.max[work.v]=work.v1;
-        const edgeResult=camEdgeBuildCutter(edgeSel,edgeBounds);
+        const facePlane=sign>0?b.max[axis]-depth:b.min[axis]+depth;
+        const edgeResult=camEdgeBuildCutter(edgeSel,edgeBounds,facePlane);
         if(!edgeResult?.cutter||typeof edgeResult.cutter.updateMatrixWorld!=='function'){
           throw new Error('Построитель профиля вернул некорректный Boolean-резец.');
         }
@@ -8389,7 +8390,7 @@ function camEdgeSelect(value){
   document.getElementById('cam-edge-status').textContent='Выбрана реальная кромка '+sel.axis.toUpperCase()+' · '+sel.a+' / '+sel.b+' · длина '+(frame.length*1000).toFixed(1)+' мм. Компенсация фаски учтена.';
   document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.classList.toggle('active-tool',btn.dataset.camEdge===value));
 }
-function camEdgeBuildCutter(selectionOverride=null,boundsOverride=null){
+function camEdgeBuildCutter(selectionOverride=null,boundsOverride=null,normalPlaneOverride=null){
   const sel=selectionOverride||camEdgeSelection;
   if(!stellaMesh||!sel)throw new Error('Сначала выбери кромку.');
   const faceOperation=!!boundsOverride;
@@ -8443,7 +8444,7 @@ function camEdgeBuildCutter(selectionOverride=null,boundsOverride=null){
   // Its cross-section extends only inward along the two adjacent faces.
   const corner=frame.start.clone();
   corner[sel.axis]-=amount;
-  corner[sel.aAxis]=sel.aSign>0?bounds.max[sel.aAxis]:bounds.min[sel.aAxis];
+  corner[sel.aAxis]=Number.isFinite(normalPlaneOverride)?normalPlaneOverride:(sel.aSign>0?bounds.max[sel.aAxis]:bounds.min[sel.aAxis]);
   corner[sel.bAxis]=sel.bSign>0?bounds.max[sel.bAxis]:bounds.min[sel.bAxis];
   geometry.translate(corner.x,corner.y,corner.z);
   geometry.computeVertexNormals(); geometry.computeBoundingBox(); geometry.computeBoundingSphere();
