@@ -5128,10 +5128,15 @@ function buildNormalContourFinishGeometry(depth, pointsPx, holesPx = []) {
         const area=contourSignedArea(path);
         if(Math.abs(area)<1e-10) throw new Error('Контур фаски имеет нулевую площадь');
         const sign=Math.sign(area), n=path.length;
+        // Move the entire finishing cutter slightly into the removed contour.
+        // This deliberate overlap prevents a hairline of uncut stock between
+        // the rough contour cut and the profiled finishing pass.
+        const overlap=Math.min(0.0003,Math.max(0.0001,width*0.02));
+        const innerPath=camNormalFinishOffsetRing(path,sign*overlap);
         const outer=[];
         for(let k=0;k<=levels;k++){
             const t=k/levels, w=width*factorAt(t);
-            const offset=-sign*w;
+            const offset=sign*(overlap-w);
             const ring=camNormalFinishOffsetRing(path,offset);
             if(ring.length!==n || ring.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y))) throw new Error('Не удалось построить фаску по контуру. Уменьшите размер профиля или проверьте самопересечения.');
             outer.push(ring);
@@ -5140,11 +5145,11 @@ function buildNormalContourFinishGeometry(depth, pointsPx, holesPx = []) {
         for(let i=0;i<n;i++){
             const j=(i+1)%n;
             // Top and bottom annular caps.
-            quad(v(path[i],topZ),v(outer[0][i],topZ),v(outer[0][j],topZ),v(path[j],topZ),{x:0,y:0,z:1});
-            quad(v(path[i],bottomZ),v(path[j],bottomZ),v(outer[levels][j],bottomZ),v(outer[levels][i],bottomZ),{x:0,y:0,z:-1});
-            // Inner vertical wall closes against the rough-cut wall.
-            const innerN=outward(path[i],path[j]);
-            quad(v(path[i],topZ),v(path[j],topZ),v(path[j],bottomZ),v(path[i],bottomZ),{x:-innerN.x,y:-innerN.y,z:0});
+            quad(v(innerPath[i],topZ),v(outer[0][i],topZ),v(outer[0][j],topZ),v(innerPath[j],topZ),{x:0,y:0,z:1});
+            quad(v(innerPath[i],bottomZ),v(innerPath[j],bottomZ),v(outer[levels][j],bottomZ),v(outer[levels][i],bottomZ),{x:0,y:0,z:-1});
+            // Inner wall is shifted into the removed contour for reliable overlap.
+            const innerN=outward(innerPath[i],innerPath[j]);
+            quad(v(innerPath[i],topZ),v(innerPath[j],topZ),v(innerPath[j],bottomZ),v(innerPath[i],bottomZ),{x:-innerN.x,y:-innerN.y,z:0});
             // Outer profiled wall.
             const outerN=outward(outer[0][i],outer[0][j]);
             for(let k=0;k<levels;k++){
