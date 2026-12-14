@@ -1031,7 +1031,9 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
     </div>
 
 
-    <div class="cam-section-heading">CAM · ИНСТРУМЕНТЫ ОБРАБОТКИ</div>\n\n    <div id="cam-endmill-panel" style="margin-top:7px;padding:10px;border:1px solid #64748b;border-radius:8px">
+    <div class="cam-section-heading">CAM · ИНСТРУМЕНТЫ ОБРАБОТКИ</div>
+
+    <div id="cam-endmill-panel" style="margin-top:7px;padding:10px;border:1px solid #64748b;border-radius:8px">
       <h3>🧱 CAM — обработка торцов прямоугольной стелы</h3>
       <div class="draw-instructions">Простой режим: выбери одну из шести плоских сторон. Выбранная сторона подсветится целиком, затем построй траекторию и сними слой материала.</div>
       <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0">
@@ -1100,8 +1102,8 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
     <div id="cam-edge-profile-panel" style="margin-top:8px;padding:10px;border:1px solid #0ea5e9;border-radius:8px">
       <h3>🪚 CAM — профилирование кромок</h3>
       <div class="draw-instructions">Для прямоугольной стелы доступны 12 типовых рёбер. Для арочных и фигурных деталей включи выбор по реальной геометрии.</div>
-      <button type="button" id="cam-edge-pick-mesh" class="primary" style="width:100%;margin:7px 0" title="Выбор кривой исходного CAD-профиля">Выбрать аналитическую кромку</button>
-      <div class="draw-instructions">Выбор выполняется по исходным CAD-кривым. Аналитический резец и Boolean доступны для стелы без фаски; компенсация фаски будет добавлена отдельно. Сначала проверь превью съёма, затем нажми «Обработать».</div>
+      <button type="button" id="cam-edge-pick-mesh" class="primary" style="width:100%;margin:7px 0" title="Выбор исходной CAD-кривой или ребра, созданного Boolean-операцией">Выбрать кромку на модели</button>
+      <div class="draw-instructions">Сначала выбирается исходная CAD-кривая. Если кромка появилась после вырезания, включается поиск по реальным рёбрам текущей сетки. Выбери кромку на модели, проверь превью и затем запускай обработку.</div>
       <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0">
         <button type="button" data-cam-edge="x|y-|z-" class="cam-edge-select">X · низ/зад</button>
         <button type="button" data-cam-edge="x|y-|z+" class="cam-edge-select">X · низ/перед</button>
