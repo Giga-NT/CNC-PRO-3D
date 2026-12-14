@@ -864,21 +864,26 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
             <div id="frame-finish-options" style="display:none; margin-top:6px;">
                 <label>Профиль фрезы для контурного шва:</label>
                 <select id="sel-frame-finish-profile">
-                    <option value="chamfer">Прямая фаска</option>
-                    <option value="roundover">R-скругление</option>
-                    <option value="ogee">S-образный (фигурный)</option>
-                    <option value="step">Ступенчатый</option>
-                    <option value="v-groove">V-образный</option>
-                    <option value="cove">Вогнутый (галтель)</option>
+                    <option value="pencil">Pencil — малое скругление</option>
+                    <option value="eased">Eased — притуплённая кромка</option>
+                    <option value="demi-bullnose">Demi Bullnose — полускругление</option>
+                    <option value="bullnose">Full Bullnose — полный радиус</option>
+                    <option value="chamfer">Bevel 45° — фаска</option>
+                    <option value="ogee">Ogee — S-образный профиль</option>
+                    <option value="dupont">Dupont — фигурный выступ</option>
+                    <option value="cove">Cove — вогнутый профиль</option>
+                    <option value="cove-dupont">Cove Dupont — галтель с уступом</option>
+                    <option value="waterfall">Waterfall — ступенчатый каскад</option>
+                    <option value="double-bullnose">Double Bullnose — двойной радиус</option>
                 </select>
-                <div class="draw-instructions">Профиль чистового прохода совпадает с библиотекой фрез раздела «Кромки». Черновой проход формирует основу шва, выбранная фасонная фреза задаёт его окончательное сечение.</div>
+                <div class="draw-instructions">Профили соответствуют распространённым каменным кромкам. Черновой проход формирует основу шва, выбранная фасонная фреза задаёт окончательное сечение.</div>
             </div>
         </div>
 
         <div class="checkbox-row">
-            <label id="lbl-cut-bevel"><input type="checkbox" id="chk-cut-bevel" checked> Фаска по кромке выреза</label>
+            <label id="lbl-cut-bevel"><input type="checkbox" id="chk-cut-bevel" checked> Фасонный чистовой проход по контуру</label>
         </div>
-        <label id="lbl-cut-bevel-size">Ширина фаски / глубина второго прохода: <span class="val" id="val-cut-bevel">3.0</span> мм</label>
+        <label id="lbl-cut-bevel-size">Размер фасонного профиля / глубина второго прохода: <span class="val" id="val-cut-bevel">3.0</span> мм</label>
         <input type="range" id="inp-cut-bevel" min="0.2" max="15" step="0.1" value="3">
 
         <div id="cut-z-hint">—</div>
@@ -1126,12 +1131,17 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <div id="cam-edge-status" class="draw-instructions">Ребро не выбрано.</div>
       <label>Профиль фрезы</label>
       <select id="cam-edge-profile" style="width:100%">
-        <option value="roundover">Радиусная — скругление R</option>
-        <option value="chamfer">Фасочная — прямая фаска 45°</option>
-        <option value="ogee">Калёвочная — S-образный профиль</option>
-        <option value="step">Ступенчатая — декоративный уступ</option>
-        <option value="v-groove">V-фреза — острый желоб</option>
-        <option value="cove">Галтельная — вогнутый профиль</option>
+        <option value="pencil">Pencil — малое скругление ребра</option>
+        <option value="eased">Eased — мягкое притупление угла</option>
+        <option value="demi-bullnose">Demi Bullnose — полускругление</option>
+        <option value="bullnose">Full Bullnose — полный радиус</option>
+        <option value="chamfer">Bevel 45° — прямая фаска</option>
+        <option value="ogee">Ogee — S-образный профиль</option>
+        <option value="dupont">Dupont — выступ и фигурный переход</option>
+        <option value="cove">Cove — вогнутый профиль</option>
+        <option value="cove-dupont">Cove Dupont — галтель с уступом</option>
+        <option value="waterfall">Waterfall — ступенчатый каскад</option>
+        <option value="double-bullnose">Double Bullnose — двойное скругление</option>
       </select>
       <label>Размер профиля, мм <span class="val" id="cam-edge-size-val">4</span></label>
       <input type="range" id="cam-edge-size" min="0.5" max="20" step="0.5" value="4">
@@ -4768,34 +4778,60 @@ function frameCenterlineMeters(pointsPx, widthM, gapM, side) {
 
 // Единая библиотека поперечных сечений фасонных фрез.
 // Координаты нормированы: X — ширина профиля, Y — глубина.
-function camToolGetProfileCurve(profile,steps=40){
-  const pts=[];
-  if(profile==='chamfer'){
-    pts.push([1,0],[0,1]);
-  }else if(profile==='roundover'){
-    for(let i=0;i<=steps;i++){
-      const a=Math.PI*0.5*i/steps;
-      pts.push([Math.cos(a),Math.sin(a)]);
-    }
-  }else if(profile==='ogee'){
-    for(let i=0;i<=steps;i++){
-      const t=i/steps,u=1-t;
-      const x=u*u*u+3*u*u*t*0.15+3*u*t*t*0.85;
-      const y=3*u*u*t*0.35+3*u*t*t*0.65+t*t*t;
-      pts.push([x,y]);
-    }
-  }else if(profile==='step'){
-    pts.push([1,0],[1,0.32],[0.62,0.32],[0.62,1],[0,1]);
-  }else if(profile==='v-groove'){
-    pts.push([1,0],[0.5,0.5],[0,1]);
-  }else if(profile==='cove'){
-    pts.push([1,0]);
-    for(let i=1;i<=steps;i++){
-      const t=i/steps;
-      pts.push([(1-t)*(1-t),2*t-t*t]);
-    }
-  }else{
-    throw new Error('Неизвестный профиль фрезы: '+profile);
+// Каталог реальных форм кромки для камня. Координаты нормированы:
+// X — ширина раскрытия профиля, Y — глубина захода в материал.
+// Каждая кривая имеет собственную геометрию, а не только другое название.
+function camToolGetProfileCurve(profile,steps=48){
+  const pts=[],n=Math.max(12,Math.min(160,steps|0));
+  const sample=fn=>{for(let i=0;i<=n;i++){const t=i/n;pts.push([Math.max(0,Math.min(1,fn(t))),t]);}};
+  const smooth=t=>t*t*(3-2*t);
+  switch(profile){
+    case 'chamfer':
+      pts.push([1,0],[0,1]); break;
+    case 'pencil':
+      // Малый радиус только на верхнем ребре, далее почти вертикальная стенка.
+      for(let i=0;i<=n;i++){const t=i/n,r=0.22,y=t*0.22;pts.push([1-r+r*Math.sqrt(Math.max(0,1-(y/r)*(y/r))),y]);}
+      pts.push([0.78,1]); break;
+    case 'eased':
+      // Очень короткий easing-radius с длинной плоской боковой гранью.
+      for(let i=0;i<=n;i++){const t=i/n,r=0.12;pts.push([1-r+r*Math.sqrt(Math.max(0,1-t*t)),t*0.12]);}
+      pts.push([0.88,1]); break;
+    case 'roundover':
+    case 'bullnose':
+      // Полный плавный радиус от верхней к нижней точке.
+      sample(t=>Math.cos(Math.PI*0.5*t)); break;
+    case 'demi-bullnose':
+      // Верхняя половина скруглена, нижняя часть остаётся прямой.
+      for(let i=0;i<=n;i++){const t=i/n;if(t<=0.58){const u=t/0.58;pts.push([0.42+0.58*Math.sqrt(Math.max(0,1-u*u)),t]);}else pts.push([0.42,t]);}
+      break;
+    case 'ogee':
+      // S-образный профиль: выпуклый переход сменяется вогнутым.
+      sample(t=>1-t+0.19*Math.sin(2*Math.PI*t)*Math.sin(Math.PI*t)); break;
+    case 'dupont':
+      // Характерный верхний выступ, вогнутый переход и нижняя прямая полка.
+      for(let i=0;i<=n;i++){const t=i/n;let x;if(t<0.18)x=1;else if(t<0.62){const u=(t-0.18)/0.44;x=1-0.58*smooth(u);}else x=0.42;pts.push([x,t]);}
+      break;
+    case 'cove':
+      // Вогнутая дуга с быстрым раскрытием у нижней части.
+      sample(t=>1-t*t); break;
+    case 'cove-dupont':
+      // Вогнутая выемка с выраженной верхней полкой и нижним уступом.
+      for(let i=0;i<=n;i++){const t=i/n;let x;if(t<0.16)x=1;else if(t<0.78){const u=(t-0.16)/0.62;x=1-0.72*(u*u);}else x=0.28-0.28*smooth((t-0.78)/0.22);pts.push([x,t]);}
+      break;
+    case 'waterfall':
+      // Две выраженные ступени/перехода, часто используемые в декоративной кромке.
+      pts.push([1,0],[1,0.18],[0.72,0.18],[0.72,0.48],[0.43,0.48],[0.43,0.78],[0,1]);break;
+    case 'double-bullnose':
+      // Два последовательных радиусных перехода, разделённых короткой полкой.
+      for(let i=0;i<=n;i++){const t=i/n;const x=t<0.48?0.52+0.48*Math.sqrt(Math.max(0,1-Math.pow(t/0.48,2))):0.48*Math.sqrt(Math.max(0,1-Math.pow((t-0.48)/0.52,2)));pts.push([x,t]);}
+      break;
+    case 'step':
+      // Legacy profile name: сохраняем совместимость старых проектов.
+      pts.push([1,0],[1,0.32],[0.62,0.32],[0.62,1],[0,1]);break;
+    case 'v-groove':
+      // Legacy V tool: геометрически это прямой фасочный профиль.
+      pts.push([1,0],[0,1]);break;
+    default: throw new Error('Неизвестный профиль фрезы: '+profile);
   }
   return pts;
 }
@@ -4840,7 +4876,7 @@ function buildFrameGrooveGeometry(depth, pointsPx, finishPass = false) {
             const finishProfile = document.getElementById('sel-frame-finish-profile')?.value || 'chamfer';
             // Backward compatibility for projects/UI state created before the
             // shared six-profile selector was introduced.
-            const legacyProfileMap = { bevel:'chamfer', round:'roundover' };
+            const legacyProfileMap = { bevel:'chamfer', round:'bullnose', step:'waterfall', 'v-groove':'chamfer', roundover:'bullnose' };
             const toolProfile = legacyProfileMap[finishProfile] || finishProfile;
             const shapeFactor = camToolGetProfileWidthFactor(toolProfile,t);
             halfWidth = widthM / 2 + extra * shapeFactor;
