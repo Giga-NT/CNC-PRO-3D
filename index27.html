@@ -8192,7 +8192,7 @@ function camEdgeBuildMeshCutter(){
   const pairs=[];
   for(let i=0;i<edges.length;i++){
     const ns=edges[i].normals||[];
-    if(ns.length<2)throw new Error('Эта кромка является открытой границей сетки: для безопасного профилирования нужны две прилегающие поверхности.');
+    if(ns.length!==2)throw new Error(ns.length<2?'Эта кромка является открытой границей сетки: для безопасного профилирования нужны две прилегающие поверхности.':'У этой кромки неоднозначная топология (больше двух прилегающих граней). Выбери соседний участок.');
     let a=ns[0].clone().normalize(),b=ns[1].clone().normalize();
     if(i>0){
       const prev=pairs[i-1];
