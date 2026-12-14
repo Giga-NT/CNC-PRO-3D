@@ -8338,9 +8338,10 @@ function camEdgeSelect(value){
   document.getElementById('cam-edge-status').textContent='Выбрана реальная кромка '+sel.axis.toUpperCase()+' · '+sel.a+' / '+sel.b+' · длина '+(frame.length*1000).toFixed(1)+' мм. Компенсация фаски учтена.';
   document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.classList.toggle('active-tool',btn.dataset.camEdge===value));
 }
-function camEdgeBuildCutter(){
-  if(!stellaMesh||!camEdgeSelection)throw new Error('Сначала выбери кромку.');
-  const sel=camEdgeSelection, bounds=camEndGetBounds(), frame=camEdgeGetFrame(sel,bounds);
+function camEdgeBuildCutter(selectionOverride=null){
+  const sel=selectionOverride||camEdgeSelection;
+  if(!stellaMesh||!sel)throw new Error('Сначала выбери кромку.');
+  const bounds=camEndGetBounds(), frame=camEdgeGetFrame(sel,bounds);
   if(!(frame.length>1e-6))throw new Error('Длина выбранной кромки равна нулю.');
   const amount=readSlider('cam-edge-size',4)*0.001;
   const minDim=Math.min(bounds.max.x-bounds.min.x,bounds.max.y-bounds.min.y,bounds.max.z-bounds.min.z);
@@ -8486,6 +8487,23 @@ function camEdgeResolveAdjacentNormals(edge,pos,triCount){
   }
   return normals;
 }
+function camEdgeResolveOuterRectSelection(points,bounds){
+  if(!Array.isArray(points)||points.length<2||!bounds)return null;
+  const span={x:bounds.max.x-bounds.min.x,y:bounds.max.y-bounds.min.y,z:bounds.max.z-bounds.min.z};
+  const axes=['x','y','z'].sort((a,b)=>span[b]-span[a]);
+  const axis=axes[0],aAxis=axes[1],bAxis=axes[2];
+  const values=points.map(p=>p[axis]),lo=Math.min(...values),hi=Math.max(...values);
+  if(hi-lo<Math.max(0.002,span[axis]*0.015))return null;
+  const meanA=points.reduce((v,p)=>v+p[aAxis],0)/points.length;
+  const meanB=points.reduce((v,p)=>v+p[bAxis],0)/points.length;
+  const signA=Math.abs(meanA-bounds.max[aAxis])<=Math.abs(meanA-bounds.min[aAxis])?1:-1;
+  const signB=Math.abs(meanB-bounds.max[bAxis])<=Math.abs(meanB-bounds.min[bAxis])?1:-1;
+  const tolA=Math.max(0.0015,span[aAxis]*0.012),tolB=Math.max(0.0015,span[bAxis]*0.012);
+  if(points.some(p=>Math.abs(p[aAxis]-bounds[signA>0?'max':'min'][aAxis])>tolA||Math.abs(p[bAxis]-bounds[signB>0?'max':'min'][bAxis])>tolB))return null;
+  const err=Math.max(...points.map(p=>Math.hypot(p[aAxis]-meanA,p[bAxis]-meanB)));
+  if(err>Math.max(0.0015,Math.min(span[aAxis],span[bAxis])*0.012))return null;
+  return {axis,aAxis,bAxis,aSign:signA,bSign:signB,a:aAxis+(signA>0?'+':'-'),b:bAxis+(signB>0?'+':'-')};
+}
 function camEdgeBuildMeshCutter(){
   if(!stellaMesh)throw new Error('Нет активной стелы.');
   if(!Array.isArray(camEdgeMeshSelection)||!camEdgeMeshSelection.length)throw new Error('Сначала выбери кромку на модели.');
@@ -8496,6 +8514,8 @@ function camEdgeBuildMeshCutter(){
   if(!Array.isArray(section)||section.length<3)throw new Error('Некорректное сечение фрезы.');
   const ordered=camEdgeOrderMeshPath(camEdgeMeshSelection);
   const points=ordered.points, edges=ordered.edges, pos=stellaMesh.geometry.getAttribute('position');
+  const outerSelection=camEdgeResolveOuterRectSelection(points,camEndGetBounds());
+  if(outerSelection){log('[CAM EDGE] Наружная кромка: применяю штатный прямоугольный резец.');return camEdgeBuildCutter(outerSelection);}
   if(points.length<3)throw new Error('Для построения криволинейного резца нужно не менее трёх точек цепочки.');
   // A cut needs two real adjacent surface normals. Open mesh boundaries can
   // be highlighted, but are deliberately rejected until their missing side
@@ -8602,6 +8622,9 @@ function camEdgeBuildAnalyticCutter(){
   if(!capFaces.length)throw new Error('Не удалось триангулировать торец аналитической фрезы.');
   const curve=sel.segment.curve, curveLength=Math.max(curve.getLength(),amount*4);
   const divisions=Math.max(24,Math.min(180,Math.ceil(curveLength/Math.max(amount*0.28,0.0005))));
+  const outerSamples=Array.from({length:17},(_,i)=>camAnalyticEvaluateEdge(sel.segment,i/16,sel.z).point);
+  const outerSelection=camEdgeResolveOuterRectSelection(outerSamples,camEndGetBounds());
+  if(outerSelection){log('[CAM EDGE] Наружная аналитическая кромка: применяю штатный прямоугольный резец.');return camEdgeBuildCutter(outerSelection);}
   const faceIn=new THREE.Vector3(0,0,sel.side==='front'?1:-1);
   const inwardSign=model.contourClockwise?1:-1;
   const ringCount=divisions+1, ringSize=contour.length, positions=[], frames=[];
