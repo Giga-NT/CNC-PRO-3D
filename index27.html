@@ -4791,7 +4791,7 @@ function camToolGetProfileCurve(profile,steps=48){
     case 'pencil':
       // Pencil round: correct quarter-circle tangent to the top face,
       // followed by a straight vertical face. Radius occupies 22% of depth.
-      for(let i=0;i<=n;i++){const t=i/n,r=0.22,y=t*r;pts.push([1-r+Math.sqrt(Math.max(0,r*r-(y-r)*(y-r))),y]);}
+      for(let i=0;i<=n;i++){const t=i/n,r=0.22,y=t*r;pts.push([1-Math.sqrt(Math.max(0,r*r-(y-r)*(y-r))),y]);}
       pts.push([0.78,1]); break;
     case 'eased':
       // Small eased radius with the same correct tangent orientation as pencil.
