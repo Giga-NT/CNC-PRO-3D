@@ -2586,8 +2586,16 @@ function camAnalyticCaptureExtrudedProfile(shape, geometry, depth, geometryOffse
         type:curve.type || curve.constructor.name,
         curve:curve.clone(),
         pointAt(t){
-            const p=this.curve.getPoint(THREE.MathUtils.clamp(t,0,1));
-            return new THREE.Vector3(p.x+offsetX,p.y+offsetY,0);
+            const tt=THREE.MathUtils.clamp(t,0,1);
+            const p=this.curve.getPoint(tt);
+            const tangent=this.curve.getTangent(tt).normalize();
+            // ExtrudeGeometry bevels the front/back perimeter inward in XY.
+            // Keep the analytic edge on the actual planar face boundary.
+            const inwardSign=contourClockwise?1:-1;
+            const inwardX=tangent.y*inwardSign;
+            const inwardY=-tangent.x*inwardSign;
+            const inset=Number(bevelInfo.size)||0;
+            return new THREE.Vector3(p.x+offsetX+inwardX*inset,p.y+offsetY+inwardY*inset,0);
         },
         tangentAt(t){
             const v=this.curve.getTangent(THREE.MathUtils.clamp(t,0,1));
@@ -8547,7 +8555,7 @@ function camEdgeBuildAnalyticCutter(){
   if(!stellaMesh)throw new Error('Нет активной стелы.');
   const model=stellaMesh.userData?.cadAnalytic, sel=camEdgeAnalyticSelection;
   if(!model||model.schema!=='cnc-analytic-edge-v1'||!sel?.segment)throw new Error('Сначала выбери аналитическую кромку CAD.');
-  if(model.bevelEnabled&&model.bevelSize>1e-6)throw new Error('Первый этап аналитического резания пока работает без фаски заготовки. Установи фаску 0 мм; компенсацию фаски добавим следующим этапом.');
+  // Bevel compensation is included in the captured analytic edge coordinates.
   const amount=readSlider('cam-edge-size',4)*0.001;
   if(!(amount>0))throw new Error('Размер профиля должен быть больше нуля.');
   const profile=document.getElementById('cam-edge-profile').value;
