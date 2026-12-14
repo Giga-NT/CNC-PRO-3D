@@ -8882,6 +8882,22 @@ function camEdgePickAnalyticAtEvent(e){
   const frame=camAnalyticBuildSurfaceFrame(best.segment,bestT,best.side,best.z);
   document.getElementById('cam-edge-status').textContent='Выбрана '+best.segment.id+' · '+best.segment.type+' · '+best.side+' · касательная ('+[frame.tangent.x,frame.tangent.y,frame.tangent.z].map(v=>v.toFixed(3)).join(', ')+'). Аналитическая обработка доступна без фаски заготовки.';
 }
+function camEdgeIsOuterFaceEdge(edge,pos,bounds){
+  const face=camEndSelectedFace;
+  if(!face||!bounds)return true;
+  const axis=face[0],sign=face[1]==='+'?1:-1;
+  const u=axis==='x'?'y':'x',v=axis==='z'?'y':'z';
+  const read=i=>new THREE.Vector3(pos.getX(i),pos.getY(i),pos.getZ(i));
+  const a=read(edge.i0),b=read(edge.i1),eps=0.00015;
+  const plane=sign>0?bounds.max[axis]:bounds.min[axis];
+  if(Math.abs(a[axis]-plane)>eps||Math.abs(b[axis]-plane)>eps)return false;
+  const onU=(Math.abs(a[u]-(sign>0?bounds.max[u]:bounds.min[u]))<eps&&Math.abs(b[u]-(sign>0?bounds.max[u]:bounds.min[u]))<eps)
+    ||(Math.abs(a[u]-bounds.min[u])<eps&&Math.abs(b[u]-bounds.min[u])<eps)
+    ||(Math.abs(a[u]-bounds.max[u])<eps&&Math.abs(b[u]-bounds.max[u])<eps);
+  const onV=(Math.abs(a[v]-bounds.min[v])<eps&&Math.abs(b[v]-bounds.min[v])<eps)
+    ||(Math.abs(a[v]-bounds.max[v])<eps&&Math.abs(b[v]-bounds.max[v])<eps);
+  return onU||onV;
+}
 function camEdgePickMeshAtEvent(e){
   if(!stellaMesh||!camEdgeMeshPickMode)return;
   const rect=renderer.domElement.getBoundingClientRect();
@@ -8890,6 +8906,8 @@ function camEdgePickMeshAtEvent(e){
   const hits=raycaster.intersectObject(stellaMesh,false);
   if(!hits.length)return;
   const components=camEdgeGetFeatureComponents(stellaMesh);
+  stellaMesh.geometry.computeBoundingBox();
+  const pickBounds=stellaMesh.geometry.boundingBox;
   if(!components.length){
     document.getElementById('cam-edge-status').textContent='В сетке не найдены граничные или резкие рёбра. Возможно, модель сглажена/сварена в единую поверхность без характерных границ.';
     return;
@@ -8901,6 +8919,9 @@ function camEdgePickMeshAtEvent(e){
     return {x:rect.left+(v.x+1)*0.5*rect.width,y:rect.top+(1-v.y)*0.5*rect.height,z:v.z};
   };
   for(const comp of components)for(const edge of comp){
+    // When a face was selected in the end-milling panel, only accept the
+    // external perimeter of that face; ignore pocket-floor/internal rims.
+    if(!camEdgeIsOuterFaceEdge(edge,stellaMesh.geometry.attributes.position,pickBounds))continue;
     const a=project(stellaMesh.geometry.attributes.position.getX(edge.i0),stellaMesh.geometry.attributes.position.getY(edge.i0),stellaMesh.geometry.attributes.position.getZ(edge.i0));
     const b=project(stellaMesh.geometry.attributes.position.getX(edge.i1),stellaMesh.geometry.attributes.position.getY(edge.i1),stellaMesh.geometry.attributes.position.getZ(edge.i1));
     if(a.z>1&&b.z>1)continue;
@@ -8912,7 +8933,7 @@ function camEdgePickMeshAtEvent(e){
     if(d<bestD){bestD=d;best=comp;bestEdge=edge;}
   }
   if(!best||bestD>28){
-    document.getElementById('cam-edge-status').textContent='Рядом с курсором не найдено резкое ребро сетки. Приблизь модель и щёлкни ближе к кромке.';
+    document.getElementById('cam-edge-status').textContent=camEndSelectedFace?'На выбранной стороне не найдено наружное ребро периметра. Внутренние кромки ниши намеренно исключены.':'Рядом с курсором не найдено резкое ребро сетки. Приблизь модель и щёлкни ближе к кромке.';
     return;
   }
   // Reduce the clicked component to a local arc. Shift-click adds its segments
