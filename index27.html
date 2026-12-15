@@ -8210,22 +8210,23 @@ function camStripClearPreview(){
   if(camStripPreviewOutline){camStripPreviewOutline.parent?.remove(camStripPreviewOutline);camStripPreviewOutline.geometry.dispose();camStripPreviewOutline.material.dispose();camStripPreviewOutline=null;}
   if(camStripPreviewCutter){disposeCSGBrush(camStripPreviewCutter);camStripPreviewCutter=null;}
 }
-let camStripUndoDepth=null;
+const camStripUndoTokens=[];
 function camStripCancel(){
   const status=document.getElementById('cam-strip-status');
   const wasDrawing=camStripMode||camStripPoints.length>0;
   camStripMode=false;camStripPoints=[];
   document.getElementById('cam-strip-start')?.classList.remove('active-tool');
-  // If the most recent model edit was this strip cut, use the same geometry
-  // undo stack as contour primitives. Never undo an unrelated later edit.
-  if(camStripUndoDepth!==null&&undoStack.length===camStripUndoDepth+1){
+  // Each successful strip cut stores its exact undo snapshot. Repeated presses
+  // roll back strip cuts newest-first, but never consume an unrelated edit.
+  const latestToken=camStripUndoTokens[camStripUndoTokens.length-1];
+  if(latestToken&&undoStack[undoStack.length-1]===latestToken){
     document.getElementById('btn-undo')?.click();
-    camStripUndoDepth=null;
+    camStripUndoTokens.pop();
     camStripClearPreview();camStripEntityReady=false;
-    if(status)status.textContent='Последнее вырезание декоративной полосы отменено. Геометрия восстановлена.';
+    if(status)status.textContent='Последнее вырезание полосы отменено. Нажми «Отмена» ещё раз для предыдущей полосы.';
     return;
   }
-  if(camStripUndoDepth!==null&&undoStack.length!==camStripUndoDepth+1)camStripUndoDepth=null;
+  if(latestToken&&undoStack.indexOf(latestToken)<0)camStripUndoTokens.pop();
   camStripClearPreview();camStripEntityReady=false;
   if(status)status.textContent=wasDrawing?'Построение и превью полосы отменены.':'Полоса отменена. Можно задать её заново.';
 }
@@ -8487,12 +8488,12 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
     if(selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh)throw new Error('Инструмент пока работает только с основной стелой.');
     if(!camStripEntityReady||!camStripPreviewCutter)throw new Error('Сначала нажми «Построить превью» и настрой созданную полосу.');
     cutter=camStripPreviewCutter;camStripPreviewCutter=null;camStripEntityReady=false;button.disabled=true;
-    const undoDepthBefore=undoStack.length;
     const ok=await runCSG([cutter],'Декоративная полоса — U/V канал',()=>{
-      camStripUndoDepth=undoDepthBefore;
-      camStripReset('Канал вырезан. Кнопка «Отмена» вернёт модель до этого вырезания.');
+      const snapshot=undoStack[undoStack.length-1];
+      if(snapshot)camStripUndoTokens.push(snapshot);
+      camStripReset('Канал вырезан. Кнопка «Отмена» отменяет полосы по одной, начиная с последней.');
     },SUBTRACTION,null,true);
-    if(!ok){camStripUndoDepth=null;document.getElementById('cam-strip-status').textContent='Boolean не выполнен; смотри [CSG DIAG] в консоли.';}
+    if(!ok){document.getElementById('cam-strip-status').textContent='Boolean не выполнен; смотри [CSG DIAG] в консоли.';}
   }catch(e){if(cutter)disposeCSGBrush(cutter);document.getElementById('cam-strip-status').textContent='Ошибка Boolean: '+e.message;log('[CAM STRIP ERROR] '+(e.stack||e.message));}
   finally{button.disabled=false;}
 });
