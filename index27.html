@@ -1686,7 +1686,7 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 // Keep mouse-wheel zoom gradual and prevent the camera from crossing the model
 // or moving so far away that the workpiece becomes difficult to recover.
-controls.zoomSpeed = 0.45;
+controls.zoomSpeed = 0.7;
 controls.minDistance = 0.35;
 controls.maxDistance = 40;
 controls.zoomToCursor = false;
@@ -1707,10 +1707,10 @@ function updateOrbitZoomLimits(recenterTarget = false) {
         controls.target.copy(sphere.center);
         camera.position.copy(sphere.center).add(viewOffset);
     }
-    // OrbitControls measures distance from its target. Include any offset
-    // between that target and the stock's center so zoom cannot enter the stock.
+    // Allow close inspection while keeping the camera outside the central
+    // portion of the stock. The previous 1.06x sphere limit kept the view too far away.
     const targetToStock = controls.target.distanceTo(sphere.center);
-    controls.minDistance = Math.max(0.06, targetToStock + radius * 1.06);
+    controls.minDistance = Math.max(0.015, targetToStock + radius * 0.38);
     controls.maxDistance = Math.max(40, radius * 60);
 
     // Keep near/far clipping proportional to the actual model size.
@@ -1720,7 +1720,7 @@ function updateOrbitZoomLimits(recenterTarget = false) {
 
     const offset = camera.position.clone().sub(controls.target);
     if (offset.lengthSq() < 1e-8) offset.set(1, 0.7, 1);
-    if (offset.length() < controls.minDistance * 1.02) {
+    if (offset.length() < controls.minDistance * 1.005) {
         offset.setLength(controls.minDistance * 1.02);
         camera.position.copy(controls.target).add(offset);
     }
