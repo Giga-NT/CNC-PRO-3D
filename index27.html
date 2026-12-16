@@ -8500,6 +8500,8 @@ function camStripGetDefinition(){
     coordinateSystem:'stella-local-origin',
     stockSizeMm:size.toArray().map(v=>+(v*1000).toFixed(4)),
     side,profile,
+    mirror:!!document.getElementById('cam-strip-mirror')?.checked,
+    mirrorAxis:document.getElementById('cam-strip-mirror-axis')?.value||'x',
     points:camStripPoints.map(p=>({x:+(p.x*1000).toFixed(4),y:+(p.y*1000).toFixed(4),z:+(p.z*1000).toFixed(4)})),
     parameters
   };
@@ -8531,9 +8533,11 @@ function camStripLoadDefinition(){
       if(!Number.isFinite(value))throw new Error('В сохранённых параметрах отсутствует корректное значение '+id+'.');
       document.getElementById(id).value=String(value);
     }
-    if(!['front','back'].includes(data.side)||!['u','v'].includes(data.profile))throw new Error('Неизвестная сторона или тип сечения.');
+    if(!['front','back'].includes(data.side)||!['u','v','square'].includes(data.profile))throw new Error('Неизвестная сторона или тип сечения.');
     document.getElementById('cam-strip-side').value=data.side;
     document.getElementById('cam-strip-profile').value=data.profile;
+    document.getElementById('cam-strip-mirror').checked=!!data.mirror;
+    document.getElementById('cam-strip-mirror-axis').value=['x','y'].includes(data.mirrorAxis)?data.mirrorAxis:'x';
     camStripPoints=data.points.map((p,i)=>{
       const x=Number(p.x),y=Number(p.y),z=Number(p.z);
       if(![x,y,z].every(Number.isFinite))throw new Error('Некорректные координаты точки '+(i+1)+'.');
@@ -8553,20 +8557,57 @@ document.getElementById('cam-strip-copy-params')?.addEventListener('click',camSt
 document.getElementById('cam-strip-load-params')?.addEventListener('click',camStripLoadDefinition);
 
 document.getElementById('cam-strip-preview')?.addEventListener('click',camStripRenderPreview);
+function camStripAskCutMode(){
+  return new Promise(resolve=>{
+    const overlay=document.createElement('div');
+    overlay.id='cam-strip-cut-choice';
+    overlay.style.cssText='position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.68);';
+    const panel=document.createElement('div');
+    panel.style.cssText='width:min(420px,100%);padding:20px;border:1px solid #596579;border-radius:12px;background:#202733;color:#fff;box-shadow:0 18px 60px rgba(0,0,0,.5);font:14px/1.45 Arial,sans-serif;';
+    panel.innerHTML='<div style="font-size:18px;font-weight:700;margin-bottom:8px">Зеркальная декоративная полоса</div><div style="color:#cbd5e1;margin-bottom:16px">Что вырезать в камне?</div><div style="display:grid;gap:9px"><button type="button" data-choice="both" style="padding:11px;border:0;border-radius:7px;background:#26845c;color:white;font-weight:700">Вырезать оба шва</button><button type="button" data-choice="first" style="padding:11px;border:1px solid #64748b;border-radius:7px;background:#344154;color:white">Только исходный шов</button><button type="button" data-choice="mirror" style="padding:11px;border:1px solid #64748b;border-radius:7px;background:#344154;color:white">Только зеркальный шов</button><button type="button" data-choice="cancel" style="padding:9px;border:0;background:transparent;color:#cbd5e1">Не вырезать</button></div>';
+    overlay.appendChild(panel);
+    const finish=value=>{overlay.remove();resolve(value);};
+    panel.querySelectorAll('[data-choice]').forEach(button=>button.addEventListener('click',()=>finish(button.dataset.choice)));
+    overlay.addEventListener('click',e=>{if(e.target===overlay)finish(null);});
+    const onKey=e=>{if(e.key==='Escape'){document.removeEventListener('keydown',onKey,true);finish(null);}};
+    document.addEventListener('keydown',onKey,true);
+    const originalFinish=finish;
+    const wrappedFinish=value=>{document.removeEventListener('keydown',onKey,true);originalFinish(value);};
+    panel.querySelectorAll('[data-choice]').forEach(button=>button.onclick=()=>wrappedFinish(button.dataset.choice));
+    overlay.addEventListener('click',e=>{if(e.target===overlay)wrappedFinish(null);});
+    document.body.appendChild(overlay);
+  });
+}
 document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
-  let cutter=null;const button=document.getElementById('cam-strip-cut');
+  let cutters=[];const button=document.getElementById('cam-strip-cut');
   try{
     if(!csgAvailable)throw new Error('CSG-модуль не загружен.');
     if(selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh)throw new Error('Инструмент пока работает только с основной стелой.');
     if(!camStripEntityReady||!camStripPreviewCutter)throw new Error('Сначала нажми «Построить превью» и настрой созданную полосу.');
-    cutter=camStripPreviewCutter;camStripPreviewCutter=null;const cutters=[cutter];if(camStripPreviewMirrorCutter){cutters.push(camStripPreviewMirrorCutter);camStripPreviewMirrorCutter=null;}camStripEntityReady=false;button.disabled=true;
-    const ok=await runCSG(cutters,'Декоративный канал / квадратный шов'+(cutters.length>1?' + зеркало':''),()=>{
+    let choice='first';
+    if(camStripPreviewMirrorCutter)choice=await camStripAskCutMode();
+    if(!choice||choice==='cancel')return;
+    const first=camStripPreviewCutter,mirror=camStripPreviewMirrorCutter;
+    if(choice==='both')cutters=[first,mirror];
+    else if(choice==='mirror')cutters=[mirror];
+    else cutters=[first];
+    if(!cutters.every(Boolean))throw new Error('Не удалось определить выбранный резец.');
+    if(!cutters.includes(first)&&first)disposeCSGBrush(first);
+    if(mirror&&!cutters.includes(mirror))disposeCSGBrush(mirror);
+    camStripPreviewCutter=null;camStripPreviewMirrorCutter=null;camStripEntityReady=false;
+    // Remove only the translucent preview meshes; the selected CSG brushes
+    // must remain alive until runCSG has consumed them.
+    if(camStripPreview){camStripPreview.parent?.remove(camStripPreview);camStripPreview.geometry.dispose();camStripPreview.material.dispose();camStripPreview=null;}
+    if(camStripPreviewMirror){camStripPreviewMirror.parent?.remove(camStripPreviewMirror);camStripPreviewMirror.geometry.dispose();camStripPreviewMirror.material.dispose();camStripPreviewMirror=null;}
+    button.disabled=true;
+    const label=choice==='both'?'Два декоративных шва':choice==='mirror'?'Зеркальный декоративный шов':'Декоративный шов';
+    const ok=await runCSG(cutters,label,()=>{
       const snapshot=undoStack[undoStack.length-1];
       if(snapshot)camStripUndoTokens.push(snapshot);
-      camStripReset('Канал вырезан. Кнопка «Отмена» отменяет полосы по одной, начиная с последней.');
+      camStripReset('Канал вырезан. Кнопка «Отмена» отменяет операцию.');
     },SUBTRACTION,null,true);
-    if(!ok){document.getElementById('cam-strip-status').textContent='Boolean не выполнен; смотри [CSG DIAG] в консоли.';}
-  }catch(e){if(cutter)disposeCSGBrush(cutter);document.getElementById('cam-strip-status').textContent='Ошибка Boolean: '+e.message;log('[CAM STRIP ERROR] '+(e.stack||e.message));}
+    if(!ok)document.getElementById('cam-strip-status').textContent='Boolean не выполнен; смотри [CSG DIAG] в консоли.';
+  }catch(e){cutters.forEach(disposeCSGBrush);document.getElementById('cam-strip-status').textContent='Ошибка Boolean: '+e.message;log('[CAM STRIP ERROR] '+(e.stack||e.message));}
   finally{button.disabled=false;}
 });
 let camStripPreviewActive=false;
