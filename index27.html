@@ -529,7 +529,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         <label>Толщина: <span class="val" id="val-d">0.12</span> м</label>
         <input type="range" id="inp-depth" min="0.05" max="0.3" step="0.01" value="0.12">
         <label>Радиус кромки: <span class="val" id="val-bevel">0.02</span> м</label>
-        <input type="range" id="inp-bevel" min="0.0" max="0.08" step="0.0025" value="0.02">
+        <input type="range" id="inp-bevel" min="0.0" max="0.10" step="0.0025" value="0.05">
         <div class="checkbox-row">
             <label><input type="checkbox" id="chk-show-dim"> Показать 3D-размеры</label>
         </div>
@@ -937,8 +937,8 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
                     <option value="double-bullnose">Double Bullnose — двойной радиус</option></select>
             <div class="draw-instructions">Профиль повторяет весь замкнутый контур выреза, включая окружности, кривые и внутренние отверстия.</div>
         </div>
-        <label id="lbl-cut-bevel-size">Размер фасонного профиля / глубина второго прохода: <span class="val" id="val-cut-bevel">3.0</span> мм</label>
-        <input type="range" id="inp-cut-bevel" min="0.2" max="15" step="0.1" value="3">
+        <label id="lbl-cut-bevel-size">Размер фасонного профиля / глубина второго прохода: <span class="val" id="val-cut-bevel">50.0</span> мм</label>
+        <input type="range" id="inp-cut-bevel" min="0.2" max="50" step="0.5" value="50">
 
         <div id="cut-z-hint">—</div>
 
@@ -1546,7 +1546,7 @@ const params = {
     height: 1.4,
     width: 0.8,
     depth: 0.12,
-    bevel: 0.02,
+    bevel: 0.05,
     topShape: 'flat',
     material: 'granite_black',
     profileDepth: 0.12
