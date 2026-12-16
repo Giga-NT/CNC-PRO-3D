@@ -1138,10 +1138,12 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         <option value="double-bullnose">Double Bullnose — двойное скругление</option>
       </select>
       <label>Размер профиля, мм <span class="val" id="cam-edge-size-val">4</span></label>
-      <input type="range" id="cam-edge-size" min="0.5" max="20" step="0.5" value="4">
+      <input type="range" id="cam-edge-size" min="0.5" max="50" step="0.5" value="4">
       <div class="btn-row" style="margin-top:7px">
         <button type="button" id="cam-edge-preview" class="primary">Показать объём обработки</button>
         <button type="button" id="cam-edge-cut" class="danger">Обработать кромку</button>
+        <button type="button" id="cam-edge-undo">↶ Отмена</button>
+        <button type="button" id="cam-edge-reset">Сбросить</button>
       </div>
       <div class="draw-instructions">Выбор прямых кромок рассчитан на плоскую прямоугольную стелу; координаты компенсируют фаску. Превью показывает только фактическое пересечение резца с материалом. Арочные и произвольные контуры пока требуют отдельного выбора по реальной сетке — габаритные прямоугольники для них не используются. Это геометрическая Boolean-операция, не G-code.</div>
     </div>
@@ -1192,7 +1194,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
           <option value="double-bullnose">Double Bullnose — двойное скругление</option>
         </select>
         <label>Размер профиля кромки, мм <span class="val" id="cam-end-bevel-size-val">4</span></label>
-        <input type="range" id="cam-end-bevel-size" min="0.5" max="20" step="0.5" value="4">
+        <input type="range" id="cam-end-bevel-size" min="0.5" max="50" step="0.5" value="4">
       </div>
       <label>Диаметр фрезы, мм <span class="val" id="cam-end-diameter-val">6</span></label>
       <input type="range" id="cam-end-diameter" min="1" max="30" step="0.5" value="6">
@@ -1203,6 +1205,8 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <div class="btn-row" style="margin-top:7px">
         <button type="button" id="cam-end-preview" class="primary">〰 Показать проходы фрезы</button>
         <button type="button" id="cam-end-cut" class="danger">⛏ Обработать плоскость и кромку</button>
+        <button type="button" id="cam-end-undo">↶ Отмена</button>
+        <button type="button" id="cam-end-reset">Сбросить</button>
       </div>
       <div id="cam-end-path-status" class="draw-instructions">Траектория не построена.</div>
       <button type="button" id="cam-end-export" class="primary" style="width:100%;margin-top:6px">💾 Скачать обработанную модель GLB</button>
@@ -7899,6 +7903,35 @@ document.getElementById('chk-raycast').addEventListener('change', e => {
 const camZoneState = { mode:'disabled', faces:new Set(), history:[], overlay:null, drawing:false, points:[], pointerId:null, controlsWasEnabled:true };
 
 let camEndSelectedFace=null, camEndFaceOverlay=null, camEndPathObject=null;
+const camEndUndoTokens=[], camEdgeUndoTokens=[];
+function camProfileUndo(tokens,statusId,label){
+  const status=document.getElementById(statusId), latest=tokens[tokens.length-1];
+  if(latest&&undoStack[undoStack.length-1]===latest){
+    document.getElementById('btn-undo')?.click();tokens.pop();
+    if(status)status.textContent=label+' отменена. Можно отменить предыдущую операцию.';
+    return;
+  }
+  if(latest&&undoStack.indexOf(latest)<0)tokens.pop();
+  if(status)status.textContent='Нет последней операции этого инструмента для отмены.';
+}
+function camEndReset(){
+  camEndClearVisuals();camEndSelectedFace=null;
+  document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.remove('active-tool'));
+  const defaults={'cam-end-scale':'100','cam-end-margin-u0':'0','cam-end-margin-u1':'0','cam-end-margin-v0':'0','cam-end-margin-v1':'0','cam-end-profile':'chamfer','cam-end-bevel-size':'4','cam-end-diameter':'6','cam-end-depth':'1','cam-end-overlap':'40'};
+  Object.entries(defaults).forEach(([id,value])=>{const el=document.getElementById(id);if(el)el.value=value;});
+  document.getElementById('cam-end-with-bevel').checked=true;
+  document.getElementById('cam-end-profile-options').style.display='block';
+  [['cam-end-scale','cam-end-scale-val'],['cam-end-bevel-size','cam-end-bevel-size-val'],['cam-end-diameter','cam-end-diameter-val'],['cam-end-depth','cam-end-depth-val'],['cam-end-overlap','cam-end-overlap-val']].forEach(([id,out])=>{const el=document.getElementById(id),label=document.getElementById(out);if(el&&label)label.textContent=el.value;});
+  document.getElementById('cam-end-face-status').textContent='Выбор торца сброшен.';
+  document.getElementById('cam-end-path-status').textContent='Настройки и превью сброшены.';
+}
+function camEdgeReset(){
+  camEdgeClearSelection('Выбор кромки сброшен.');
+  camEdgeClearPreview();
+  const profile=document.getElementById('cam-edge-profile'),size=document.getElementById('cam-edge-size');
+  if(profile)profile.value='chamfer';if(size)size.value='4';
+  document.getElementById('cam-edge-size-val').textContent='4';
+}
 const camEndFaceNames={'x-':'−X · левый торец','x+':'+X · правый торец','y-':'−Y · нижний торец','y+':'+Y · верхний торец','z-':'−Z · задний торец','z+':'+Z · передний торец'};
 function camEndClearVisuals(){
   if(camEndFaceOverlay){camEndFaceOverlay.parent?.remove(camEndFaceOverlay);camEndFaceOverlay.geometry.dispose();camEndFaceOverlay.material.dispose();camEndFaceOverlay=null;}
@@ -8195,6 +8228,7 @@ async function camEndApplyCut(){
       status.textContent='Готово: снят слой '+(depth*1000).toFixed(2)+' мм. Размер модели теперь '+afterSize.toArray().map(v=>(v*1000).toFixed(1)).join(' × ')+' мм.';
       log('[CAM END MILL] SUCCESS: resultSizeMm='+JSON.stringify(afterSize.toArray().map(v=>+(v*1000).toFixed(3))));
     },SUBTRACTION,null,true);
+    if(ok){const snapshot=undoStack[undoStack.length-1];if(snapshot)camEndUndoTokens.push(snapshot);}
     if(!ok)status.textContent='Вычитание не выполнено. Исходная геометрия сохранена; проверь, что модель замкнутая и прямоугольная.';
   }finally{button.disabled=false;}
 }
@@ -8990,6 +9024,7 @@ async function camEdgeApplyCut(){
       // to select another untouched edge.
       camEdgeClearSelection('Готово: профиль сформирован. Можно вращать модель ЛКМ или снова нажать «Выбрать аналитическую кромку».');
     },SUBTRACTION,null,true);
+    if(ok){const snapshot=undoStack[undoStack.length-1];if(snapshot)camEdgeUndoTokens.push(snapshot);}
     if(!ok){
       camEdgeMeshPickMode=false;
       document.getElementById('cam-edge-pick-mesh')?.classList.remove('active-tool');
@@ -9264,6 +9299,10 @@ document.getElementById('cam-end-profile-options').style.display=document.getEle
 document.getElementById('cam-end-bevel-size').addEventListener('input',e=>document.getElementById('cam-end-bevel-size-val').textContent=e.target.value);
 document.getElementById('cam-edge-preview').addEventListener('click',camEdgeShowPreview);
 document.getElementById('cam-edge-cut').addEventListener('click',()=>camEdgeApplyCut());
+document.getElementById('cam-edge-undo').addEventListener('click',()=>camProfileUndo(camEdgeUndoTokens,'cam-edge-status','Последняя обработка кромки'));
+document.getElementById('cam-edge-reset').addEventListener('click',camEdgeReset);
+document.getElementById('cam-end-undo').addEventListener('click',()=>camProfileUndo(camEndUndoTokens,'cam-end-path-status','Последняя обработка торца'));
+document.getElementById('cam-end-reset').addEventListener('click',camEndReset);
 
 
 const camZoneCanvas = renderer.domElement;
