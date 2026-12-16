@@ -2174,10 +2174,10 @@ function replaceStellaFromBrush(resultBrush) {
     }
 
     const previousStella = stellaMesh;
-    // Keep the native CAD curves after Boolean replacement. The evaluated
-    // triangle mesh changes, but untouched analytic profile edges remain the
-    // authoritative source for selecting the next edge.
-    const analyticMetadata = previousStella?.userData?.cadAnalytic || null;
+    // Boolean replacement changes the actual stock boundary. The original
+    // analytic outline is no longer guaranteed to match the resulting mesh,
+    // so never carry its pre-cut coordinates onto the replacement geometry.
+    // Face overlays/toolpaths will fall back to the replacement mesh bounds.
     const wasSelected = selectedAssemblyTarget === previousStella ||
         (transformControl.object === previousStella);
     // Detach unconditionally before replacing a primary mesh; this also clears stale
@@ -2190,7 +2190,6 @@ function replaceStellaFromBrush(resultBrush) {
     }
 
     stellaMesh = new THREE.Mesh(newGeometry, getCSGMaterials());
-    if (analyticMetadata) stellaMesh.userData.cadAnalytic = analyticMetadata;
     stellaMesh.castShadow = true;
     stellaMesh.receiveShadow = true;
     scene.add(stellaMesh);
@@ -5215,6 +5214,16 @@ function buildNormalContourFinishGeometry(depth, pointsPx, holesPx = []) {
     geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
     const attr=geo.getAttribute('position');
     for(let i=0;i<attr.count;i++) if(!Number.isFinite(attr.getX(i))||!Number.isFinite(attr.getY(i))||!Number.isFinite(attr.getZ(i))){geo.dispose();throw new Error('Фасонная фреза содержит некорректные координаты');}
+    // The rough cutter is recentered around its contour bounds before being
+    // placed at (cx, cy). The finish cutter must use the exact same local origin;
+    // otherwise its absolute canvas coordinates are added to (cx, cy) twice.
+    geo.computeBoundingBox();
+    const finishBounds=geo.boundingBox;
+    geo.translate(
+        -(finishBounds.min.x+finishBounds.max.x)/2,
+        -(finishBounds.min.y+finishBounds.max.y)/2,
+        0
+    );
     geo.computeVertexNormals(); geo.computeBoundingBox(); geo.computeBoundingSphere(); geo.clearGroups(); geo.addGroup(0,attr.count,0);
     return {geometry:geo,depth:finishDepth};
 }
