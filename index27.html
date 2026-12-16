@@ -8566,15 +8566,18 @@ function camStripAskCutMode(){
     panel.style.cssText='width:min(420px,100%);padding:20px;border:1px solid #596579;border-radius:12px;background:#202733;color:#fff;box-shadow:0 18px 60px rgba(0,0,0,.5);font:14px/1.45 Arial,sans-serif;';
     panel.innerHTML='<div style="font-size:18px;font-weight:700;margin-bottom:8px">Зеркальная декоративная полоса</div><div style="color:#cbd5e1;margin-bottom:16px">Что вырезать в камне?</div><div style="display:grid;gap:9px"><button type="button" data-choice="both" style="padding:11px;border:0;border-radius:7px;background:#26845c;color:white;font-weight:700">Вырезать оба шва</button><button type="button" data-choice="first" style="padding:11px;border:1px solid #64748b;border-radius:7px;background:#344154;color:white">Только исходный шов</button><button type="button" data-choice="mirror" style="padding:11px;border:1px solid #64748b;border-radius:7px;background:#344154;color:white">Только зеркальный шов</button><button type="button" data-choice="cancel" style="padding:9px;border:0;background:transparent;color:#cbd5e1">Не вырезать</button></div>';
     overlay.appendChild(panel);
-    const finish=value=>{overlay.remove();resolve(value);};
+    let settled=false;
+    const finish=value=>{
+      if(settled)return;
+      settled=true;
+      document.removeEventListener('keydown',onKey,true);
+      overlay.remove();
+      resolve(value);
+    };
+    const onKey=e=>{if(e.key==='Escape'){e.preventDefault();finish(null);}};
     panel.querySelectorAll('[data-choice]').forEach(button=>button.addEventListener('click',()=>finish(button.dataset.choice)));
     overlay.addEventListener('click',e=>{if(e.target===overlay)finish(null);});
-    const onKey=e=>{if(e.key==='Escape'){document.removeEventListener('keydown',onKey,true);finish(null);}};
     document.addEventListener('keydown',onKey,true);
-    const originalFinish=finish;
-    const wrappedFinish=value=>{document.removeEventListener('keydown',onKey,true);originalFinish(value);};
-    panel.querySelectorAll('[data-choice]').forEach(button=>button.onclick=()=>wrappedFinish(button.dataset.choice));
-    overlay.addEventListener('click',e=>{if(e.target===overlay)wrappedFinish(null);});
     document.body.appendChild(overlay);
   });
 }
