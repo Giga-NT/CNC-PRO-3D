@@ -2684,9 +2684,10 @@ function camAnalyticBuildSurfaceFrame(edge,t,side,z){
 
 function createStella() {
     log(`createStella: ${params.topShape}`);
-    const editingItem = !creatingAdditionalStella && selectedAssemblyTarget && selectedAssemblyTarget !== stellaMesh
+    const editingItem = !creatingAdditionalStella && selectedAssemblyTarget
         ? assemblyItems.find(item => item.root === selectedAssemblyTarget && item.isStella) : null;
-    if (!creatingAdditionalStella && !editingItem) removeCurrentModel();
+    const editingPrimary = !creatingAdditionalStella && selectedAssemblyTarget === stellaMesh && !!stellaMesh;
+    if (!creatingAdditionalStella && !editingItem && !editingPrimary) removeCurrentModel();
 
     const shape = createStellaShape();
     // Радиус кромки ограничиваем геометрически: фаски с обеих сторон
@@ -2730,11 +2731,13 @@ function createStella() {
     newStella.userData.stellaParams = { ...params };
     newStella.castShadow = true;
     newStella.receiveShadow = true;
-    if (editingItem) {
-        const old = editingItem.root;
+    if (editingItem || editingPrimary) {
+        const old = editingItem ? editingItem.root : stellaMesh;
         newStella.position.copy(old.position); newStella.rotation.copy(old.rotation); newStella.scale.copy(old.scale);
         scene.remove(old); if (old.geometry) old.geometry.dispose();
-        editingItem.root = newStella; scene.add(newStella);
+        if (editingItem) editingItem.root = newStella;
+        else stellaMesh = newStella;
+        scene.add(newStella);
         selectedAssemblyTarget = newStella; syncTransformControlTarget(newStella); renderAssemblyList();
     } else if (creatingAdditionalStella) {
         geometry.computeBoundingBox();
@@ -6666,9 +6669,11 @@ function registerPrimaryAssemblyModel(mesh) {
         id: mesh.userData.assemblyItemId || assemblyIdCounter++,
         name: 'Основная CAD-модель',
         root: mesh,
-        isPrimary: true
+        isPrimary: true,
+        isStella: true
     };
     mesh.userData.assemblyItemId = item.id;
+    mesh.userData.stellaParams = { ...params };
     assemblyItems.push(item);
     selectedAssemblyIds.clear();
     selectedAssemblyIds.add(item.id);
@@ -7001,6 +7006,9 @@ function getAssemblyExportTarget() {
     const exportRoot = new THREE.Group();
     exportRoot.name = 'CNC PRO 3D — export';
     if (stellaMesh) exportRoot.add(stellaMesh.clone(true));
+    assemblyItems.filter(item => item.isStella && item.root && item.root !== stellaMesh).forEach(item => {
+        exportRoot.add(item.root.clone(true));
+    });
     assemblyRoot.children.forEach(child => exportRoot.add(child.clone(true)));
     if (!stellaMesh && !assemblyRoot.children.length && importedGroup) exportRoot.add(importedGroup.clone(true));
     return exportRoot.children.length ? exportRoot : null;
