@@ -8560,7 +8560,7 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
     if(selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh)throw new Error('Инструмент пока работает только с основной стелой.');
     if(!camStripEntityReady||!camStripPreviewCutter)throw new Error('Сначала нажми «Построить превью» и настрой созданную полосу.');
     cutter=camStripPreviewCutter;camStripPreviewCutter=null;const cutters=[cutter];if(camStripPreviewMirrorCutter){cutters.push(camStripPreviewMirrorCutter);camStripPreviewMirrorCutter=null;}camStripEntityReady=false;button.disabled=true;
-    const ok=await runCSG(cutters,'Декоративный канал / квадратный шов'+(cutters.length>1+' + зеркало':''),()=>{
+    const ok=await runCSG(cutters,'Декоративный канал / квадратный шов'+(cutters.length>1?' + зеркало':''),()=>{
       const snapshot=undoStack[undoStack.length-1];
       if(snapshot)camStripUndoTokens.push(snapshot);
       camStripReset('Канал вырезан. Кнопка «Отмена» отменяет полосы по одной, начиная с последней.');
