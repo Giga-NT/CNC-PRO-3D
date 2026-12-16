@@ -1240,7 +1240,10 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
       <label>Смещение Y, мм</label><input id="cam-strip-offset-y" type="number" step="1" value="0">
       <label>Поворот в плоскости, °</label><input id="cam-strip-rotation" type="number" step="1" value="0">
       <label>Сечение канала</label>
-      <select id="cam-strip-profile"><option value="u">U — округлое</option><option value="v">V — угловое</option></select>
+      <select id="cam-strip-profile"><option value="u">U — округлое</option><option value="v">V — угловое</option><option value="square">Квадратное — прямой шов</option></select>
+      <div class="checkbox-row"><label><input type="checkbox" id="cam-strip-mirror"> Зеркально продублировать шов</label></div>
+      <label>Ось зеркала</label>
+      <select id="cam-strip-mirror-axis"><option value="x">По вертикальной оси (лево / право)</option><option value="y">По горизонтальной оси (верх / низ)</option></select>
       <div class="btn-row">
         <button type="button" id="cam-strip-preview" class="primary" style="flex:1">Построить превью</button>
         <button type="button" id="cam-strip-cut" class="danger" style="flex:1">Вырезать в камне</button>
@@ -8247,11 +8250,13 @@ document.getElementById('cam-end-export').addEventListener('click',()=>document.
 /* ============================================================
    CAM DECORATIVE STRIP — three-point quadratic recessed channel
    ============================================================ */
-let camStripMode=false, camStripPoints=[], camStripPreview=null, camStripPreviewCutter=null, camStripPreviewOutline=null, camStripEntityReady=false;
+let camStripMode=false, camStripPoints=[], camStripPreview=null, camStripPreviewCutter=null, camStripPreviewMirror=null, camStripPreviewMirrorCutter=null, camStripPreviewOutline=null, camStripEntityReady=false;
 function camStripClearPreview(){
   if(camStripPreview){camStripPreview.parent?.remove(camStripPreview);camStripPreview.geometry.dispose();camStripPreview.material.dispose();camStripPreview=null;}
   if(camStripPreviewOutline){camStripPreviewOutline.parent?.remove(camStripPreviewOutline);camStripPreviewOutline.geometry.dispose();camStripPreviewOutline.material.dispose();camStripPreviewOutline=null;}
   if(camStripPreviewCutter){disposeCSGBrush(camStripPreviewCutter);camStripPreviewCutter=null;}
+  if(camStripPreviewMirror){camStripPreviewMirror.parent?.remove(camStripPreviewMirror);camStripPreviewMirror.geometry.dispose();camStripPreviewMirror.material.dispose();camStripPreviewMirror=null;}
+  if(camStripPreviewMirrorCutter){disposeCSGBrush(camStripPreviewMirrorCutter);camStripPreviewMirrorCutter=null;}
 }
 const camStripUndoTokens=[];
 function camStripCancel(){
@@ -8334,9 +8339,15 @@ function camStripBuild(){
   // Build one simple, non-degenerate closed section. Do not duplicate the
   // two surface-lip vertices: duplicate ring vertices make the cutter
   // non-manifold and can cause the Boolean evaluator to silently miss the cut.
-  const cross=[[-0.5,-2],[0.5,-2],[0.5,0]];
-  for(let i=sections.length-2;i>0;i--)cross.push([sections[i][0],sections[i][1]]);
-  cross.push([-0.5,0]);
+  const cross=[];
+  if(profile==='square'){
+    // Open rectangular groove: vertical walls and a flat bottom.
+    cross.push([-0.5,-2],[0.5,-2],[0.5,0],[0.5,1],[-0.5,1],[-0.5,0]);
+  }else{
+    cross.push([-0.5,-2],[0.5,-2],[0.5,0]);
+    for(let i=sections.length-2;i>0;i--)cross.push([sections[i][0],sections[i][1]]);
+    cross.push([-0.5,0]);
+  }
   // Reject accidental self-intersections / collapsed sections before CSG.
   if(cross.length<4||cross.some((p,i)=>Math.hypot(p[0]-cross[(i+1)%cross.length][0],p[1]-cross[(i+1)%cross.length][1])<1e-8)){
     throw new Error('Не удалось построить замкнутое сечение канавки.');
@@ -8380,13 +8391,27 @@ function camStripBuild(){
     geo.setIndex(indices);geo.computeVertexNormals();
   }
   const cutter=new Brush(normalizeForCSG(geo,2));cutter.material=getCSGMaterials();cutter.position.copy(stellaMesh.position);cutter.quaternion.copy(stellaMesh.quaternion);cutter.scale.copy(stellaMesh.scale);cutter.updateMatrixWorld(true);
+  let mirrorCutter=null;
+  if(document.getElementById('cam-strip-mirror')?.checked){
+    const axis=document.getElementById('cam-strip-mirror-axis')?.value||'x';
+    const mirrorGeo=geo.clone(),mp=mirrorGeo.getAttribute('position');
+    const mirrorCenter=axis==='x'?(bounds.min.x+bounds.max.x)/2:(bounds.min.y+bounds.max.y)/2;
+    for(let i=0;i<mp.count;i++){
+      const v=axis==='x'?mp.getX(i):mp.getY(i);
+      if(axis==='x')mp.setX(i,2*mirrorCenter-v);else mp.setY(i,2*mirrorCenter-v);
+    }
+    mp.needsUpdate=true;mirrorGeo.computeVertexNormals();mirrorGeo.computeBoundingBox();mirrorGeo.computeBoundingSphere();
+    mirrorCutter=new Brush(normalizeForCSG(mirrorGeo,2));mirrorCutter.material=getCSGMaterials();mirrorCutter.position.copy(stellaMesh.position);mirrorCutter.quaternion.copy(stellaMesh.quaternion);mirrorCutter.scale.copy(stellaMesh.scale);mirrorCutter.updateMatrixWorld(true);
+    mirrorGeo.dispose();
+  }
   geo.dispose();
   const targetBounds=new THREE.Box3().setFromObject(stellaMesh);
   const cutterBounds=new THREE.Box3().setFromObject(cutter);
   const overlaps=targetBounds.intersectsBox(cutterBounds);
   log('[CAM STRIP] profile='+profile+'; side='+side+'; lengthMm='+(length*1000).toFixed(2)+'; widthMm='+(w0*1000).toFixed(2)+'→'+(w1*1000).toFixed(2)+'; depthMm='+(depth*1000).toFixed(2)+'; vertices='+pa.count+'; signedVolume='+signedVolume.toExponential(3)+'; overlap='+overlaps+'; targetBounds='+JSON.stringify({min:targetBounds.min.toArray(),max:targetBounds.max.toArray()})+'; cutterBounds='+JSON.stringify({min:cutterBounds.min.toArray(),max:cutterBounds.max.toArray()}));
-  if(!overlaps){disposeCSGBrush(cutter);throw new Error('Резец не пересекает стелу. Проверь сторону обработки и положение точек.');}
-  return {cutter,curve:curveForSweep,length,widthStart:w0,widthEnd:w1,depth,profile};
+  if(!overlaps){disposeCSGBrush(cutter);if(mirrorCutter)disposeCSGBrush(mirrorCutter);throw new Error('Резец не пересекает стелу. Проверь сторону обработки и положение точек.');}
+  if(mirrorCutter&&!targetBounds.intersectsBox(new THREE.Box3().setFromObject(mirrorCutter))){disposeCSGBrush(mirrorCutter);mirrorCutter=null;}
+  return {cutter,mirrorCutter,curve:curveForSweep,length,widthStart:w0,widthEnd:w1,depth,profile};
 }
 function camStripSetPointFromEvent(e){
   const rect=renderer.domElement.getBoundingClientRect();
@@ -8432,7 +8457,7 @@ function camStripRenderPreview(){
     camStripClearPreview();
     if(!csgAvailable)throw new Error('CSG-модуль не загружен.');
     built=camStripBuild();
-    camStripPreviewCutter=built.cutter;
+    camStripPreviewCutter=built.cutter;camStripPreviewMirrorCutter=built.mirrorCutter||null;
     // Keep one editable CAM entity. Preview is a lightweight mesh copy;
     // no Boolean INTERSECTION is evaluated while moving/scaling it.
     const previewGeometry=built.cutter.geometry.clone();
@@ -8445,6 +8470,10 @@ function camStripRenderPreview(){
     camStripPreview.scale.copy(built.cutter.scale);
     camStripPreview.renderOrder=8;
     scene.add(camStripPreview);
+    if(camStripPreviewMirrorCutter){
+      camStripPreviewMirror=new THREE.Mesh(camStripPreviewMirrorCutter.geometry.clone(),camStripPreview.material.clone());
+      camStripPreviewMirror.position.copy(camStripPreviewMirrorCutter.position);camStripPreviewMirror.quaternion.copy(camStripPreviewMirrorCutter.quaternion);camStripPreviewMirror.scale.copy(camStripPreviewMirrorCutter.scale);camStripPreviewMirror.renderOrder=8;scene.add(camStripPreviewMirror);
+    }
     camStripEntityReady=true;
     const st=document.getElementById('cam-strip-status');
     st.textContent='Полоса создана как CAM-объект. Перемещай, поворачивай и масштабируй; повторное построение не требуется. Готова к вырезанию.';
@@ -8530,8 +8559,8 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
     if(!csgAvailable)throw new Error('CSG-модуль не загружен.');
     if(selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh)throw new Error('Инструмент пока работает только с основной стелой.');
     if(!camStripEntityReady||!camStripPreviewCutter)throw new Error('Сначала нажми «Построить превью» и настрой созданную полосу.');
-    cutter=camStripPreviewCutter;camStripPreviewCutter=null;camStripEntityReady=false;button.disabled=true;
-    const ok=await runCSG([cutter],'Декоративная полоса — U/V канал',()=>{
+    cutter=camStripPreviewCutter;camStripPreviewCutter=null;const cutters=[cutter];if(camStripPreviewMirrorCutter){cutters.push(camStripPreviewMirrorCutter);camStripPreviewMirrorCutter=null;}camStripEntityReady=false;button.disabled=true;
+    const ok=await runCSG(cutters,'Декоративный канал / квадратный шов'+(cutters.length>1+' + зеркало':''),()=>{
       const snapshot=undoStack[undoStack.length-1];
       if(snapshot)camStripUndoTokens.push(snapshot);
       camStripReset('Канал вырезан. Кнопка «Отмена» отменяет полосы по одной, начиная с последней.');
@@ -8548,9 +8577,7 @@ let camStripPreviewActive=false;
    if(camStripEntityReady)camStripRenderPreview();
  });
 });
-document.getElementById('cam-strip-profile')?.addEventListener('change',()=>{
- if(camStripEntityReady)camStripRenderPreview();
-});
+['cam-strip-profile','cam-strip-mirror','cam-strip-mirror-axis'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{if(camStripEntityReady)camStripRenderPreview();}));
 document.getElementById('cam-strip-side')?.addEventListener('change',()=>{
  if(camStripEntityReady)camStripRenderPreview();
 });
