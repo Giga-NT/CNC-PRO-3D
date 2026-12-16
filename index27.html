@@ -2685,7 +2685,7 @@ function camAnalyticBuildSurfaceFrame(edge,t,side,z){
 function createStella() {
     log(`createStella: ${params.topShape}`);
     const editingItem = !creatingAdditionalStella && selectedAssemblyTarget
-        ? assemblyItems.find(item => item.root === selectedAssemblyTarget && item.isStella) : null;
+        ? assemblyItems.find(item => item.root === selectedAssemblyTarget && item.isStella && !item.isPrimary) : null;
     const editingPrimary = !creatingAdditionalStella && selectedAssemblyTarget === stellaMesh && !!stellaMesh;
     if (!creatingAdditionalStella && !editingItem && !editingPrimary) removeCurrentModel();
 
