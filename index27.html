@@ -8400,6 +8400,29 @@ function camStripBuild(){
       const v=axis==='x'?mp.getX(i):mp.getY(i);
       if(axis==='x')mp.setX(i,2*mirrorCenter-v);else mp.setY(i,2*mirrorCenter-v);
     }
+    // Reflection changes handedness and therefore reverses every triangle's
+    // winding. Restore outward-facing triangles before BVH/CSG; otherwise the
+    // mirrored cutter can be treated as an inverted solid and fail to remove
+    // the mirrored groove even though its bounds overlap the stock.
+    const mirrorIndex=mirrorGeo.getIndex();
+    if(mirrorIndex){
+      const indexArray=mirrorIndex.array;
+      for(let i=0;i<indexArray.length;i+=3){
+        const swap=indexArray[i+1];indexArray[i+1]=indexArray[i+2];indexArray[i+2]=swap;
+      }
+      mirrorIndex.needsUpdate=true;
+    }else{
+      const positions=mp.array;
+      const vertexCount=mp.count;
+      if(vertexCount%3!==0)throw new Error('Зеркальный резец имеет некорректную треугольную сетку.');
+      for(let i=0;i<vertexCount;i+=3){
+        for(let c=0;c<3;c++){
+          const swap=positions[(i+1)*3+c];
+          positions[(i+1)*3+c]=positions[(i+2)*3+c];
+          positions[(i+2)*3+c]=swap;
+        }
+      }
+    }
     mp.needsUpdate=true;mirrorGeo.computeVertexNormals();mirrorGeo.computeBoundingBox();mirrorGeo.computeBoundingSphere();
     mirrorCutter=new Brush(normalizeForCSG(mirrorGeo,2));mirrorCutter.material=getCSGMaterials();mirrorCutter.position.copy(stellaMesh.position);mirrorCutter.quaternion.copy(stellaMesh.quaternion);mirrorCutter.scale.copy(stellaMesh.scale);mirrorCutter.updateMatrixWorld(true);
     mirrorGeo.dispose();
