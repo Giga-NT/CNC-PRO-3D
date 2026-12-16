@@ -2190,39 +2190,38 @@ function replaceStellaFromBrush(resultBrush) {
         }
     }
 
-    const previousStella = stellaMesh;
-    // Boolean replacement changes the actual stock boundary. The original
-    // analytic outline is no longer guaranteed to match the resulting mesh,
-    // so never carry its pre-cut coordinates onto the replacement geometry.
-    // Face overlays/toolpaths will fall back to the replacement mesh bounds.
-    const wasSelected = selectedAssemblyTarget === previousStella ||
-        (transformControl.object === previousStella);
-    // Detach unconditionally before replacing a primary mesh; this also clears stale
-    // TransformControls references left by undo/project restoration paths.
+    const selectedStellaItem = assemblyItems.find(item => item.root === selectedAssemblyTarget && item.isStella);
+    const previousStella = selectedStellaItem ? selectedAssemblyTarget : stellaMesh;
+    const wasPrimary = previousStella === stellaMesh;
+    const wasSelected = selectedAssemblyTarget === previousStella || transformControl.object === previousStella;
+    const previousParams = previousStella?.userData?.stellaParams;
+    const previousPosition = previousStella ? previousStella.position.clone() : new THREE.Vector3();
+    const previousRotation = previousStella ? previousStella.rotation.clone() : new THREE.Euler();
+    const previousScale = previousStella ? previousStella.scale.clone() : new THREE.Vector3(1,1,1);
     if (transformControl.object) transformControl.detach();
-
     if (previousStella) {
         scene.remove(previousStella);
         if (previousStella.geometry) previousStella.geometry.dispose();
     }
-
-    stellaMesh = new THREE.Mesh(newGeometry, getCSGMaterials());
-    stellaMesh.castShadow = true;
-    stellaMesh.receiveShadow = true;
-    scene.add(stellaMesh);
-    updateOrbitZoomLimits();
-
-    // Keep the assembly registry and active selection pointing at the replacement mesh.
+    const replacement = new THREE.Mesh(newGeometry, getCSGMaterials());
+    replacement.position.copy(previousPosition);
+    replacement.rotation.copy(previousRotation);
+    replacement.scale.copy(previousScale);
+    if (previousParams) replacement.userData.stellaParams = { ...previousParams };
+    replacement.castShadow = true;
+    replacement.receiveShadow = true;
+    scene.add(replacement);
+    if (wasPrimary) stellaMesh = replacement;
     const matchingItem = assemblyItems.find(item => item.root === previousStella);
-    if (matchingItem) matchingItem.root = stellaMesh;
-    if (wasSelected || !selectedAssemblyTarget || selectedAssemblyTarget === previousStella) {
-        selectedAssemblyTarget = stellaMesh;
-        syncTransformControlTarget(stellaMesh);
+    if (matchingItem) matchingItem.root = replacement;
+    if (wasSelected) {
+        selectedAssemblyTarget = replacement;
+        syncTransformControlTarget(replacement);
         renderAssemblyList();
     }
-
+    updateOrbitZoomLimits();
     if (readCheck('chk-show-dim')) updateDimensions();
-    return stellaMesh;
+    return replacement;
 }
 
 /* Валидация «модель не пустая» */
@@ -2738,6 +2737,15 @@ function createStella() {
         editingItem.root = newStella; scene.add(newStella);
         selectedAssemblyTarget = newStella; syncTransformControlTarget(newStella); renderAssemblyList();
     } else if (creatingAdditionalStella) {
+        geometry.computeBoundingBox();
+        let rightEdge = -Infinity;
+        assemblyItems.forEach(item => {
+            if (!item.isStella || !item.root) return;
+            item.root.updateWorldMatrix(true, true);
+            const b = new THREE.Box3().setFromObject(item.root);
+            if (!b.isEmpty()) rightEdge = Math.max(rightEdge, b.max.x);
+        });
+        if (Number.isFinite(rightEdge)) newStella.position.x += rightEdge - geometry.boundingBox.min.x + 0.12;
         scene.add(newStella); registerAdditionalStella(newStella);
     } else {
         stellaMesh = newStella; scene.add(stellaMesh);
