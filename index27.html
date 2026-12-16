@@ -522,14 +522,14 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
                 </optgroup>
             </select>
         </label>
-        <label>Высота: <span class="val" id="val-h">1.40</span> м</label>
-        <input type="range" id="inp-height" min="0.5" max="2.5" step="0.05" value="1.4">
-        <label>Ширина: <span class="val" id="val-w">0.80</span> м</label>
-        <input type="range" id="inp-width" min="0.4" max="1.5" step="0.05" value="0.8">
-        <label>Толщина: <span class="val" id="val-d">0.12</span> м</label>
-        <input type="range" id="inp-depth" min="0.05" max="0.3" step="0.01" value="0.12">
-        <label>Радиус кромки: <span class="val" id="val-bevel">0.02</span> м</label>
-        <input type="range" id="inp-bevel" min="0.0" max="0.10" step="0.0025" value="0.05">
+        <label>Высота: <span class="val" id="val-h">1.20</span> м</label>
+        <input type="range" id="inp-height" min="0.5" max="2.5" step="0.05" value="1.2">
+        <label>Ширина: <span class="val" id="val-w">0.60</span> м</label>
+        <input type="range" id="inp-width" min="0.4" max="1.5" step="0.05" value="0.6">
+        <label>Толщина: <span class="val" id="val-d">0.08</span> м</label>
+        <input type="range" id="inp-depth" min="0.05" max="0.3" step="0.01" value="0.08">
+        <label>Радиус кромки: <span class="val" id="val-bevel">0.00</span> м</label>
+        <input type="range" id="inp-bevel" min="0.0" max="0.10" step="0.0025" value="0">
         <div class="checkbox-row">
             <label><input type="checkbox" id="chk-show-dim"> Показать 3D-размеры</label>
         </div>
@@ -1550,13 +1550,13 @@ const PRICING = {
    ============================================================ */
 
 const params = {
-    height: 1.4,
-    width: 0.8,
-    depth: 0.12,
-    bevel: 0.05,
+    height: 1.2,
+    width: 0.6,
+    depth: 0.08,
+    bevel: 0,
     topShape: 'flat',
     material: 'granite_black',
-    profileDepth: 0.12
+    profileDepth: 0.08
 };
 
 let stellaMesh = null;
