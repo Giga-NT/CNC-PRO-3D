@@ -446,6 +446,15 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         <button type="button" data-workspace="cost">Стоимость</button>
         <button type="button" data-workspace="all">Все инструменты</button>
     </div>
+    <div class="control-group">
+        <h3>🪦 Комплекс стел</h3>
+        <div class="btn-row">
+            <button type="button" id="btn-add-stella" class="primary">＋ Добавить стелу</button>
+            <button type="button" id="btn-duplicate-stella">⧉ Дублировать выбранную</button>
+        </div>
+        <div class="draw-instructions">Добавляйте несколько стел в одну сборку. Выберите стелу в списке ниже, чтобы менять её размеры, материал, положение и выполнять CAM отдельно.</div>
+    </div>
+
     <div id="project-tree" class="control-group">
         <h3>🗂 Состав проекта</h3>
         <div id="project-tree-content" class="project-tree-content">
@@ -1560,6 +1569,7 @@ const params = {
 };
 
 let stellaMesh = null;
+let creatingAdditionalStella = false;
 let cutPreviewMesh = null;
 let cutPreviewGroup = null;
 let primitivePreviewMesh = null;
@@ -2203,9 +2213,8 @@ function replaceStellaFromBrush(resultBrush) {
     updateOrbitZoomLimits();
 
     // Keep the assembly registry and active selection pointing at the replacement mesh.
-    const primaryItem = assemblyItems.find(item => item.isPrimary && item.root === previousStella) ||
-        assemblyItems.find(item => item.isPrimary);
-    if (primaryItem) primaryItem.root = stellaMesh;
+    const matchingItem = assemblyItems.find(item => item.root === previousStella);
+    if (matchingItem) matchingItem.root = stellaMesh;
     if (wasSelected || !selectedAssemblyTarget || selectedAssemblyTarget === previousStella) {
         selectedAssemblyTarget = stellaMesh;
         syncTransformControlTarget(stellaMesh);
@@ -2676,7 +2685,9 @@ function camAnalyticBuildSurfaceFrame(edge,t,side,z){
 
 function createStella() {
     log(`createStella: ${params.topShape}`);
-    removeCurrentModel();
+    const editingItem = !creatingAdditionalStella && selectedAssemblyTarget && selectedAssemblyTarget !== stellaMesh
+        ? assemblyItems.find(item => item.root === selectedAssemblyTarget && item.isStella) : null;
+    if (!creatingAdditionalStella && !editingItem) removeCurrentModel();
 
     const shape = createStellaShape();
     // Радиус кромки ограничиваем геометрически: фаски с обеих сторон
@@ -2712,16 +2723,27 @@ function createStella() {
     markBaseGeometryPolished(geometry);
     const analyticEdgeModel = camAnalyticCaptureExtrudedProfile(shape, geometry, params.depth, geometryOffset, {enabled:bevelEnabled,size:safeBevelSize,thickness:safeBevelThickness});
 
-    stellaMesh = new THREE.Mesh(geometry, getCSGMaterials());
+    const newStella = new THREE.Mesh(geometry, getCSGMaterials());
     if (analyticEdgeModel) {
-        stellaMesh.userData.cadAnalytic = analyticEdgeModel;
+        newStella.userData.cadAnalytic = analyticEdgeModel;
         log('[CAM EDGE ENGINE] Аналитический профиль сохранён: ' + analyticEdgeModel.segments.length + ' кривых; сетка используется только для отображения/Boolean.');
     }
-    stellaMesh.castShadow = true;
-    stellaMesh.receiveShadow = true;
-    scene.add(stellaMesh);
+    newStella.userData.stellaParams = { ...params };
+    newStella.castShadow = true;
+    newStella.receiveShadow = true;
+    if (editingItem) {
+        const old = editingItem.root;
+        newStella.position.copy(old.position); newStella.rotation.copy(old.rotation); newStella.scale.copy(old.scale);
+        scene.remove(old); if (old.geometry) old.geometry.dispose();
+        editingItem.root = newStella; scene.add(newStella);
+        selectedAssemblyTarget = newStella; syncTransformControlTarget(newStella); renderAssemblyList();
+    } else if (creatingAdditionalStella) {
+        scene.add(newStella); registerAdditionalStella(newStella);
+    } else {
+        stellaMesh = newStella; scene.add(stellaMesh);
+        updateOrbitZoomLimits(true); registerPrimaryAssemblyModel(stellaMesh);
+    }
     updateOrbitZoomLimits(true);
-    registerPrimaryAssemblyModel(stellaMesh);
 
     clearUndoStack();
     document.getElementById('btn-undo').disabled = true;
@@ -6532,7 +6554,8 @@ document.getElementById('chk-show-dim').addEventListener('change', e => {
         const spanKey = key === 'height' ? 'h' : key === 'width' ? 'w' : key === 'depth' ? 'd' : 'bevel';
         const span = document.getElementById('val-' + spanKey);
         if (span) span.textContent = key === 'bevel' ? params[key].toFixed(3) : params[key].toFixed(2);
-        if (!isCustomProfile && !isImportedModel) createStella();
+        const selectedStellaItem = assemblyItems.find(item => item.root === selectedAssemblyTarget && item.isStella);
+        if (!isCustomProfile && (!isImportedModel || selectedStellaItem)) createStella();
         updateCutZHint();
         updatePriceDisplay();
     });
@@ -6597,6 +6620,37 @@ document.getElementById('file-input').addEventListener('change', e => {
     }
     e.target.value = '';
 });
+
+function registerAdditionalStella(mesh, name) {
+    if (!mesh) return;
+    mesh.userData.assemblyItemId = assemblyIdCounter++;
+    mesh.userData.stellaParams = { ...params };
+    mesh.name = name || ('Стела ' + (assemblyItems.filter(item => item.isStella).length + 1));
+    const item = { id: mesh.userData.assemblyItemId, name: mesh.name, root: mesh, isStella: true };
+    assemblyItems.push(item); selectedAssemblyIds.clear(); selectedAssemblyIds.add(item.id);
+    selectAssemblyTarget(mesh); renderAssemblyList(); updatePriceDisplay();
+    setStatus('Добавлена ' + item.name + '. Всего элементов: ' + assemblyItems.length);
+}
+function addStellaFromCurrentParameters() {
+    if (!stellaMesh && !assemblyItems.length) { createStella(); return; }
+    creatingAdditionalStella = true;
+    try { createStella(); } finally { creatingAdditionalStella = false; }
+}
+function duplicateSelectedStella() {
+    const source = selectedAssemblyTarget;
+    const sourceItem = assemblyItems.find(item => item.root === source && item.isStella);
+    if (!source || !(source === stellaMesh || sourceItem)) return setStatus('Выбери стелу для дублирования');
+    const clone = source.clone(true); clone.geometry = source.geometry.clone();
+    clone.material = Array.isArray(source.material) ? source.material.map(m => m.clone()) : source.material.clone();
+    clone.userData = { ...source.userData, stellaParams: { ...(source.userData.stellaParams || params) } };
+    source.updateWorldMatrix(true, true);
+    const bounds = new THREE.Box3().setFromObject(source);
+    clone.position.copy(source.position); clone.position.x += Math.max(0.1, bounds.getSize(new THREE.Vector3()).x) + 0.12;
+    scene.add(clone); registerAdditionalStella(clone, (sourceItem?.name || 'Основная стела') + ' — копия');
+    updateOrbitZoomLimits(true);
+}
+document.getElementById('btn-add-stella')?.addEventListener('click', addStellaFromCurrentParameters);
+document.getElementById('btn-duplicate-stella')?.addEventListener('click', duplicateSelectedStella);
 
 function registerPrimaryAssemblyModel(mesh) {
     if (!mesh) return;
@@ -6747,6 +6801,14 @@ document.getElementById('assembly-transform-mode')?.addEventListener('change', u
 function selectAssemblyTarget(target) {
     const attachedToScene = isObjectInSceneGraph(target);
     selectedAssemblyTarget = attachedToScene ? target : null;
+    const selectedItem = assemblyItems.find(item => item.root === selectedAssemblyTarget && item.isStella);
+    if (selectedItem && selectedItem.root.userData.stellaParams) {
+        Object.assign(params, selectedItem.root.userData.stellaParams);
+        const sync = { 'inp-height': params.height, 'inp-width': params.width, 'inp-depth': params.depth, 'inp-bevel': params.bevel, 'sel-top-shape': params.topShape, 'sel-material': params.material };
+        Object.entries(sync).forEach(([id,value]) => { const el=document.getElementById(id); if(el&&value!==undefined) el.value=value; });
+        [['val-h',params.height],['val-w',params.width],['val-d',params.depth],['val-bevel',params.bevel]].forEach(([id,value])=>{const el=document.getElementById(id);if(el)el.textContent=Number(value).toFixed(id==='val-bevel'?3:2);});
+        isCustomProfile = false; isImportedModel = false;
+    }
     if (!syncTransformControlTarget(selectedAssemblyTarget) && target) {
         setStatus('⚠️ Нельзя выбрать модель: она не находится в сцене');
     }
@@ -7041,7 +7103,7 @@ function restoreProjectState(project) {
 }
 
 document.getElementById('btn-save-project').addEventListener('click', async () => {
-    const target = importedGroup || stellaMesh;
+    const target = getAssemblyExportTarget() || importedGroup || stellaMesh;
     if (!GLTFExporter) return setStatus('❌ GLTFExporter не загрузился — проектный контейнер недоступен');
     showLoading(true, 'Сохранение проекта CNC PRO...');
     try {
@@ -7051,7 +7113,9 @@ document.getElementById('btn-save-project').addEventListener('click', async () =
             // are preserved together without exporting lights, grid, helpers or previews.
             const exportRoot = new THREE.Group();
             exportRoot.name = 'CNC_PRO_Project_Geometry';
-            exportRoot.add(target.clone(true));
+            const assemblyCopy = getAssemblyExportTarget();
+            if (assemblyCopy) exportRoot.add(assemblyCopy);
+            else exportRoot.add(target.clone(true));
             textLineMeshes.forEach(item => { if (item && item.mesh) exportRoot.add(item.mesh.clone(true)); });
             const exporter = new GLTFExporter();
             const glb = await new Promise((resolve, reject) => exporter.parse(exportRoot, resolve, reject, { binary: true, onlyVisible: true, trs: true }));
