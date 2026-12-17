@@ -2079,7 +2079,7 @@ function createActiveStellaBrush() {
     const item = selectedAssemblyTarget
         ? assemblyItems.find(entry => entry.root === selectedAssemblyTarget)
         : null;
-    if (item && !item.isPrimary) {
+    if (item && !item.isPrimary && selectedAssemblyTarget !== stellaMesh) {
         mesh.updateWorldMatrix(true, false);
         return createAssemblyTargetBrush(mesh, getAssemblyCSGMaterials(mesh), mesh.matrixWorld.clone());
     }
@@ -2128,7 +2128,8 @@ function createCutterBrush(geometry, position, scale, rotationZ, rotationY = 0, 
     const selectedItem = selectedAssemblyTarget
         ? assemblyItems.find(item => item.root === selectedAssemblyTarget)
         : null;
-    const isImportedTarget = !!selectedAssemblyTarget && !(selectedItem && selectedItem.isPrimary);
+    const isImportedTarget = !!selectedAssemblyTarget &&
+        selectedAssemblyTarget !== stellaMesh && !(selectedItem && selectedItem.isPrimary);
 
     if (!isImportedTarget) {
         geometry = normalizeForCSG(geometry, 2);
@@ -5933,7 +5934,11 @@ async function runCSG(cutters, label, onSuccess, operation = null, onProgress = 
     const selectedItem = selectedAssemblyTarget
         ? assemblyItems.find(item => item.root === selectedAssemblyTarget)
         : null;
-    const isPrimaryTarget = !!(selectedItem && selectedItem.isPrimary);
+    // Identity with stellaMesh is authoritative. The assembly registry can
+    // temporarily contain a stale/missing item after rebuilds or duplication;
+    // that must never route the primary CAD model through the imported-mesh CSG path.
+    const isPrimaryTarget = !!selectedAssemblyTarget &&
+        (selectedAssemblyTarget === stellaMesh || !!(selectedItem && selectedItem.isPrimary));
     const isAssemblyTarget = !!selectedAssemblyTarget && !isPrimaryTarget;
     const assemblyMesh = isAssemblyTarget ? getSelectedAssemblyMesh() : null;
     const targetMesh = isAssemblyTarget ? assemblyMesh : (isPrimaryTarget ? selectedAssemblyTarget : stellaMesh);
