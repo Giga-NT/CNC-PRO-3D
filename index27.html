@@ -7844,7 +7844,7 @@ function refineSculptRegionGeometry(source, samples, radius, side, pass=0){
 function pushActiveMeshUndo() {
     const target = getActiveStellaMesh();
     const item = assemblyItems.find(entry => entry.root === selectedAssemblyTarget);
-    if (item && !item.isPrimary) {
+    if (item && !item.isPrimary && selectedAssemblyTarget !== stellaMesh) {
         assemblyUndoStack.push({ mesh: target, geometry: target.geometry.clone(), material: target.material });
         if (assemblyUndoStack.length > 10) {
             const oldest = assemblyUndoStack.shift();
@@ -8328,7 +8328,6 @@ async function camEndApplyCut(){
   const status=document.getElementById('cam-end-path-status');
   if(!csgAvailable){status.textContent='CSG-модуль не загружен.';return;}
   if(!camEndSelectedFace||!getActiveStellaMesh()){status.textContent='Сначала выбери торец.';return;}
-  if(selectedAssemblyTarget&&selectedAssemblyTarget!==getActiveStellaMesh()){status.textContent='Выбери основную стелу, не объект сборки.';return;}
   const b=camEndGetBounds(), size=new THREE.Vector3();b.getSize(size);
   const axis=camEndSelectedFace[0], sign=camEndSelectedFace[1]==='+'?1:-1;
   const depth=readSlider('cam-end-depth',1)*0.001;
@@ -8409,7 +8408,7 @@ async function camEndApplyCut(){
     },SUBTRACTION,null,true);
     if(ok){
       const selectedItem=assemblyItems.find(item=>item.root===selectedAssemblyTarget);
-      const snapshot=selectedItem&&!selectedItem.isPrimary?assemblyUndoStack[assemblyUndoStack.length-1]:undoStack[undoStack.length-1];
+      const snapshot=selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh&&selectedItem&&!selectedItem.isPrimary?assemblyUndoStack[assemblyUndoStack.length-1]:undoStack[undoStack.length-1];
       if(snapshot)camEndUndoTokens.push(snapshot);
     }
     if(!ok)status.textContent='Вычитание не выполнено. Исходная геометрия сохранена; проверь, что модель замкнутая и прямоугольная.';
@@ -9300,7 +9299,6 @@ async function camEdgeApplyCut(){
   const button=document.getElementById('cam-edge-cut'), status=document.getElementById('cam-edge-status');
   if(!csgAvailable){status.textContent='CSG-модуль не загружен.';return;}
   if(!camEdgeSelection&&!camEdgeMeshSelection&&!camEdgeAnalyticSelection){status.textContent='Сначала выбери кромку.';return;}
-  if(selectedAssemblyTarget&&selectedAssemblyTarget!==getActiveStellaMesh()){status.textContent='Профилирование кромок пока доступно для основной прямоугольной стелы, а не для выбранного импортированного объекта.';return;}
   button.disabled=true;
   let cutter=null;
   try{
@@ -9782,7 +9780,6 @@ async function camZoneApplyRealCut(){
   const status=document.getElementById('cam-cut-status');
   if(!csgAvailable){status.textContent='CSG-модуль не загружен — вырезание недоступно.';return;}
   if(!getActiveStellaMesh() || !camZoneState.faces.size){status.textContent='Сначала выдели зону поверхности.';return;}
-  if(selectedAssemblyTarget && selectedAssemblyTarget!==getActiveStellaMesh()){status.textContent='Для CAM-зон выбери основную модель (стелу), а не отдельный объект сборки.';return;}
   const direction=document.getElementById('cam-cut-direction')?.value||'normal';
   const faces=camZoneGeometryFaces(getActiveStellaMesh()).filter(f=>camZoneState.faces.has(f.id));
   if(!faces.length){status.textContent='Не удалось прочитать выбранные грани.';return;}
@@ -10732,7 +10729,7 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
     const progress=document.getElementById('relief-batch-progress'),fill=document.getElementById('relief-progress-fill'),label=document.getElementById('relief-progress-label'),time=document.getElementById('relief-progress-time');
     progress.style.display='block';fill.style.width='0%';
     const started=performance.now(),cutters=[];
-    const useAssemblyUndo=!!(selectedAssemblyTarget&&!(assemblyItems.find(item=>item.root===selectedAssemblyTarget)||{}).isPrimary);
+    const useAssemblyUndo=!!(selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh&&!(assemblyItems.find(item=>item.root===selectedAssemblyTarget)||{}).isPrimary);
     const undoDepthBefore=useAssemblyUndo?assemblyUndoStack.length:undoStack.length;
     try{
         getActiveStellaMesh().geometry.computeBoundingBox();
