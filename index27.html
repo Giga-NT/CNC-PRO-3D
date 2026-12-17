@@ -5864,6 +5864,18 @@ document.getElementById('btn-undo').addEventListener('click', () => {
    24. CSG OPERATIONS
    ============================================================ */
 
+function getActiveStellaMesh() {
+    if (selectedAssemblyTarget) {
+        const item = assemblyItems.find(entry => entry.root === selectedAssemblyTarget);
+        if (!item || !item.isStella) return null;
+        if (selectedAssemblyTarget.isMesh && selectedAssemblyTarget.geometry) return selectedAssemblyTarget;
+        const meshes = [];
+        selectedAssemblyTarget.traverse(node => { if (node.isMesh && node.geometry) meshes.push(node); });
+        return meshes.length === 1 ? meshes[0] : null;
+    }
+    return stellaMesh || null;
+}
+
 function getSelectedAssemblyMesh() {
     if (!selectedAssemblyTarget) return null;
     const meshes = [];
@@ -6471,7 +6483,7 @@ document.querySelectorAll('#primitive-row button').forEach(btn => {
 
 function showPrimitivePreview() {
     clearPrimitivePreview();
-    if (!stellaMesh && !selectedAssemblyTarget) return;
+    if (!getActiveStellaMesh()) return setStatus('Сначала выбери стелу в составе проекта.');
     const t = getPrimitiveTransform();
     let geo = makePrimitiveGeometry(currentPrimitiveType, t.size);
     
@@ -6510,7 +6522,7 @@ document.getElementById('btn-prim-preview').addEventListener('click', showPrimit
 });
 
 function runPrimitiveCSG(operation, opName) {
-    if (!csgAvailable || (!stellaMesh && !selectedAssemblyTarget)) return setStatus('❌ Нет модели/CSG');
+    if (!csgAvailable || !getActiveStellaMesh()) return setStatus('❌ Выбери стелу и проверь загрузку CSG');
 
     const t = getPrimitiveTransform();
     let geo = makePrimitiveGeometry(currentPrimitiveType, t.size);
@@ -6824,6 +6836,17 @@ document.getElementById('assembly-transform-mode')?.addEventListener('change', u
 
 function selectAssemblyTarget(target) {
     const previousTarget = selectedAssemblyTarget;
+    if (previousTarget !== target) {
+        clearPrimitivePreview();
+        if (typeof camEndClearVisuals === 'function') camEndClearVisuals();
+        if (typeof camEdgeClearSelection === 'function') camEdgeClearSelection('Выбрана другая стела. Выделите кромку заново.');
+        if (typeof camZoneState !== 'undefined') {
+            if (camZoneState.overlay) { camZoneState.overlay.parent?.remove(camZoneState.overlay); camZoneState.overlay.geometry.dispose(); camZoneState.overlay = null; }
+            camZoneState.faces.clear(); camZoneState.history.length = 0;
+            if (typeof camZoneClearToolpath === 'function') camZoneClearToolpath();
+            if (typeof camZoneUpdateCount === 'function') camZoneUpdateCount();
+        }
+    }
     const attachedToScene = isObjectInSceneGraph(target);
     selectedAssemblyTarget = attachedToScene ? target : null;
     if (previousTarget !== selectedAssemblyTarget && typeof camStripReset === 'function') {
@@ -8043,12 +8066,12 @@ function camEndClearVisuals(){
   if(camEndPathObject){camEndPathObject.parent?.remove(camEndPathObject);camEndPathObject.geometry.dispose();camEndPathObject.material.dispose();camEndPathObject=null;}
 }
 function camEndGetBounds(){
-  if(!stellaMesh)return null;
-  stellaMesh.geometry.computeBoundingBox();
-  return stellaMesh.geometry.boundingBox.clone();
+  if(!getActiveStellaMesh())return null;
+  getActiveStellaMesh().geometry.computeBoundingBox();
+  return getActiveStellaMesh().geometry.boundingBox.clone();
 }
 function camEndSelectFace(id){
-  if(!stellaMesh)return;
+  if(!getActiveStellaMesh())return;
   const b=camEndGetBounds(); if(!b)return;
   camEndClearVisuals(); camEndSelectedFace=id;
   camEndUpdateAreaControls();
@@ -8083,14 +8106,14 @@ function camEndSelectFace(id){
   }
   if(contourMatched){
     // Analytic contour coordinates already include geometryOffset and are in
-    // stellaMesh-local space. Do not add the bounding-box center a second time.
+    // getActiveStellaMesh()-local space. Do not add the bounding-box center a second time.
     camEndFaceOverlay.position.set(0,0,0);
     camEndFaceOverlay.position[axis]=sign>0?b.max[axis]+0.00015:b.min[axis]-0.00015;
   }else{
     camEndFaceOverlay.position.copy(center);
     camEndFaceOverlay.position[axis]=sign>0?b.max[axis]+0.00015:b.min[axis]-0.00015;
   }
-  camEndFaceOverlay.renderOrder=20;stellaMesh.add(camEndFaceOverlay);
+  camEndFaceOverlay.renderOrder=20;getActiveStellaMesh().add(camEndFaceOverlay);
   document.getElementById('cam-end-face-status').textContent='Выбрана поверхность: '+camEndFaceNames[id]+'. '+(contourMatched?'Подсветка повторяет фактический контур модели.':'Полный размер: '+(size[u]*1000).toFixed(1)+' × '+(size[v]*1000).toFixed(1)+' мм.');
   document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.toggle('active-tool',btn.dataset.camEnd===id));
   document.getElementById('cam-end-path-status').textContent='Траектория сброшена — построй её заново.';
@@ -8108,8 +8131,8 @@ function camEndGetWorkRect(bounds,axis){
 }
 function camEndBuildPath(){
   const status=document.getElementById('cam-end-path-status');
-  if(!camEndSelectedFace||!stellaMesh){status.textContent='Сначала выбери торец.';return;}
-  if(camEndPathObject){stellaMesh.remove(camEndPathObject);camEndPathObject.geometry.dispose();camEndPathObject.material.dispose();camEndPathObject=null;}
+  if(!camEndSelectedFace||!getActiveStellaMesh()){status.textContent='Сначала выбери торец.';return;}
+  if(camEndPathObject){getActiveStellaMesh().remove(camEndPathObject);camEndPathObject.geometry.dispose();camEndPathObject.material.dispose();camEndPathObject=null;}
   const b=camEndGetBounds(), size=new THREE.Vector3();b.getSize(size);
   const axis=camEndSelectedFace[0], sign=camEndSelectedFace[1]==='+'?1:-1;
   const diameter=readSlider('cam-end-diameter',6)*0.001;
@@ -8153,7 +8176,7 @@ function camEndBuildPath(){
   }
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
   const mat=new THREE.LineBasicMaterial({color:0x00e5ff,transparent:true,opacity:1,depthTest:false});
-  camEndPathObject=new THREE.LineSegments(geo,mat);camEndPathObject.renderOrder=21;stellaMesh.add(camEndPathObject);
+  camEndPathObject=new THREE.LineSegments(geo,mat);camEndPathObject.renderOrder=21;getActiveStellaMesh().add(camEndPathObject);
   status.textContent=analytic.curved?'Показаны проходы по масштабированному контуру стелы ('+(n+1)+' линий).':'Показаны проходы внутри площадки с отступами U−/U+/V−/V+ ('+(n+1)+' линий).';
 }
 function camEndClipContourToWorkRect(path,work){
@@ -8176,7 +8199,7 @@ function camEndClipContourToWorkRect(path,work){
   return cleanClosedPath(out,1e-8);
 }
 function camEndGetAnalyticFaceContour(axis,sign){
-  const model=stellaMesh?.userData?.cadAnalytic;
+  const model=getActiveStellaMesh()?.userData?.cadAnalytic;
   if(axis!=='z'||!model||model.schema!=='cnc-analytic-edge-v1'||!Array.isArray(model.segments)||!model.segments.length)return null;
   const z=sign>0?model.zMax:model.zMin,path=[];
   for(const edge of model.segments){
@@ -8192,7 +8215,7 @@ function camEndGetAnalyticFaceContour(axis,sign){
   return clean;
 }
 function camEndHasCurvedAnalyticProfile(){
-  const segments=stellaMesh?.userData?.cadAnalytic?.segments;
+  const segments=getActiveStellaMesh()?.userData?.cadAnalytic?.segments;
   return Array.isArray(segments)&&segments.some(edge=>{
     const type=String(edge.type||edge.curve?.type||edge.curve?.constructor?.name||'');
     return type!=='LineCurve'&&type!=='LineCurve3';
@@ -8253,8 +8276,8 @@ function camEndBuildFacePerimeterProfile(bounds,work,axis,sign,profileId,width){
 async function camEndApplyCut(){
   const status=document.getElementById('cam-end-path-status');
   if(!csgAvailable){status.textContent='CSG-модуль не загружен.';return;}
-  if(!camEndSelectedFace||!stellaMesh){status.textContent='Сначала выбери торец.';return;}
-  if(selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh){status.textContent='Выбери основную стелу, не объект сборки.';return;}
+  if(!camEndSelectedFace||!getActiveStellaMesh()){status.textContent='Сначала выбери торец.';return;}
+  if(selectedAssemblyTarget&&selectedAssemblyTarget!==getActiveStellaMesh()){status.textContent='Выбери основную стелу, не объект сборки.';return;}
   const b=camEndGetBounds(), size=new THREE.Vector3();b.getSize(size);
   const axis=camEndSelectedFace[0], sign=camEndSelectedFace[1]==='+'?1:-1;
   const depth=readSlider('cam-end-depth',1)*0.001;
@@ -8300,7 +8323,7 @@ async function camEndApplyCut(){
   log('[CAM END MILL] face cutter source='+contourSource+'; contourPoints='+(faceContour?.length||0));
   const cutterBounds=new THREE.Box3().setFromObject(cutter);
   const cutterSize=cutterBounds.getSize(new THREE.Vector3());
-  const targetBounds=new THREE.Box3().setFromObject(stellaMesh);
+  const targetBounds=new THREE.Box3().setFromObject(getActiveStellaMesh());
   const overlaps=targetBounds.intersectsBox(cutterBounds);
   log('[CAM END MILL] face='+camEndSelectedFace+
       '; depthMm='+(depth*1000).toFixed(2)+
@@ -8338,7 +8361,7 @@ async function camEndApplyCut(){
   }finally{button.disabled=false;}
 }
 document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.addEventListener('click',()=>camEndSelectFace(btn.dataset.camEnd)));
-[['cam-end-diameter','cam-end-diameter-val'],['cam-end-depth','cam-end-depth-val'],['cam-end-overlap','cam-end-overlap-val']].forEach(([id,out])=>document.getElementById(id).addEventListener('input',e=>{document.getElementById(out).textContent=e.target.value;if(camEndPathObject){stellaMesh?.remove(camEndPathObject);camEndPathObject.geometry.dispose();camEndPathObject.material.dispose();camEndPathObject=null;}}));
+[['cam-end-diameter','cam-end-diameter-val'],['cam-end-depth','cam-end-depth-val'],['cam-end-overlap','cam-end-overlap-val']].forEach(([id,out])=>document.getElementById(id).addEventListener('input',e=>{document.getElementById(out).textContent=e.target.value;if(camEndPathObject){getActiveStellaMesh()?.remove(camEndPathObject);camEndPathObject.geometry.dispose();camEndPathObject.material.dispose();camEndPathObject=null;}}));
 document.getElementById('cam-end-preview').addEventListener('click',camEndBuildPath);
 document.getElementById('cam-end-scale').addEventListener('input',e=>{
   document.getElementById('cam-end-scale-val').textContent=e.target.value;
@@ -8355,7 +8378,7 @@ document.getElementById('cam-end-export').addEventListener('click',()=>document.
 let camStripMode=false, camStripPoints=[], camStripTarget=null, camStripPreview=null, camStripPreviewCutter=null, camStripPreviewMirror=null, camStripPreviewMirrorCutter=null, camStripPreviewOutline=null, camStripEntityReady=false;
 function camStripGetTarget(){
   const item=assemblyItems.find(x=>x.root===selectedAssemblyTarget&&x.isStella);
-  return item?.root || (selectedAssemblyTarget===stellaMesh ? stellaMesh : null);
+  return item?.root || (selectedAssemblyTarget===getActiveStellaMesh() ? getActiveStellaMesh() : null);
 }
 function camStripClearPreview(){
   if(camStripPreview){camStripPreview.parent?.remove(camStripPreview);camStripPreview.geometry.dispose();camStripPreview.material.dispose();camStripPreview=null;}
@@ -8805,7 +8828,7 @@ function camEdgeClearSelection(message='Выделение снято. Можн�
   if(status)status.textContent=message;
 }
 function camEdgeSelect(value){
-  if(!stellaMesh)return;
+  if(!getActiveStellaMesh())return;
   if(camEdgeSelection && camEdgeSelection.axis+'|'+camEdgeSelection.a+'|'+camEdgeSelection.b===value){
     camEdgeClearSelection();
     return;
@@ -8821,13 +8844,13 @@ function camEdgeSelect(value){
   const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xff9f1c,transparent:true,opacity:0.95,depthTest:false}));
   mesh.position.copy(mid);
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(sel.axis==='x'?1:0,sel.axis==='y'?1:0,sel.axis==='z'?1:0));
-  mesh.renderOrder=30; stellaMesh.add(mesh); camEdgeHighlight=mesh;
+  mesh.renderOrder=30; getActiveStellaMesh().add(mesh); camEdgeHighlight=mesh;
   document.getElementById('cam-edge-status').textContent='Выбрана реальная кромка '+sel.axis.toUpperCase()+' · '+sel.a+' / '+sel.b+' · длина '+(frame.length*1000).toFixed(1)+' мм. Компенсация фаски учтена.';
   document.querySelectorAll('[data-cam-edge]').forEach(btn=>btn.classList.toggle('active-tool',btn.dataset.camEdge===value));
 }
 function camEdgeBuildCutter(selectionOverride=null){
   const sel=selectionOverride||camEdgeSelection;
-  if(!stellaMesh||!sel)throw new Error('Сначала выбери кромку.');
+  if(!getActiveStellaMesh()||!sel)throw new Error('Сначала выбери кромку.');
   const bounds=camEndGetBounds(), frame=camEdgeGetFrame(sel,bounds);
   if(!(frame.length>1e-6))throw new Error('Длина выбранной кромки равна нулю.');
   const amount=readSlider('cam-edge-size',4)*0.001;
@@ -8919,7 +8942,7 @@ function camEdgeOrderMeshPath(edges){
     key=edge.k0===key?edge.k1:edge.k0;previous=id;
   }
   if(used.size!==edges.length)throw new Error('Не удалось однозначно упорядочить все сегменты выбранной кромки.');
-  const pos=stellaMesh.geometry.getAttribute('position');
+  const pos=getActiveStellaMesh().geometry.getAttribute('position');
   const first=ordered[0],startKey=ends[0][0];
   const startIndex=first.k0===startKey?first.i0:first.i1;
   const points=[new THREE.Vector3().fromBufferAttribute(pos,startIndex)];
@@ -8953,7 +8976,7 @@ function camEdgeResolveAdjacentNormals(edge,pos,triCount){
   const normals=(edge.normals||[]).map(n=>n.clone().normalize());
   const tolerance=0.00008, minOverlap=Math.max(0.00002,length*0.35);
   for(let f=0;f<triCount;f++){
-    const ids=[0,1,2].map(k=>pos===null?-1:(stellaMesh.geometry.index?stellaMesh.geometry.index.getX(f*3+k):f*3+k));
+    const ids=[0,1,2].map(k=>pos===null?-1:(getActiveStellaMesh().geometry.index?getActiveStellaMesh().geometry.index.getX(f*3+k):f*3+k));
     const p0=read(ids[0]),p1=read(ids[1]),p2=read(ids[2]);
     const normal=new THREE.Vector3().subVectors(p1,p0).cross(new THREE.Vector3().subVectors(p2,p0));
     if(normal.lengthSq()<1e-18)continue;normal.normalize();
@@ -8993,7 +9016,7 @@ function camEdgeResolveOuterRectSelection(points,bounds){
   return {axis,aAxis,bAxis,aSign:signA,bSign:signB,a:aAxis+(signA>0?'+':'-'),b:bAxis+(signB>0?'+':'-')};
 }
 function camEdgeBuildMeshCutter(){
-  if(!stellaMesh)throw new Error('Нет активной стелы.');
+  if(!getActiveStellaMesh())throw new Error('Нет активной стелы.');
   if(!Array.isArray(camEdgeMeshSelection)||!camEdgeMeshSelection.length)throw new Error('Сначала выбери кромку на модели.');
   const amount=readSlider('cam-edge-size',4)*0.001;
   if(!(amount>0))throw new Error('Размер профиля должен быть больше нуля.');
@@ -9001,14 +9024,14 @@ function camEdgeBuildMeshCutter(){
   const section=camEdgeGetProfilePoints(profile,amount);
   if(!Array.isArray(section)||section.length<3)throw new Error('Некорректное сечение фрезы.');
   const ordered=camEdgeOrderMeshPath(camEdgeMeshSelection);
-  const points=ordered.points, edges=ordered.edges, pos=stellaMesh.geometry.getAttribute('position');
+  const points=ordered.points, edges=ordered.edges, pos=getActiveStellaMesh().geometry.getAttribute('position');
   const outerSelection=camEdgeResolveOuterRectSelection(points,camEndGetBounds());
   if(outerSelection){log('[CAM EDGE] Наружная кромка: применяю штатный прямоугольный резец.');return camEdgeBuildCutter(outerSelection);}
   if(points.length<3)throw new Error('Для построения криволинейного резца нужно не менее трёх точек цепочки.');
   // A cut needs two real adjacent surface normals. Open mesh boundaries can
   // be highlighted, but are deliberately rejected until their missing side
   // can be reconstructed without guessing.
-  const pairs=[],triCount=Math.floor((stellaMesh.geometry.index?stellaMesh.geometry.index.count:pos.count)/3);
+  const pairs=[],triCount=Math.floor((getActiveStellaMesh().geometry.index?getActiveStellaMesh().geometry.index.count:pos.count)/3);
   for(let i=0;i<edges.length;i++){
     // Boolean results can contain split/T-junction edges: coordinate-key
     // adjacency sees only one triangle although a coplanar/side neighbor
@@ -9093,8 +9116,8 @@ function camEdgeBuildMeshCutter(){
   return {cutter,amount,profile,frame:{length:ordered.length},analytic:false,mesh:true};
 }
 function camEdgeBuildAnalyticCutter(){
-  if(!stellaMesh)throw new Error('Нет активной стелы.');
-  const model=stellaMesh.userData?.cadAnalytic, sel=camEdgeAnalyticSelection;
+  if(!getActiveStellaMesh())throw new Error('Нет активной стелы.');
+  const model=getActiveStellaMesh().userData?.cadAnalytic, sel=camEdgeAnalyticSelection;
   if(!model||model.schema!=='cnc-analytic-edge-v1'||!sel?.segment)throw new Error('Сначала выбери аналитическую кромку CAD.');
   // Bevel compensation is included in the captured analytic edge coordinates.
   const amount=readSlider('cam-edge-size',4)*0.001;
@@ -9195,13 +9218,13 @@ function camEdgeShowPreview(){
       color:0xff8a24,transparent:true,opacity:0.82,depthWrite:false,side:THREE.DoubleSide
     }));
     camEdgePreviewObject.renderOrder=26;
-    stellaMesh.add(camEdgePreviewObject);
+    getActiveStellaMesh().add(camEdgePreviewObject);
     camEdgePreviewOutline=new THREE.LineSegments(
       new THREE.EdgesGeometry(previewGeometry,12),
       new THREE.LineBasicMaterial({color:0xffe0b2,transparent:true,opacity:1,depthTest:false})
     );
     camEdgePreviewOutline.renderOrder=32;
-    stellaMesh.add(camEdgePreviewOutline);
+    getActiveStellaMesh().add(camEdgePreviewOutline);
     if(!previewGeometry.boundingBox)previewGeometry.computeBoundingBox();
     const bb=previewGeometry.boundingBox;
     const cutSize=new THREE.Vector3();bb.getSize(cutSize);
@@ -9220,7 +9243,7 @@ async function camEdgeApplyCut(){
   const button=document.getElementById('cam-edge-cut'), status=document.getElementById('cam-edge-status');
   if(!csgAvailable){status.textContent='CSG-модуль не загружен.';return;}
   if(!camEdgeSelection&&!camEdgeMeshSelection&&!camEdgeAnalyticSelection){status.textContent='Сначала выбери кромку.';return;}
-  if(selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh){status.textContent='Профилирование кромок пока доступно для основной прямоугольной стелы, а не для выбранного импортированного объекта.';return;}
+  if(selectedAssemblyTarget&&selectedAssemblyTarget!==getActiveStellaMesh()){status.textContent='Профилирование кромок пока доступно для основной прямоугольной стелы, а не для выбранного импортированного объекта.';return;}
   button.disabled=true;
   let cutter=null;
   try{
@@ -9304,7 +9327,7 @@ function camEdgeLocalizeClosedChain(edges,seed,targetLength){
   // Do not return the full connected component: a triangulated/profiled
   // surface can connect many unrelated boundary edges at shared vertices.
   if(!edges||!edges.length||!seed)return [];
-  const pos=stellaMesh.geometry.getAttribute('position');
+  const pos=getActiveStellaMesh().geometry.getAttribute('position');
   const adjacency=new Map();
   edges.forEach((edge,id)=>{
     edge._camLocalId=id;
@@ -9355,8 +9378,8 @@ function camEdgeLocalizeClosedChain(edges,seed,targetLength){
   return [...left.reverse(),seed,...right];
 }
 function camEdgePickAnalyticAtEvent(e){
-  if(!stellaMesh||!camEdgeMeshPickMode)return;
-  const model=stellaMesh.userData?.cadAnalytic;
+  if(!getActiveStellaMesh()||!camEdgeMeshPickMode)return;
+  const model=getActiveStellaMesh().userData?.cadAnalytic;
   // Boolean-generated geometry has no native CAD curve metadata. In that case
   // select its actual feature edges from the current evaluated mesh instead.
   if(!model||model.schema!=='cnc-analytic-edge-v1'||!Array.isArray(model.segments)||!model.segments.length){
@@ -9365,10 +9388,10 @@ function camEdgePickAnalyticAtEvent(e){
   const rect=renderer.domElement.getBoundingClientRect();
   pointerNDC.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
   raycaster.setFromCamera(pointerNDC,camera);
-  const hits=raycaster.intersectObject(stellaMesh,false);if(!hits.length){camEdgePickMeshAtEvent(e);return;}
-  stellaMesh.updateMatrixWorld(true);
+  const hits=raycaster.intersectObject(getActiveStellaMesh(),false);if(!hits.length){camEdgePickMeshAtEvent(e);return;}
+  getActiveStellaMesh().updateMatrixWorld(true);
   const hitDepth=hits[0].point.clone().project(camera).z;
-  const project=(p)=>{const v=p.clone().applyMatrix4(stellaMesh.matrixWorld).project(camera);return {x:rect.left+(v.x+1)*0.5*rect.width,y:rect.top+(1-v.y)*0.5*rect.height,z:v.z};};
+  const project=(p)=>{const v=p.clone().applyMatrix4(getActiveStellaMesh().matrixWorld).project(camera);return {x:rect.left+(v.x+1)*0.5*rect.width,y:rect.top+(1-v.y)*0.5*rect.height,z:v.z};};
   let best=null,bestD=Infinity,bestT=0;
   for(const segment of model.segments)for(const side of ['front','back']){
     const z=side==='front'?model.zMin:model.zMax;let prev=project(camAnalyticEvaluateEdge(segment,0,z).point);
@@ -9390,7 +9413,7 @@ function camEdgePickAnalyticAtEvent(e){
   const coords=[];for(let i=0;i<=96;i++){const p=camAnalyticEvaluateEdge(best.segment,i/96,best.z).point;coords.push(p.x,p.y,p.z);}
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
   const line=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0xff9f1c,depthTest:false,transparent:true,opacity:1}));
-  line.renderOrder=36;stellaMesh.add(line);camEdgeHighlight=line;
+  line.renderOrder=36;getActiveStellaMesh().add(line);camEdgeHighlight=line;
   const frame=camAnalyticBuildSurfaceFrame(best.segment,bestT,best.side,best.z);
   document.getElementById('cam-edge-status').textContent='Выбрана '+best.segment.id+' · '+best.segment.type+' · '+best.side+' · касательная ('+[frame.tangent.x,frame.tangent.y,frame.tangent.z].map(v=>v.toFixed(3)).join(', ')+'). Аналитическая обработка доступна без фаски заготовки.';
 }
@@ -9411,15 +9434,15 @@ function camEdgeIsOuterFaceEdge(edge,pos,bounds){
   return onU||onV;
 }
 function camEdgePickMeshAtEvent(e){
-  if(!stellaMesh||!camEdgeMeshPickMode)return;
+  if(!getActiveStellaMesh()||!camEdgeMeshPickMode)return;
   const rect=renderer.domElement.getBoundingClientRect();
   pointerNDC.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
   raycaster.setFromCamera(pointerNDC,camera);
-  const hits=raycaster.intersectObject(stellaMesh,false);
+  const hits=raycaster.intersectObject(getActiveStellaMesh(),false);
   if(!hits.length)return;
-  const components=camEdgeGetFeatureComponents(stellaMesh);
-  stellaMesh.geometry.computeBoundingBox();
-  const pickBounds=stellaMesh.geometry.boundingBox;
+  const components=camEdgeGetFeatureComponents(getActiveStellaMesh());
+  getActiveStellaMesh().geometry.computeBoundingBox();
+  const pickBounds=getActiveStellaMesh().geometry.boundingBox;
   if(!components.length){
     document.getElementById('cam-edge-status').textContent='В сетке не найдены граничные или резкие рёбра. Возможно, модель сглажена/сварена в единую поверхность без характерных границ.';
     return;
@@ -9427,15 +9450,15 @@ function camEdgePickMeshAtEvent(e){
   const hitDepth=hits[0].point.clone().project(camera).z;
   let best=null,bestEdge=null,bestD=Infinity;
   const project=(x,y,z)=>{
-    const v=new THREE.Vector3(x,y,z).applyMatrix4(stellaMesh.matrixWorld).project(camera);
+    const v=new THREE.Vector3(x,y,z).applyMatrix4(getActiveStellaMesh().matrixWorld).project(camera);
     return {x:rect.left+(v.x+1)*0.5*rect.width,y:rect.top+(1-v.y)*0.5*rect.height,z:v.z};
   };
   for(const comp of components)for(const edge of comp){
     // When a face was selected in the end-milling panel, only accept the
     // external perimeter of that face; ignore pocket-floor/internal rims.
-    if(!camEdgeIsOuterFaceEdge(edge,stellaMesh.geometry.attributes.position,pickBounds))continue;
-    const a=project(stellaMesh.geometry.attributes.position.getX(edge.i0),stellaMesh.geometry.attributes.position.getY(edge.i0),stellaMesh.geometry.attributes.position.getZ(edge.i0));
-    const b=project(stellaMesh.geometry.attributes.position.getX(edge.i1),stellaMesh.geometry.attributes.position.getY(edge.i1),stellaMesh.geometry.attributes.position.getZ(edge.i1));
+    if(!camEdgeIsOuterFaceEdge(edge,getActiveStellaMesh().geometry.attributes.position,pickBounds))continue;
+    const a=project(getActiveStellaMesh().geometry.attributes.position.getX(edge.i0),getActiveStellaMesh().geometry.attributes.position.getY(edge.i0),getActiveStellaMesh().geometry.attributes.position.getZ(edge.i0));
+    const b=project(getActiveStellaMesh().geometry.attributes.position.getX(edge.i1),getActiveStellaMesh().geometry.attributes.position.getY(edge.i1),getActiveStellaMesh().geometry.attributes.position.getZ(edge.i1));
     if(a.z>1&&b.z>1)continue;
     const dx=b.x-a.x,dy=b.y-a.y,den=dx*dx+dy*dy||1;
     const u=Math.max(0,Math.min(1,((e.clientX-a.x)*dx+(e.clientY-a.y)*dy)/den));
@@ -9460,14 +9483,14 @@ function camEdgePickMeshAtEvent(e){
   camEdgeClearVisuals();
   const coords=[];let total=0;
   for(const edge of camEdgeMeshSelection){
-    const p=stellaMesh.geometry.attributes.position;
+    const p=getActiveStellaMesh().geometry.attributes.position;
     const a=new THREE.Vector3(p.getX(edge.i0),p.getY(edge.i0),p.getZ(edge.i0));
     const b=new THREE.Vector3(p.getX(edge.i1),p.getY(edge.i1),p.getZ(edge.i1));
     coords.push(a.x,a.y,a.z,b.x,b.y,b.z);total+=a.distanceTo(b);
   }
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
   camEdgeHighlight=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0xff9f1c,depthTest:false,transparent:true,opacity:1}));
-  camEdgeHighlight.renderOrder=35;stellaMesh.add(camEdgeHighlight);
+  camEdgeHighlight.renderOrder=35;getActiveStellaMesh().add(camEdgeHighlight);
   // Keep the picker armed for consecutive clicks; Shift accumulates,
   // plain click replaces, Escape exits picking mode.
   camEdgeMeshPickMode=true;
@@ -9530,13 +9553,13 @@ function camZoneGeometryFaces(mesh) {
 }
 function camZoneRefreshOverlay(){
   if(camToolpathObject)camZoneClearToolpath();
-  if(camZoneState.overlay){ stellaMesh?.remove(camZoneState.overlay); camZoneState.overlay.geometry.dispose(); camZoneState.overlay=null; }
-  if(!stellaMesh || !camZoneState.faces.size){ camZoneUpdateCount(); return; }
-  const faces=camZoneGeometryFaces(stellaMesh), coords=[];
+  if(camZoneState.overlay){ getActiveStellaMesh()?.remove(camZoneState.overlay); camZoneState.overlay.geometry.dispose(); camZoneState.overlay=null; }
+  if(!getActiveStellaMesh() || !camZoneState.faces.size){ camZoneUpdateCount(); return; }
+  const faces=camZoneGeometryFaces(getActiveStellaMesh()), coords=[];
   for(const id of camZoneState.faces){ const f=faces[id]; if(f) coords.push(f.a.x,f.a.y,f.a.z,f.b.x,f.b.y,f.b.z,f.c.x,f.c.y,f.c.z); }
   if(!coords.length){camZoneUpdateCount();return;}
   const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(coords,3)); g.computeVertexNormals();
-  camZoneState.overlay=new THREE.Mesh(g,camZoneMaterial); camZoneState.overlay.renderOrder=8; stellaMesh.add(camZoneState.overlay);
+  camZoneState.overlay=new THREE.Mesh(g,camZoneMaterial); camZoneState.overlay.renderOrder=8; getActiveStellaMesh().add(camZoneState.overlay);
   camZoneUpdateCount();
 }
 function camZoneUpdateCount(){
@@ -9546,11 +9569,11 @@ function camZoneUpdateCount(){
 function camZoneHit(e){
   const r=camZoneCanvas.getBoundingClientRect(); pointerNDC.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);
   raycaster.setFromCamera(pointerNDC,camera);
-  const hits=raycaster.intersectObject(stellaMesh,false); return hits[0]||null;
+  const hits=raycaster.intersectObject(getActiveStellaMesh(),false); return hits[0]||null;
 }
 function camZoneSelectSurface(hit,faceOnly=false){
-  if(!hit || !hit.face || !stellaMesh)return;
-  const faces=camZoneGeometryFaces(stellaMesh), start=hit.faceIndex;
+  if(!hit || !hit.face || !getActiveStellaMesh())return;
+  const faces=camZoneGeometryFaces(getActiveStellaMesh()), start=hit.faceIndex;
   if(!faces[start])return;
   const picked=new Set([start]);
   if(!faceOnly){
@@ -9589,7 +9612,7 @@ function camZoneFinishLasso(){
     if(!camZonePointInPolygon(x,y,poly))continue;
     pointerNDC.set((x/rect.width)*2-1,-(y/rect.height)*2+1);
     raycaster.setFromCamera(pointerNDC,camera);
-    const hit=raycaster.intersectObject(stellaMesh,false)[0];
+    const hit=raycaster.intersectObject(getActiveStellaMesh(),false)[0];
     if(hit && Number.isInteger(hit.faceIndex))sampled.add(hit.faceIndex);
   }
   if(!document.getElementById('cam-zone-additive').checked)camZoneState.faces.clear();
@@ -9617,8 +9640,8 @@ function camZoneClearToolpath(){
 }
 function camZoneBuildToolpath(){
   const status=document.getElementById('cam-toolpath-status');
-  if(!stellaMesh || !camZoneState.faces.size){status.textContent='Сначала выбери одну или несколько зон поверхности.';return;}
-  const faces=camZoneGeometryFaces(stellaMesh).filter(f=>camZoneState.faces.has(f.id));
+  if(!getActiveStellaMesh() || !camZoneState.faces.size){status.textContent='Сначала выбери одну или несколько зон поверхности.';return;}
+  const faces=camZoneGeometryFaces(getActiveStellaMesh()).filter(f=>camZoneState.faces.has(f.id));
   if(!faces.length){status.textContent='Не удалось прочитать выбранные треугольники.';return;}
   const normal=new THREE.Vector3();
   const bounds=new THREE.Box3();
@@ -9642,13 +9665,13 @@ function camZoneBuildToolpath(){
   const cols=Math.min(180,Math.max(1,Math.ceil((maxU-minU)/spacing)));
   const du=(maxU-minU)/Math.max(1,cols-1), dv=(maxV-minV)/Math.max(1,rows-1);
   const selected=new Set(camZoneState.faces), segments=[], ray=new THREE.Raycaster();
-  stellaMesh.updateMatrixWorld(true);scene.updateMatrixWorld(true);
-  const normalMatrix=new THREE.Matrix3().getNormalMatrix(stellaMesh.matrixWorld);
+  getActiveStellaMesh().updateMatrixWorld(true);scene.updateMatrixWorld(true);
+  const normalMatrix=new THREE.Matrix3().getNormalMatrix(getActiveStellaMesh().matrixWorld);
   const worldNormal=normal.clone().applyMatrix3(normalMatrix).normalize();
   const localStart=origin.clone().addScaledVector(normal,span+0.01);
-  const worldStart=stellaMesh.localToWorld(localStart.clone());
-  const worldU=u.clone().transformDirection(stellaMesh.matrixWorld);
-  const worldV=v.clone().transformDirection(stellaMesh.matrixWorld);
+  const worldStart=getActiveStellaMesh().localToWorld(localStart.clone());
+  const worldU=u.clone().transformDirection(getActiveStellaMesh().matrixWorld);
+  const worldV=v.clone().transformDirection(getActiveStellaMesh().matrixWorld);
   const localNormal=normal.clone();
   ray.far=span*3+0.1;
   let accepted=0, totalLength=0, sampleCount=0;
@@ -9659,13 +9682,13 @@ function camZoneBuildToolpath(){
       const coordU=minU+scanCol*du;
       const localPoint=origin.clone().addScaledVector(u,coordU).addScaledVector(v,rowV);
       const rayLocal=localPoint.clone().addScaledVector(localNormal,span+0.01);
-      const rayOrigin=stellaMesh.localToWorld(rayLocal);
+      const rayOrigin=getActiveStellaMesh().localToWorld(rayLocal);
       ray.set(rayOrigin,worldNormal.clone().negate());
-      const hits=ray.intersectObject(stellaMesh,false);
+      const hits=ray.intersectObject(getActiveStellaMesh(),false);
       sampleCount++;
       const hit=hits.find(h=>selected.has(h.faceIndex));
       if(hit){
-        line.push(stellaMesh.worldToLocal(hit.point.clone()));accepted++;
+        line.push(getActiveStellaMesh().worldToLocal(hit.point.clone()));accepted++;
       }else if(line.length>1){
         for(let k=1;k<line.length;k++){segments.push(line[k-1].x,line[k-1].y,line[k-1].z,line[k].x,line[k].y,line[k].z);totalLength+=line[k].distanceTo(line[k-1]);}
         line.length=0;
@@ -9679,7 +9702,7 @@ function camZoneBuildToolpath(){
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(segments,3));
   const material=new THREE.LineBasicMaterial({color:0x00e5ff,transparent:true,opacity:0.95,depthTest:false});
   camToolpathObject=new THREE.LineSegments(geometry,material);
-  camToolpathObject.name='CAM_Toolpath_Preview_ONLY';camToolpathObject.renderOrder=20;stellaMesh.add(camToolpathObject);
+  camToolpathObject.name='CAM_Toolpath_Preview_ONLY';camToolpathObject.renderOrder=20;getActiveStellaMesh().add(camToolpathObject);
   status.textContent='Построено сегментов: '+(segments.length/6).toLocaleString('ru-RU')+
     '\\nСэмплов: '+sampleCount.toLocaleString('ru-RU')+' · точек на поверхности: '+accepted.toLocaleString('ru-RU')+
     '\\nДлина показанных проходов: '+(totalLength*1000).toFixed(1)+' мм'+
@@ -9697,10 +9720,10 @@ document.getElementById('cam-clear-toolpath').addEventListener('click',camZoneCl
 async function camZoneApplyRealCut(){
   const status=document.getElementById('cam-cut-status');
   if(!csgAvailable){status.textContent='CSG-модуль не загружен — вырезание недоступно.';return;}
-  if(!stellaMesh || !camZoneState.faces.size){status.textContent='Сначала выдели зону поверхности.';return;}
-  if(selectedAssemblyTarget && selectedAssemblyTarget!==stellaMesh){status.textContent='Для CAM-зон выбери основную модель (стелу), а не отдельный объект сборки.';return;}
+  if(!getActiveStellaMesh() || !camZoneState.faces.size){status.textContent='Сначала выдели зону поверхности.';return;}
+  if(selectedAssemblyTarget && selectedAssemblyTarget!==getActiveStellaMesh()){status.textContent='Для CAM-зон выбери основную модель (стелу), а не отдельный объект сборки.';return;}
   const direction=document.getElementById('cam-cut-direction')?.value||'normal';
-  const faces=camZoneGeometryFaces(stellaMesh).filter(f=>camZoneState.faces.has(f.id));
+  const faces=camZoneGeometryFaces(getActiveStellaMesh()).filter(f=>camZoneState.faces.has(f.id));
   if(!faces.length){status.textContent='Не удалось прочитать выбранные грани.';return;}
   const diameter=readSlider('cam-tool-diameter',6)*0.001;
   const depth=readSlider('cam-depth',2)*0.001;
@@ -9708,7 +9731,7 @@ async function camZoneApplyRealCut(){
     status.textContent='Диаметр и глубина должны быть больше нуля.';
     return;
   }
-  if(!stellaMesh.geometry.boundingBox)stellaMesh.geometry.computeBoundingBox();
+  if(!getActiveStellaMesh().geometry.boundingBox)getActiveStellaMesh().geometry.computeBoundingBox();
   const extension=Math.max(0.00015,diameter*0.04);
   const minSpacing=Math.max(diameter*0.58,0.0005);
   // Greedy spatial sampling keeps the Boolean batch bounded for large lasso
@@ -9738,9 +9761,9 @@ async function camZoneApplyRealCut(){
         // Orient the cutter toward the outside of the stock before plunging inward.
         // For the usual stela/relief stock this radial test prevents the common
         // failure where the cutter starts outside and only enters by the tiny extension.
-        const stockCenter=stellaMesh.geometry.boundingBox
-          ? stellaMesh.geometry.boundingBox.getCenter(new THREE.Vector3())
-          : new THREE.Box3().setFromObject(stellaMesh).getCenter(new THREE.Vector3());
+        const stockCenter=getActiveStellaMesh().geometry.boundingBox
+          ? getActiveStellaMesh().geometry.boundingBox.getCenter(new THREE.Vector3())
+          : new THREE.Box3().setFromObject(getActiveStellaMesh()).getCenter(new THREE.Vector3());
         const outward=new THREE.Vector3().subVectors(point,stockCenter);
         if(outward.lengthSq()>1e-12 && axis.dot(outward)<0)axis.negate();
       }
@@ -9786,7 +9809,7 @@ document.getElementById('cam-export-glb').addEventListener('click',()=>{
 });
 
 camZoneCanvas.addEventListener('pointerdown',e=>{
-  if(!stellaMesh || e.button!==0 || !['surface','face','draw'].includes(camZoneState.mode))return;
+  if(!getActiveStellaMesh() || e.button!==0 || !['surface','face','draw'].includes(camZoneState.mode))return;
   e.stopImmediatePropagation();
   if(camZoneState.mode==='draw'){
     e.preventDefault(); camZoneState.drawing=true; camZoneState.pointerId=e.pointerId; camZoneState.points=[{x:e.clientX-camZoneCanvas.getBoundingClientRect().left,y:e.clientY-camZoneCanvas.getBoundingClientRect().top}];
@@ -9809,7 +9832,7 @@ camZoneCanvas.addEventListener('pointercancel',camZoneEndDraw,true);
 
 
 renderer.domElement.addEventListener('pointerdown', e => {
-    if (!stellaMesh) return;
+    if (!getActiveStellaMesh()) return;
     if (e.button !== 0) return;
     if(sculptPaintMode){
         const hit=raycastSculptAtEvent(e);
@@ -9827,11 +9850,11 @@ renderer.domElement.addEventListener('pointerdown', e => {
     pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointerNDC, camera);
-    const hits = raycaster.intersectObject(stellaMesh);
+    const hits = raycaster.intersectObject(getActiveStellaMesh());
     if (!hits.length) return;
     const hit = hits[0];
     // Переводим точку из 3D в локальные координаты модели (учитываем вращение камеры и модели)
-    const localPoint = stellaMesh.worldToLocal(hit.point.clone());
+    const localPoint = getActiveStellaMesh().worldToLocal(hit.point.clone());
 
     // Теперь переводим локальные координаты в пиксели 2D-канваса
     // В контуре: 1 метр = 200 пикселей. 
@@ -9957,7 +9980,7 @@ function getActiveReliefItem(){return reliefItems.find(item=>item.id===reliefAct
 function saveActiveReliefSettings(){const item=getActiveReliefItem();if(!item)return;item.settings=getReliefSettings();updateImageReliefPreview();}
 function loadReliefItem(item){if(!item)return;reliefActiveItemId=item.id;reliefSourceImage=item.image;reliefSourceName=item.name;const q=item.settings;reliefDepthInput.value=q.depth;lastReliefDepthValue=Number(q.depth)||1;reliefHeightInput.value=Number.isFinite(Number(q.height))?q.height:Math.max(0,Number(q.depth)-1);reliefSizeInput.value=q.size;reliefBlurInput.value=q.blur;reliefEdgeSmoothInput.value=Number.isFinite(Number(q.edgeSmooth))?q.edgeSmooth:0;reliefInvertInput.checked=q.invert;reliefResolutionInput.value=q.resolution;reliefPosXInput.value=q.placement.x;reliefPosYInput.value=q.placement.y;reliefWidthInput.value=q.placement.width;reliefRotationInput.value=q.placement.rotation;imageReliefSide=q.placement.side;reliefModeInput.value=q.placement.mode;document.getElementById('relief-side-front').classList.toggle('active-tool',imageReliefSide==='front');document.getElementById('relief-side-back').classList.toggle('active-tool',imageReliefSide==='back');updateReliefControls();document.getElementById('relief-image-name').textContent=item.name+' · '+item.image.naturalWidth+' × '+item.image.naturalHeight;renderReliefItemList();updateImageReliefPreview();}
 function renderReliefItemList(){const host=document.getElementById('relief-image-list');host.innerHTML='';for(const item of reliefItems){const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:6px;padding:6px;background:var(--input-bg);border:1px solid '+(item.id===reliefActiveItemId?'var(--accent)':'var(--border)')+';border-radius:4px;';const check=document.createElement('input');check.type='checkbox';check.checked=item.selected;check.disabled=reliefBatchRunning;check.title='Включить в пакетную резку';check.addEventListener('change',()=>{item.selected=check.checked;updateReliefBatchButtons();});const select=document.createElement('button');select.type='button';select.textContent=item.name+(item.cut?' · вырезан':'');select.style.cssText='flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;margin:0;';select.disabled=reliefBatchRunning;select.addEventListener('click',()=>loadReliefItem(item));const del=document.createElement('button');del.type='button';del.textContent='✕';del.className='danger';del.style.cssText='flex:0 0 28px;margin:0;padding:4px;';del.disabled=reliefBatchRunning;del.addEventListener('click',()=>removeReliefItem(item.id));row.append(check,select,del);host.appendChild(row);}document.getElementById('relief-image-name').textContent=reliefItems.length?('Добавлено рисунков: '+reliefItems.length):'Рисунки не добавлены';updateReliefBatchButtons();}
-function updateReliefBatchButtons(){const any=reliefItems.some(x=>x.selected);document.getElementById('btn-cut-selected-reliefs').disabled=!any||!stellaMesh||!csgAvailable||reliefBatchRunning;document.getElementById('btn-build-image-relief').disabled=!reliefItems.length||!stellaMesh||reliefBatchRunning;document.getElementById('btn-remove-image-relief').disabled=!imageReliefSurfaceTestMeshes.length||reliefBatchRunning;}
+function updateReliefBatchButtons(){const any=reliefItems.some(x=>x.selected);document.getElementById('btn-cut-selected-reliefs').disabled=!any||!getActiveStellaMesh()||!csgAvailable||reliefBatchRunning;document.getElementById('btn-build-image-relief').disabled=!reliefItems.length||!getActiveStellaMesh()||reliefBatchRunning;document.getElementById('btn-remove-image-relief').disabled=!imageReliefSurfaceTestMeshes.length||reliefBatchRunning;}
 function removeReliefItem(id){const i=reliefItems.findIndex(x=>x.id===id);if(i<0)return;const item=reliefItems[i];if(item.image&&item.image.__objectUrl)URL.revokeObjectURL(item.image.__objectUrl);if(item.previewMesh){scene.remove(item.previewMesh);item.previewMesh.geometry.dispose();item.previewMesh.material.map?.dispose();item.previewMesh.material.dispose();}if(item.surfaceMesh){item.surfaceMesh.parent?.remove(item.surfaceMesh);item.surfaceMesh.geometry.dispose();item.surfaceMesh.material.dispose();}reliefItems.splice(i,1);if(reliefActiveItemId===id){const next=reliefItems[0];reliefActiveItemId=null;reliefSourceImage=null;if(next)loadReliefItem(next);}renderReliefItemList();updateImageReliefPreview();}
 document.getElementById('btn-add-relief-image').addEventListener('click',()=>reliefFileInput.click());
 document.getElementById('btn-relief-select-all').addEventListener('click',()=>{reliefItems.forEach(x=>{if(!x.cut)x.selected=true;});renderReliefItemList();});
@@ -9994,19 +10017,19 @@ function makeImageReliefPreviewTexture(image,edgeSmooth=0){
  ctx.putImageData(frame,0,0);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;return texture;
 }
 function updateImageReliefPreview(){
- if(!stellaMesh?.geometry)return;
- stellaMesh.geometry.computeBoundingBox();const box=stellaMesh.geometry.boundingBox;
+ if(!getActiveStellaMesh()?.geometry)return;
+ getActiveStellaMesh().geometry.computeBoundingBox();const box=getActiveStellaMesh().geometry.boundingBox;
  for(const item of reliefItems){const p=item.settings.placement,image=item.image,back=p.side==='back',width=p.width,height=width/(image.naturalWidth/image.naturalHeight);
  const texture=makeImageReliefPreviewTexture(image,item.settings.edgeSmooth);
  if(!item.previewMesh){item.previewMesh=new THREE.Mesh(new THREE.PlaneGeometry(width,height),new THREE.MeshBasicMaterial({map:texture,transparent:true,opacity:.82,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2}));item.previewMesh.name='Image relief placement preview: '+item.name;item.previewMesh.renderOrder=20;scene.add(item.previewMesh);}
  else{item.previewMesh.geometry.dispose();item.previewMesh.geometry=new THREE.PlaneGeometry(width,height);item.previewMesh.material.map?.dispose();item.previewMesh.material.map=texture;item.previewMesh.material.needsUpdate=true;}
  item.previewMesh.userData.previewTexture=texture;
- const localPos=new THREE.Vector3(p.x,p.y,back?box.min.z-.001:box.max.z+.001).multiply(stellaMesh.scale).applyQuaternion(stellaMesh.quaternion).add(stellaMesh.position);
- item.previewMesh.position.copy(localPos);item.previewMesh.quaternion.copy(stellaMesh.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,back?Math.PI:0,p.rotation*Math.PI/180)));
- item.previewMesh.scale.copy(stellaMesh.scale);item.previewMesh.updateMatrixWorld(true);}
+ const localPos=new THREE.Vector3(p.x,p.y,back?box.min.z-.001:box.max.z+.001).multiply(getActiveStellaMesh().scale).applyQuaternion(getActiveStellaMesh().quaternion).add(getActiveStellaMesh().position);
+ item.previewMesh.position.copy(localPos);item.previewMesh.quaternion.copy(getActiveStellaMesh().quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,back?Math.PI:0,p.rotation*Math.PI/180)));
+ item.previewMesh.scale.copy(getActiveStellaMesh().scale);item.previewMesh.updateMatrixWorld(true);}
 }
 function syncReliefWidthFromPercent(){
- if(!stellaMesh||!reliefSourceImage)return;stellaMesh.geometry.computeBoundingBox();const box=stellaMesh.geometry.boundingBox;
+ if(!getActiveStellaMesh()||!reliefSourceImage)return;getActiveStellaMesh().geometry.computeBoundingBox();const box=getActiveStellaMesh().geometry.boundingBox;
  const aspect=reliefSourceImage.naturalWidth/reliefSourceImage.naturalHeight;
  reliefWidthInput.value=Math.max(.01,Math.min((box.max.x-box.min.x)*Number(reliefSizeInput.value)/100,(box.max.y-box.min.y)*.68*aspect)).toFixed(3);
 }
@@ -10055,7 +10078,7 @@ reliefFileInput.addEventListener('change', event => {
         const item={id:++reliefItemSequence,name:file.name,image,selected:true,cut:false,settings:getReliefSettings(),previewMesh:null,surfaceMesh:null};
         reliefItems.push(item);
         loadReliefItem(item);
-        if(stellaMesh){syncReliefWidthFromPercent();saveActiveReliefSettings();updateImageReliefPreview();}
+        if(getActiveStellaMesh()){syncReliefWidthFromPercent();saveActiveReliefSettings();updateImageReliefPreview();}
         document.getElementById('relief-status').textContent='Рисунок добавлен. Добавляй следующие кнопкой «Добавить рисунок»; параметры можно менять для выбранной строки.';
     };
     image.onerror = () => {URL.revokeObjectURL(url);document.getElementById('relief-status').textContent='Не удалось прочитать изображение.';};
@@ -10461,11 +10484,11 @@ function clearImageReliefSurfaceTest() {
 }
 
 function buildImageReliefSurfaceTest(item) {
-    if (!stellaMesh || !item?.image) throw new Error('Сначала создай стелу и добавь рисунок.');
+    if (!getActiveStellaMesh() || !item?.image) throw new Error('Сначала создай стелу и добавь рисунок.');
     const sourceImage=item.image, itemSettings=item.settings, placement=itemSettings.placement;
     // Geometry and placement are expressed in the stela's local coordinates.
-    stellaMesh.geometry.computeBoundingBox();
-    const box = stellaMesh.geometry.boundingBox;
+    getActiveStellaMesh().geometry.computeBoundingBox();
+    const box = getActiveStellaMesh().geometry.boundingBox;
     const aspect = sourceImage.naturalWidth / sourceImage.naturalHeight;
     const maxWidth = box.max.x - box.min.x;
     const maxHeight = box.max.y - box.min.y;
@@ -10566,7 +10589,7 @@ function buildImageReliefSurfaceTest(item) {
     mesh.name='ImageRelief_SurfaceTest_ONLY';
     mesh.renderOrder=1000;
     mesh.frustumCulled=false;
-    stellaMesh.add(mesh);
+    getActiveStellaMesh().add(mesh);
     imageReliefSurfaceTestMesh=mesh;
     item.surfaceMesh=mesh;
     imageReliefSurfaceTestMeshes.push(mesh);
@@ -10607,7 +10630,7 @@ function removeImageRelief() {
 
 
 document.getElementById('btn-build-image-relief').addEventListener('click', async () => {
-    if (!stellaMesh) return document.getElementById('relief-status').textContent = 'Сначала создай стелу.';
+    if (!getActiveStellaMesh()) return document.getElementById('relief-status').textContent = 'Сначала создай стелу.';
     const previewItems=reliefItems;
     if (!previewItems.length) return document.getElementById('relief-status').textContent = 'Сначала добавь рисунки.';
     const buildButton=document.getElementById('btn-build-image-relief');
@@ -10633,14 +10656,14 @@ document.getElementById('btn-build-image-relief').addEventListener('click', asyn
         document.getElementById('relief-status').textContent='Ошибка поверхностного просмотра: '+error.message;
         log('[SURFACE TEST] '+error.stack);
     }finally{
-        buildButton.disabled=!stellaMesh||!reliefItems.length;
+        buildButton.disabled=!getActiveStellaMesh()||!reliefItems.length;
         updateReliefBatchButtons();
     }
 });
 document.getElementById('btn-remove-image-relief').addEventListener('click',()=>{clearImageReliefSurfaceTest();document.getElementById('relief-status').textContent='Быстрый просмотр удалён. Геометрия стелы не изменялась.';});
 document.getElementById('btn-cut-selected-reliefs').addEventListener('click', async () => {
     const chosen=reliefItems.filter(item=>item.selected);
-    if(!stellaMesh)return document.getElementById('relief-status').textContent='Сначала создай стелу.';
+    if(!getActiveStellaMesh())return document.getElementById('relief-status').textContent='Сначала создай стелу.';
     if(!chosen.length)return document.getElementById('relief-status').textContent='Отметь галочками рисунки для резки.';
     if(!csgAvailable)return document.getElementById('relief-status').textContent='Булев модуль не загружен.';
     if(!confirm('Вырезать '+chosen.length+' выбранных рисунков по очереди? Неотмеченные рисунки будут удалены из списка после успешной резки.'))return;
@@ -10651,17 +10674,17 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
     const useAssemblyUndo=!!(selectedAssemblyTarget&&!(assemblyItems.find(item=>item.root===selectedAssemblyTarget)||{}).isPrimary);
     const undoDepthBefore=useAssemblyUndo?assemblyUndoStack.length:undoStack.length;
     try{
-        stellaMesh.geometry.computeBoundingBox();
+        getActiveStellaMesh().geometry.computeBoundingBox();
         for(let i=0;i<chosen.length;i++){
             const item=chosen[i];label.textContent='Подготовка резца '+(i+1)+' из '+chosen.length+': '+item.name;
-            const geometry=buildImageReliefCutterGeometry(item.image,stellaMesh.geometry.boundingBox,item.settings.depth/1000,item.settings.size,item.settings.blur,item.settings.invert,item.settings.resolution,item.settings.placement,(Number.isFinite(Number(item.settings.height))?Number(item.settings.height):Math.max(0,item.settings.depth-1))/1000,Number(item.settings.edgeSmooth)||0);
+            const geometry=buildImageReliefCutterGeometry(item.image,getActiveStellaMesh().geometry.boundingBox,item.settings.depth/1000,item.settings.size,item.settings.blur,item.settings.invert,item.settings.resolution,item.settings.placement,(Number.isFinite(Number(item.settings.height))?Number(item.settings.height):Math.max(0,item.settings.depth-1))/1000,Number(item.settings.edgeSmooth)||0);
             prepareImageReliefBVH(geometry);
             const cutter=new Brush(geometry);
             // Image cutter must contribute only the rough-cut material.
             // Passing the stone's textured front/side materials as cutter
             // slots lets CSG propagate those slots onto newly generated faces.
             cutter.material=[getRoughMaterial(params.material)];
-            cutter.position.copy(stellaMesh.position);cutter.quaternion.copy(stellaMesh.quaternion);cutter.scale.copy(stellaMesh.scale);cutter.updateMatrixWorld(true);cutters.push(cutter);
+            cutter.position.copy(getActiveStellaMesh().position);cutter.quaternion.copy(getActiveStellaMesh().quaternion);cutter.scale.copy(getActiveStellaMesh().scale);cutter.updateMatrixWorld(true);cutters.push(cutter);
             log('[CSG BATCH] cutter '+(i+1)+'/'+chosen.length+' '+item.name+': '+geometry.getAttribute('position').count.toLocaleString('ru-RU')+' vertices');
             fill.style.width=((i+1)/chosen.length*10).toFixed(0)+'%';
             label.textContent='Подготовлено резцов '+(i+1)+' из '+chosen.length;
