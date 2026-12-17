@@ -5824,7 +5824,19 @@ function pushUndo() {
 }
 
 document.getElementById('btn-undo').addEventListener('click', () => {
-    if (assemblyUndoStack.length) {
+    const selectedItem = selectedAssemblyTarget
+        ? assemblyItems.find(item => item.root === selectedAssemblyTarget)
+        : null;
+    const selectedIsPrimary = !!selectedAssemblyTarget &&
+        (selectedAssemblyTarget === stellaMesh || !!(selectedItem && selectedItem.isPrimary));
+    const useAssemblyUndo = selectedAssemblyTarget
+        ? !selectedIsPrimary
+        : assemblyUndoStack.length > 0 && undoStack.length === 0;
+
+    // Undo must follow the currently selected workpiece. A leftover snapshot
+    // from another stela must not steal the user's Undo action.
+    if (useAssemblyUndo) {
+        if (!assemblyUndoStack.length) return;
         const state = assemblyUndoStack.pop();
         if (state.mesh && state.mesh.parent) {
             if (state.mesh.geometry) state.mesh.geometry.dispose();
@@ -5834,7 +5846,7 @@ document.getElementById('btn-undo').addEventListener('click', () => {
             state.mesh.geometry.computeBoundingSphere();
         } else if (state.geometry) state.geometry.dispose();
         document.getElementById('btn-undo').disabled = assemblyUndoStack.length === 0 && undoStack.length === 0;
-        setStatus('↶ Отменено: импортированная модель');
+        setStatus('↶ Отменено: выбранная стела');
         return;
     }
     if (undoStack.length === 0 || !stellaMesh) return;
@@ -5844,7 +5856,6 @@ document.getElementById('btn-undo').addEventListener('click', () => {
     if (transformControl.object) transformControl.detach();
     disposeStellaMesh(previousStella);
 
-    // Восстанавливаем группы точно как были
     if (state.groups && state.groups.length > 0) {
         state.geometry.clearGroups();
         state.groups.forEach(g => state.geometry.addGroup(g.start, g.count, g.materialIndex));
@@ -5870,7 +5881,7 @@ document.getElementById('btn-undo').addEventListener('click', () => {
     updatePriceDisplay();
     if (readCheck('chk-show-dim')) updateDimensions();
 
-    document.getElementById('btn-undo').disabled = undoStack.length === 0;
+    document.getElementById('btn-undo').disabled = undoStack.length === 0 && assemblyUndoStack.length === 0;
     setStatus('↶ Отменено');
 });
 
