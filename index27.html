@@ -459,6 +459,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         <h3>🗂 Состав проекта</h3>
         <div id="project-tree-content" class="project-tree-content">
             <div class="tree-row"><span>▰</span> Стела <small id="tree-model-state">основная модель</small></div>
+            <div id="stella-switcher" aria-label="Выбор стел" style="display:grid;gap:5px;margin:4px 0 7px;"></div>
             <div class="tree-row"><span>◇</span> Контуры <small id="tree-contour-count">0</small></div>
             <div class="tree-row"><span>Т</span> Надписи <small id="tree-text-count">0</small></div>
             <div class="tree-row"><span>◈</span> Материал <small id="tree-material-name">Гранит чёрный</small></div>
@@ -6830,10 +6831,10 @@ function selectAssemblyTarget(target) {
 }
 
 function renderAssemblyList() {
-    const host = document.getElementById('assembly-list');
-    if (!host) return;
+    const hosts = [document.getElementById('assembly-list'), document.getElementById('stella-switcher')].filter(Boolean);
+    if (!hosts.length) return;
     if (!assemblyItems.length) {
-        host.textContent = 'Модели ещё не добавлены';
+        hosts.forEach(host => { host.textContent = host.id === 'stella-switcher' ? 'Стелы ещё не добавлены' : 'Модели ещё не добавлены'; });
         return;
     }
     const esc = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -6843,25 +6844,31 @@ function renderAssemblyList() {
     }).join('');
     const itemsMarkup = assemblyItems.map(item => {
         const checked = selectedAssemblyIds.has(item.id) ? ' checked' : '';
-        const active = selectedAssemblyTarget === item.root ? ' style="outline:1px solid var(--accent,#00d9ff);"' : '';
+        const active = selectedAssemblyTarget === item.root ? ' style="outline:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 15%,var(--input-bg));"' : '';
         const parentGroup = assemblyGroups.find(g => item.root.parent === g.root);
-        return '<div style="display:flex;gap:6px;align-items:center;margin:3px 0;padding:4px;border:1px solid var(--border-color,#555);border-radius:5px;"'+active+'><input type="checkbox" data-assembly-check="'+item.id+'"'+checked+'><button type="button" data-assembly-select="'+item.id+'" style="flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;">'+(parentGroup?'↳ ':'')+esc(item.name)+'</button><button type="button" data-assembly-delete="'+item.id+'" title="Удалить модель">✕</button></div>';
+        const icon = item.isStella ? '🪦' : '▧';
+        return '<div style="display:flex;gap:5px;align-items:center;margin:3px 0;padding:4px;border:1px solid var(--border-color,#555);border-radius:6px;"'+active+'><input type="checkbox" data-assembly-check="'+item.id+'"'+checked+'><button type="button" data-assembly-select="'+item.id+'" style="flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;">'+(parentGroup?'↳ ':'')+icon+' '+esc(item.name)+(selectedAssemblyTarget === item.root?' · выбрана':'')+'</button><button type="button" data-assembly-delete="'+item.id+'" title="Удалить модель">✕</button></div>';
     }).join('');
-    host.innerHTML = '<div style="font-weight:600;margin-bottom:5px;">Группы</div>'+(groupsMarkup || '<div style="opacity:.65;">Нет связанных групп</div>')+'<div style="font-weight:600;margin:8px 0 4px;">Модели</div>'+itemsMarkup;
-    host.querySelectorAll('[data-assembly-check]').forEach(el => el.addEventListener('change', () => {
-        const id = Number(el.dataset.assemblyCheck);
-        if (el.checked) selectedAssemblyIds.add(id); else selectedAssemblyIds.delete(id);
-    }));
-    host.querySelectorAll('[data-assembly-select]').forEach(el => el.addEventListener('click', () => {
-        const item = assemblyItems.find(x => x.id === Number(el.dataset.assemblySelect));
-        if (item) selectAssemblyTarget(item.root);
-    }));
-    host.querySelectorAll('[data-assembly-select-group]').forEach(el => el.addEventListener('click', () => {
-        const group = assemblyGroups.find(x => x.id === Number(el.dataset.assemblySelectGroup));
-        if (group) selectAssemblyTarget(group.root);
-    }));
-    host.querySelectorAll('[data-assembly-ungroup]').forEach(el => el.addEventListener('click', () => ungroupAssembly(Number(el.dataset.assemblyUngroup))));
-    host.querySelectorAll('[data-assembly-delete]').forEach(el => el.addEventListener('click', () => deleteAssemblyItem(Number(el.dataset.assemblyDelete))));
+    const markup = (hosts.some(host => host.id === 'stella-switcher') ? '<div style="font-weight:700;font-size:11px;margin:0 0 4px;">ВЫБЕРИТЕ СТЕЛУ ДЛЯ РЕДАКТИРОВАНИЯ</div>' : '<div style="font-weight:600;margin-bottom:5px;">Группы</div>') +
+        (hosts.some(host => host.id === 'stella-switcher') ? '' : (groupsMarkup || '<div style="opacity:.65;">Нет связанных групп</div>')+'<div style="font-weight:600;margin:8px 0 4px;">Модели</div>') + itemsMarkup;
+    hosts.forEach(host => {
+        host.innerHTML = markup;
+        host.querySelectorAll('[data-assembly-check]').forEach(el => el.addEventListener('change', () => {
+            const id = Number(el.dataset.assemblyCheck);
+            if (el.checked) selectedAssemblyIds.add(id); else selectedAssemblyIds.delete(id);
+            renderAssemblyList();
+        }));
+        host.querySelectorAll('[data-assembly-select]').forEach(el => el.addEventListener('click', () => {
+            const item = assemblyItems.find(x => x.id === Number(el.dataset.assemblySelect));
+            if (item) selectAssemblyTarget(item.root);
+        }));
+        host.querySelectorAll('[data-assembly-select-group]').forEach(el => el.addEventListener('click', () => {
+            const group = assemblyGroups.find(x => x.id === Number(el.dataset.assemblySelectGroup));
+            if (group) selectAssemblyTarget(group.root);
+        }));
+        host.querySelectorAll('[data-assembly-ungroup]').forEach(el => el.addEventListener('click', () => ungroupAssembly(Number(el.dataset.assemblyUngroup))));
+        host.querySelectorAll('[data-assembly-delete]').forEach(el => el.addEventListener('click', () => deleteAssemblyItem(Number(el.dataset.assemblyDelete))));
+    });
 }
 
 function groupSelectedAssemblyItems() {
