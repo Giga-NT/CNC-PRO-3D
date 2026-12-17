@@ -8823,7 +8823,7 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
     const label=choice==='both'?'Два декоративных шва':choice==='mirror'?'Зеркальный декоративный шов':'Декоративный шов';
     const ok=await runCSG(cutters,label,()=>{
       const selectedItem=assemblyItems.find(item=>item.root===selectedAssemblyTarget);
-      const snapshot=selectedItem&&!selectedItem.isPrimary?assemblyUndoStack[assemblyUndoStack.length-1]:undoStack[undoStack.length-1];
+      const snapshot=selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh&&selectedItem&&!selectedItem.isPrimary?assemblyUndoStack[assemblyUndoStack.length-1]:undoStack[undoStack.length-1];
       if(snapshot)camStripUndoTokens.push(snapshot);
       camStripReset('Канал вырезан. Кнопка «Отмена» отменяет операцию.');
     },SUBTRACTION,null,true);
@@ -9314,7 +9314,7 @@ async function camEdgeApplyCut(){
     },SUBTRACTION,null,true);
     if(ok){
       const selectedItem=assemblyItems.find(item=>item.root===selectedAssemblyTarget);
-      const snapshot=selectedItem&&!selectedItem.isPrimary?assemblyUndoStack[assemblyUndoStack.length-1]:undoStack[undoStack.length-1];
+      const snapshot=selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh&&selectedItem&&!selectedItem.isPrimary?assemblyUndoStack[assemblyUndoStack.length-1]:undoStack[undoStack.length-1];
       if(snapshot)camEdgeUndoTokens.push(snapshot);
     }
     if(!ok){
