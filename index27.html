@@ -8626,7 +8626,8 @@ function camStripGetDefinition(){
   for(const id of fields)parameters[id]=Number(document.getElementById(id)?.value);
   const side=document.getElementById('cam-strip-side').value;
   const profile=document.getElementById('cam-strip-profile').value;
-  const box=camEndGetBounds(),size=new THREE.Vector3();box?.getSize(size);
+  const target=camStripGetTarget();if(!target)throw new Error('Выбери стелу для сохранения параметров.');
+  target.geometry.computeBoundingBox();const box=target.geometry.boundingBox,size=new THREE.Vector3();box?.getSize(size);
   return {
     format:'cncpro-decorative-channel',version:1,units:'mm',
     coordinateSystem:'stella-local-origin',
@@ -8651,10 +8652,10 @@ function camStripCopyDefinition(){
 }
 function camStripLoadDefinition(){
   try{
-    if(!stellaMesh)throw new Error('Сначала создай стелу.');
+    const target=camStripGetTarget();if(!target)throw new Error('Сначала выбери стелу.');
     const data=JSON.parse(document.getElementById('cam-strip-params').value);
     if(data?.format!=='cncpro-decorative-channel'||data.version!==1||data.units!=='mm'||!Array.isArray(data.points)||data.points.length!==3)throw new Error('Неверный формат. Нужен JSON параметров декоративной полосы CNC PRO.');
-    const currentBox=camEndGetBounds(),currentSize=new THREE.Vector3();currentBox?.getSize(currentSize);
+    target.geometry.computeBoundingBox();const currentBox=target.geometry.boundingBox,currentSize=new THREE.Vector3();currentBox?.getSize(currentSize);
     if(Array.isArray(data.stockSizeMm)&&data.stockSizeMm.length===3){
       const now=currentSize.toArray().map(v=>v*1000);
       if(data.stockSizeMm.some((v,i)=>Math.abs(Number(v)-now[i])>0.1))throw new Error('Размер текущей стелы отличается от исходной. Для точного повтора выбери заготовку тех же размеров.');
