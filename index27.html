@@ -2059,16 +2059,20 @@ window.exportCNCBooleanTestMeshes = function () {
     return { targetBytes, cutterBytes };
 };
 
-function createStellaBrush() {
-    // normalizeForCSG сам создаёт рабочую геометрию (clone/toNonIndexed);
-    // предварительный clone и повторный computeVertexNormals были лишними.
-    const geometry = normalizeForCSG(stellaMesh.geometry, 0, true);
+function createStellaBrush(mesh = stellaMesh, worldMatrix = null) {
+    if (!mesh || !mesh.geometry) throw new Error('Не найдена геометрия выбранной CAD-стелы.');
+    mesh.updateWorldMatrix(true, false);
+    const sourceWorldMatrix = worldMatrix || mesh.matrixWorld.clone();
+    // Work in world space just like imported assembly meshes. This prevents
+    // parent/group transforms from being silently omitted on the primary CAD model.
+    const geometry = normalizeForCSG(mesh.geometry, 0, true);
+    geometry.applyMatrix4(sourceWorldMatrix);
 
     const brush = new Brush(geometry);
     brush.material = getCSGMaterials();
-    brush.position.copy(stellaMesh.position);
-    brush.quaternion.copy(stellaMesh.quaternion);
-    brush.scale.copy(stellaMesh.scale);
+    brush.position.set(0, 0, 0);
+    brush.quaternion.identity();
+    brush.scale.set(1, 1, 1);
     brush.updateMatrixWorld(true);
     return brush;
 }
@@ -2158,6 +2162,21 @@ function isObjectInSceneGraph(object) {
     return false;
 }
 
+function replaceObjectPreservingParent(previous, replacement) {
+    const parent = previous && previous.parent ? previous.parent : scene;
+    const previousIndex = parent.children.indexOf(previous);
+    parent.remove(previous);
+    parent.add(replacement);
+    // Keep the object's position in the parent's child order where possible.
+    const nextIndex = parent.children.indexOf(replacement);
+    if (previousIndex >= 0 && nextIndex >= 0 && previousIndex !== nextIndex) {
+        parent.children.splice(nextIndex, 1);
+        parent.children.splice(Math.min(previousIndex, parent.children.length), 0, replacement);
+    }
+    replacement.updateMatrixWorld(true);
+    return parent;
+}
+
 function syncTransformControlTarget(target) {
     if (transformControl.object) transformControl.detach();
     if (target && isObjectInSceneGraph(target)) {
@@ -2205,30 +2224,34 @@ function replaceStellaFromBrush(resultBrush) {
         }
     }
 
-    const selectedStellaItem = assemblyItems.find(item => item.root === selectedAssemblyTarget && item.isStella);
-    const previousStella = selectedStellaItem ? selectedAssemblyTarget : stellaMesh;
-    const wasPrimary = previousStella === stellaMesh;
+    const selectedStellaItem = selectedAssemblyTarget
+        ? assemblyItems.find(item => item.root === selectedAssemblyTarget && item.isStella)
+        : null;
+    const previousStella = selectedAssemblyTarget
+        ? (selectedStellaItem ? selectedAssemblyTarget : null)
+        : stellaMesh;
+    if (!previousStella) throw new Error('CSG: выбранная модель не зарегистрирована как стела; основная модель не будет изменена.');
+    const wasPrimary = previousStella === stellaMesh || !!(selectedStellaItem && selectedStellaItem.isPrimary);
     const wasSelected = selectedAssemblyTarget === previousStella || transformControl.object === previousStella;
-    const previousParams = previousStella?.userData?.stellaParams;
-    const previousPosition = previousStella ? previousStella.position.clone() : new THREE.Vector3();
-    const previousRotation = previousStella ? previousStella.rotation.clone() : new THREE.Euler();
-    const previousScale = previousStella ? previousStella.scale.clone() : new THREE.Vector3(1,1,1);
+    const previousUserData = { ...(previousStella.userData || {}) };
+    const previousPosition = previousStella.position.clone();
+    const previousRotation = previousStella.rotation.clone();
+    const previousScale = previousStella.scale.clone();
+    const previousParent = previousStella.parent || scene;
     if (transformControl.object) transformControl.detach();
-    if (previousStella) {
-        scene.remove(previousStella);
-        if (previousStella.geometry) previousStella.geometry.dispose();
-    }
     const replacement = new THREE.Mesh(newGeometry, getCSGMaterials());
     replacement.position.copy(previousPosition);
     replacement.rotation.copy(previousRotation);
     replacement.scale.copy(previousScale);
-    if (previousParams) replacement.userData.stellaParams = { ...previousParams };
+    replacement.userData = previousUserData;
     replacement.castShadow = true;
     replacement.receiveShadow = true;
-    scene.add(replacement);
+    replaceObjectPreservingParent(previousStella, replacement);
+    if (previousStella.geometry) previousStella.geometry.dispose();
     if (wasPrimary) stellaMesh = replacement;
     const matchingItem = assemblyItems.find(item => item.root === previousStella);
     if (matchingItem) matchingItem.root = replacement;
+    if (replacement.parent !== previousParent) throw new Error('CSG: не удалось сохранить родительскую группу стелы.');
     if (wasSelected) {
         selectedAssemblyTarget = replacement;
         syncTransformControlTarget(replacement);
@@ -2759,10 +2782,11 @@ function createStella() {
     if (editingItem || editingPrimary) {
         const old = editingItem ? editingItem.root : stellaMesh;
         newStella.position.copy(old.position); newStella.rotation.copy(old.rotation); newStella.scale.copy(old.scale);
-        scene.remove(old); if (old.geometry) old.geometry.dispose();
+        const oldParent = old.parent || scene;
+        replaceObjectPreservingParent(old, newStella);
+        if (old.geometry) old.geometry.dispose();
         if (editingItem) editingItem.root = newStella;
         else stellaMesh = newStella;
-        scene.add(newStella);
         selectedAssemblyTarget = newStella; syncTransformControlTarget(newStella); renderAssemblyList();
     } else if (creatingAdditionalStella) {
         geometry.computeBoundingBox();
@@ -5987,9 +6011,13 @@ async function runCSG(cutters, label, onSuccess, operation = null, onProgress = 
             assemblyTargetWorldMatrix = targetMesh.matrixWorld.clone();
         }
         const targetBrushStartedAt = performance.now();
+        if (!isAssemblyTarget) {
+            targetMesh.updateWorldMatrix(true, false);
+            assemblyTargetWorldMatrix = targetMesh.matrixWorld.clone();
+        }
         brush = isAssemblyTarget
             ? createAssemblyTargetBrush(targetMesh, importedCSGMaterials, assemblyTargetWorldMatrix)
-            : createStellaBrush();
+            : createStellaBrush(targetMesh, assemblyTargetWorldMatrix);
         brush.updateMatrixWorld(true);
         const targetPositionCount = brush.geometry.getAttribute('position')?.count || 0;
         const targetTriangleCount = brush.geometry.index
@@ -6193,8 +6221,14 @@ async function runCSG(cutters, label, onSuccess, operation = null, onProgress = 
             for (const group of (finalGeometry.groups || [])) {
                 if (group.materialIndex >= getCSGMaterials().length) group.materialIndex = primaryCutSlot;
             }
+            // The primary target was baked into world space before evaluation.
+            // Convert the result back using the exact pre-CSG matrix snapshot.
+            finalGeometry.applyMatrix4(assemblyTargetWorldMatrix.clone().invert());
             replaceStellaFromBrush({ geometry: finalGeometry });
-            if (!isMeshValid(stellaMesh)) throw new Error('Результат основной модели некорректен');
+            const updatedPrimary = wasPrimaryTarget
+                ? stellaMesh
+                : (assemblyItems.find(item => item.root === selectedAssemblyTarget && item.isStella)?.root || null);
+            if (!isMeshValid(updatedPrimary)) throw new Error('Результат выбранной CAD-стелы некорректен');
         }
 
         clearCutPreview();
@@ -10905,6 +10939,16 @@ window.CNC = {
     get contourHoles() { return contourHoles; },
     get params() { return params; },
     get scene() { return scene; },
+    get selectedAssemblyTarget() { return selectedAssemblyTarget; },
+    get activeStellaMesh() { return getActiveStellaMesh(); },
+    get assemblyItems() {
+        return assemblyItems.map(item => ({
+            id: item.id, name: item.name, isStella: !!item.isStella,
+            isPrimary: !!item.isPrimary, selected: item.root === selectedAssemblyTarget,
+            uuid: item.root?.uuid || null, inScene: isObjectInSceneGraph(item.root),
+            parent: item.root?.parent?.name || item.root?.parent?.type || null
+        }));
+    },
     buildBaseCutGeometry,
     buildLoftGeometry,
     createStellaBrush,
