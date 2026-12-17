@@ -6828,6 +6828,7 @@ function selectAssemblyTarget(target) {
     selectedAssemblyTarget = attachedToScene ? target : null;
     if (previousTarget !== selectedAssemblyTarget && typeof camStripReset === 'function') {
         camStripReset('Выбрана другая стела. Предыдущая декоративная полоса сброшена — задай точки заново.');
+        if (typeof camStripUndoTokens !== 'undefined') camStripUndoTokens.length = 0;
     }
     const selectedItem = assemblyItems.find(item => item.root === selectedAssemblyTarget && item.isStella);
     if (selectedItem && selectedItem.root.userData.stellaParams) {
@@ -8392,7 +8393,8 @@ function camStripBuild(){
   const target=camStripGetTarget();
   if(!target||camStripPoints.length!==3)throw new Error('Выбери стелу и поставь три точки: начало, изгиб и конец.');
   target.updateWorldMatrix(true,false);
-  const bounds=new THREE.Box3().setFromObject(target);if(bounds.isEmpty())throw new Error('Нет активной модели.');
+  target.geometry.computeBoundingBox();
+  const bounds=target.geometry.boundingBox;if(!bounds||bounds.isEmpty())throw new Error('Нет активной модели.');
   const side=document.getElementById('cam-strip-side').value;
   const z=side==='front'?bounds.max.z:bounds.min.z;
   const pts=camStripPoints.map(p=>new THREE.Vector3(p.x,p.y,z));
@@ -8551,8 +8553,10 @@ function camStripSetPointFromEvent(e){
   const hits=ray.intersectObject(target,false);
   if(!hits.length)return false;
   const local=target.worldToLocal(hits[0].point.clone());
-  const b=new THREE.Box3().setFromObject(target), side=document.getElementById('cam-strip-side').value;
-  // The established model convention: front face is +Z; reverse face is -Z.
+  target.geometry.computeBoundingBox();
+  const b=target.geometry.boundingBox, side=document.getElementById('cam-strip-side').value;
+  if(!b)return false;
+  // Store points in the selected stela's local coordinate system.
   local.z=side==='front'?b.max.z:b.min.z;
   camStripPoints.push(local);
   const st=document.getElementById('cam-strip-status');
