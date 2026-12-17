@@ -2487,10 +2487,10 @@ function createStellaShape() {
 
         case 'arch': {
             // Высота h — полный габарит от основания до вершины арки.
-            const radius = Math.min(hw, h);
-            const arcBaseY = h - radius;
+            const arcRise = Math.min(hw, h);
+            const arcBaseY = h - arcRise;
             shape.moveTo(-hw, 0); shape.lineTo(-hw, arcBaseY);
-            shape.absarc(0, arcBaseY, radius, Math.PI, 0, true);
+            shape.absellipse(0, arcBaseY, hw, arcRise, Math.PI, 0, true);
             shape.lineTo(hw, 0);
             break;
         }
