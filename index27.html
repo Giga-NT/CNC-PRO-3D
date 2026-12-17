@@ -2073,6 +2073,19 @@ function createStellaBrush() {
     return brush;
 }
 
+function createActiveStellaBrush() {
+    const mesh = getActiveStellaMesh();
+    if (!mesh) throw new Error('Выбери стелу для CAM-обработки.');
+    const item = selectedAssemblyTarget
+        ? assemblyItems.find(entry => entry.root === selectedAssemblyTarget)
+        : null;
+    if (item && !item.isPrimary) {
+        mesh.updateWorldMatrix(true, false);
+        return createAssemblyTargetBrush(mesh, getAssemblyCSGMaterials(mesh), mesh.matrixWorld.clone());
+    }
+    return createStellaBrush();
+}
+
 function applyActiveTargetTransform(object, localPosition, localEuler) {
     const target = selectedAssemblyTarget || stellaMesh;
     if (!target) {
@@ -9197,7 +9210,7 @@ function camEdgeShowPreview(){
     // Preview the actual removed volume (stock ∩ cutter), not the full cutter
     // hanging outside the part. Use a private evaluator so preview cannot alter
     // the production evaluator or the source mesh.
-    stock=createStellaBrush();
+    stock=createActiveStellaBrush();
     stock.updateMatrixWorld(true);
     built.cutter.updateMatrixWorld(true);
     const previewEvaluator=new Evaluator();
