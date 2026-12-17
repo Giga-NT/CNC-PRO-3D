@@ -2228,7 +2228,7 @@ function replaceStellaFromBrush(resultBrush) {
         ? assemblyItems.find(item => item.root === selectedAssemblyTarget && item.isStella)
         : null;
     const previousStella = selectedAssemblyTarget
-        ? (selectedStellaItem ? selectedAssemblyTarget : null)
+        ? (selectedAssemblyTarget === stellaMesh ? stellaMesh : (selectedStellaItem ? selectedAssemblyTarget : null))
         : stellaMesh;
     if (!previousStella) throw new Error('CSG: выбранная модель не зарегистрирована как стела; основная модель не будет изменена.');
     const wasPrimary = previousStella === stellaMesh || !!(selectedStellaItem && selectedStellaItem.isPrimary);
@@ -2782,7 +2782,6 @@ function createStella() {
     if (editingItem || editingPrimary) {
         const old = editingItem ? editingItem.root : stellaMesh;
         newStella.position.copy(old.position); newStella.rotation.copy(old.rotation); newStella.scale.copy(old.scale);
-        const oldParent = old.parent || scene;
         replaceObjectPreservingParent(old, newStella);
         if (old.geometry) old.geometry.dispose();
         if (editingItem) editingItem.root = newStella;
@@ -6225,10 +6224,7 @@ async function runCSG(cutters, label, onSuccess, operation = null, onProgress = 
             // Convert the result back using the exact pre-CSG matrix snapshot.
             finalGeometry.applyMatrix4(assemblyTargetWorldMatrix.clone().invert());
             replaceStellaFromBrush({ geometry: finalGeometry });
-            const updatedPrimary = wasPrimaryTarget
-                ? stellaMesh
-                : (assemblyItems.find(item => item.root === selectedAssemblyTarget && item.isStella)?.root || null);
-            if (!isMeshValid(updatedPrimary)) throw new Error('Результат выбранной CAD-стелы некорректен');
+            if (!isMeshValid(stellaMesh)) throw new Error('Результат основной CAD-стелы некорректен');
         }
 
         clearCutPreview();
