@@ -2485,17 +2485,24 @@ function createStellaShape() {
             shape.lineTo(hw, h); shape.lineTo(hw, 0);
             break;
 
-        case 'arch':
-            shape.moveTo(-hw, 0); shape.lineTo(-hw, h);
-            shape.absarc(0, h, hw, Math.PI, 0, true);
+        case 'arch': {
+            // Высота h — полный габарит от основания до вершины арки.
+            const radius = Math.min(hw, h);
+            const arcBaseY = h - radius;
+            shape.moveTo(-hw, 0); shape.lineTo(-hw, arcBaseY);
+            shape.absarc(0, arcBaseY, radius, Math.PI, 0, true);
             shape.lineTo(hw, 0);
             break;
+        }
 
-        case 'gable':
-            shape.moveTo(-hw, 0); shape.lineTo(-hw, h);
-            shape.lineTo(0, h + w * 0.3); shape.lineTo(hw, h);
+        case 'gable': {
+            // Вершина двускатной стелы входит в заданную общую высоту.
+            const shoulderY = Math.max(0, h - Math.min(w * 0.3, h * 0.35));
+            shape.moveTo(-hw, 0); shape.lineTo(-hw, shoulderY);
+            shape.lineTo(0, h); shape.lineTo(hw, shoulderY);
             shape.lineTo(hw, 0);
             break;
+        }
 
         case 'tombstone':
             shape.moveTo(-hw, 0); shape.lineTo(-hw, h - hw);
@@ -2512,7 +2519,7 @@ function createStellaShape() {
         }
 
         case 'oval': {
-            const rx = hw, ry = hh * 0.9;
+            const rx = hw, ry = hh;
             for (let i = 0; i <= 40; i++) {
                 const t = (i / 40) * Math.PI * 2;
                 const x = rx * Math.cos(t);
@@ -2536,12 +2543,14 @@ function createStellaShape() {
 
         case 'cross': {
             const cw = w * 0.15, ch = h * 0.25;
-            shape.moveTo(-cw, 0); shape.lineTo(-cw, h - ch);
-            shape.lineTo(-hw, h - ch); shape.lineTo(-hw, h);
-            shape.lineTo(-cw, h); shape.lineTo(-cw, h + ch);
-            shape.lineTo(cw, h + ch); shape.lineTo(cw, h);
-            shape.lineTo(hw, h); shape.lineTo(hw, h - ch);
-            shape.lineTo(cw, h - ch); shape.lineTo(cw, 0);
+            // Верх креста совпадает с верхней точкой заданного габарита.
+            const armY = h - ch;
+            shape.moveTo(-cw, 0); shape.lineTo(-cw, armY);
+            shape.lineTo(-hw, armY); shape.lineTo(-hw, armY + ch * 0.5);
+            shape.lineTo(-cw, armY + ch * 0.5); shape.lineTo(-cw, h);
+            shape.lineTo(cw, h); shape.lineTo(cw, armY + ch * 0.5);
+            shape.lineTo(hw, armY + ch * 0.5); shape.lineTo(hw, armY);
+            shape.lineTo(cw, armY); shape.lineTo(cw, 0);
             break;
         }
 
@@ -2556,11 +2565,12 @@ function createStellaShape() {
             const spikeW = w * 0.10;
             const shoulderY = h * 0.75;
             const spikeH = h - shoulderY;
+            const sidePeakY = h - spikeH * 0.5;
             shape.moveTo(-hw, 0); shape.lineTo(-hw, shoulderY);
             shape.lineTo(-spikeW, shoulderY);
-            shape.lineTo(-spikeW * 0.5, h);
-            shape.lineTo(0, h + spikeH * 0.5);
-            shape.lineTo(spikeW * 0.5, h);
+            shape.lineTo(-spikeW * 0.5, sidePeakY);
+            shape.lineTo(0, h);
+            shape.lineTo(spikeW * 0.5, sidePeakY);
             shape.lineTo(spikeW, shoulderY);
             shape.lineTo(hw, shoulderY); shape.lineTo(hw, 0);
             break;
