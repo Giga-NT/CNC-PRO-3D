@@ -6823,8 +6823,12 @@ function updateAssemblyTransformFields() {
 document.getElementById('assembly-transform-mode')?.addEventListener('change', updateAssemblyTransformModeUI);
 
 function selectAssemblyTarget(target) {
+    const previousTarget = selectedAssemblyTarget;
     const attachedToScene = isObjectInSceneGraph(target);
     selectedAssemblyTarget = attachedToScene ? target : null;
+    if (previousTarget !== selectedAssemblyTarget && typeof camStripReset === 'function') {
+        camStripReset('Выбрана другая стела. Предыдущая декоративная полоса сброшена — задай точки заново.');
+    }
     const selectedItem = assemblyItems.find(item => item.root === selectedAssemblyTarget && item.isStella);
     if (selectedItem && selectedItem.root.userData.stellaParams) {
         Object.assign(params, selectedItem.root.userData.stellaParams);
@@ -8347,7 +8351,11 @@ document.getElementById('cam-end-export').addEventListener('click',()=>document.
 /* ============================================================
    CAM DECORATIVE STRIP — three-point quadratic recessed channel
    ============================================================ */
-let camStripMode=false, camStripPoints=[], camStripPreview=null, camStripPreviewCutter=null, camStripPreviewMirror=null, camStripPreviewMirrorCutter=null, camStripPreviewOutline=null, camStripEntityReady=false;
+let camStripMode=false, camStripPoints=[], camStripTarget=null, camStripPreview=null, camStripPreviewCutter=null, camStripPreviewMirror=null, camStripPreviewMirrorCutter=null, camStripPreviewOutline=null, camStripEntityReady=false;
+function camStripGetTarget(){
+  const item=assemblyItems.find(x=>x.root===selectedAssemblyTarget&&x.isStella);
+  return item?.root || (selectedAssemblyTarget===stellaMesh ? stellaMesh : null);
+}
 function camStripClearPreview(){
   if(camStripPreview){camStripPreview.parent?.remove(camStripPreview);camStripPreview.geometry.dispose();camStripPreview.material.dispose();camStripPreview=null;}
   if(camStripPreviewOutline){camStripPreviewOutline.parent?.remove(camStripPreviewOutline);camStripPreviewOutline.geometry.dispose();camStripPreviewOutline.material.dispose();camStripPreviewOutline=null;}
@@ -8376,13 +8384,15 @@ function camStripCancel(){
   if(status)status.textContent=wasDrawing?'Построение и превью полосы отменены.':'Полоса отменена. Можно задать её заново.';
 }
 function camStripReset(message='Полоса сброшена.'){
-  camStripMode=false;camStripPoints=[];camStripEntityReady=false;camStripClearPreview();
+  camStripMode=false;camStripPoints=[];camStripTarget=null;camStripEntityReady=false;camStripClearPreview();
   document.getElementById('cam-strip-start')?.classList.remove('active-tool');
   const st=document.getElementById('cam-strip-status');if(st)st.textContent=message;
 }
 function camStripBuild(){
-  if(!stellaMesh||camStripPoints.length!==3)throw new Error('Поставь три точки: начало, изгиб и конец.');
-  const bounds=camEndGetBounds();if(!bounds)throw new Error('Нет активной модели.');
+  const target=camStripGetTarget();
+  if(!target||camStripPoints.length!==3)throw new Error('Выбери стелу и поставь три точки: начало, изгиб и конец.');
+  target.updateWorldMatrix(true,false);
+  const bounds=new THREE.Box3().setFromObject(target);if(bounds.isEmpty())throw new Error('Нет активной модели.');
   const side=document.getElementById('cam-strip-side').value;
   const z=side==='front'?bounds.max.z:bounds.min.z;
   const pts=camStripPoints.map(p=>new THREE.Vector3(p.x,p.y,z));
@@ -8487,7 +8497,7 @@ function camStripBuild(){
     for(let i=0;i<indices.length;i+=3){const t=indices[i+1];indices[i+1]=indices[i+2];indices[i+2]=t;}
     geo.setIndex(indices);geo.computeVertexNormals();
   }
-  const cutter=new Brush(normalizeForCSG(geo,2));cutter.material=getCSGMaterials();cutter.position.copy(stellaMesh.position);cutter.quaternion.copy(stellaMesh.quaternion);cutter.scale.copy(stellaMesh.scale);cutter.updateMatrixWorld(true);
+  const cutter=new Brush(normalizeForCSG(geo,2));cutter.material=getCSGMaterials();cutter.position.copy(target.position);cutter.quaternion.copy(target.quaternion);cutter.scale.copy(target.scale);cutter.updateMatrixWorld(true);
   let mirrorCutter=null;
   if(document.getElementById('cam-strip-mirror')?.checked){
     const axis=document.getElementById('cam-strip-mirror-axis')?.value||'x';
@@ -8521,11 +8531,11 @@ function camStripBuild(){
       }
     }
     mp.needsUpdate=true;mirrorGeo.computeVertexNormals();mirrorGeo.computeBoundingBox();mirrorGeo.computeBoundingSphere();
-    mirrorCutter=new Brush(normalizeForCSG(mirrorGeo,2));mirrorCutter.material=getCSGMaterials();mirrorCutter.position.copy(stellaMesh.position);mirrorCutter.quaternion.copy(stellaMesh.quaternion);mirrorCutter.scale.copy(stellaMesh.scale);mirrorCutter.updateMatrixWorld(true);
+    mirrorCutter=new Brush(normalizeForCSG(mirrorGeo,2));mirrorCutter.material=getCSGMaterials();mirrorCutter.position.copy(target.position);mirrorCutter.quaternion.copy(target.quaternion);mirrorCutter.scale.copy(target.scale);mirrorCutter.updateMatrixWorld(true);
     mirrorGeo.dispose();
   }
   geo.dispose();
-  const targetBounds=new THREE.Box3().setFromObject(stellaMesh);
+  const targetBounds=new THREE.Box3().setFromObject(target);
   const cutterBounds=new THREE.Box3().setFromObject(cutter);
   const overlaps=targetBounds.intersectsBox(cutterBounds);
   log('[CAM STRIP] profile='+profile+'; side='+side+'; lengthMm='+(length*1000).toFixed(2)+'; widthMm='+(w0*1000).toFixed(2)+'→'+(w1*1000).toFixed(2)+'; depthMm='+(depth*1000).toFixed(2)+'; vertices='+pa.count+'; signedVolume='+signedVolume.toExponential(3)+'; overlap='+overlaps+'; targetBounds='+JSON.stringify({min:targetBounds.min.toArray(),max:targetBounds.max.toArray()})+'; cutterBounds='+JSON.stringify({min:cutterBounds.min.toArray(),max:cutterBounds.max.toArray()}));
@@ -8537,10 +8547,11 @@ function camStripSetPointFromEvent(e){
   const rect=renderer.domElement.getBoundingClientRect();
   const mouse=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
   const ray=new THREE.Raycaster();ray.setFromCamera(mouse,camera);
-  const hits=ray.intersectObject(stellaMesh,false);
+  const target=camStripGetTarget();if(!target)return false;
+  const hits=ray.intersectObject(target,false);
   if(!hits.length)return false;
-  const local=stellaMesh.worldToLocal(hits[0].point.clone());
-  const b=camEndGetBounds(), side=document.getElementById('cam-strip-side').value;
+  const local=target.worldToLocal(hits[0].point.clone());
+  const b=new THREE.Box3().setFromObject(target), side=document.getElementById('cam-strip-side').value;
   // The established model convention: front face is +Z; reverse face is -Z.
   local.z=side==='front'?b.max.z:b.min.z;
   camStripPoints.push(local);
@@ -8577,6 +8588,7 @@ function camStripRenderPreview(){
     camStripClearPreview();
     if(!csgAvailable)throw new Error('CSG-модуль не загружен.');
     built=camStripBuild();
+    camStripTarget=camStripGetTarget();
     camStripPreviewCutter=built.cutter;camStripPreviewMirrorCutter=built.mirrorCutter||null;
     // Keep one editable CAM entity. Preview is a lightweight mesh copy;
     // no Boolean INTERSECTION is evaluated while moving/scaling it.
@@ -8705,7 +8717,9 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
   let cutters=[];const button=document.getElementById('cam-strip-cut');
   try{
     if(!csgAvailable)throw new Error('CSG-модуль не загружен.');
-    if(selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh)throw new Error('Инструмент пока работает только с основной стелой.');
+    const activeTarget=camStripGetTarget();
+    if(!activeTarget)throw new Error('Сначала выбери стелу в составе проекта.');
+    if(camStripTarget!==activeTarget)throw new Error('Выбрана другая стела. Сбрось полосу и построй превью заново.');
     if(!camStripEntityReady||!camStripPreviewCutter)throw new Error('Сначала нажми «Построить превью» и настрой созданную полосу.');
     let choice='first';
     if(camStripPreviewMirrorCutter)choice=await camStripAskCutMode();
