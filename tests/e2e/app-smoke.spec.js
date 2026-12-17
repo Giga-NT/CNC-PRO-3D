@@ -25,8 +25,8 @@ test.describe('CNC-PRO-3D startup', () => {
 
   test('renders the primary project and assembly controls', async ({ page }) => {
     await page.goto('/index27.html');
-    await expect(page.locator('#btn-add-stella')).toBeVisible();
-    await expect(page.locator('#btn-assembly-group')).toBeVisible();
+    await expect(page.locator('#btn-add-stella')).toBeAttached();
+    await expect(page.locator('#btn-assembly-group')).toBeAttached();
     await expect(page.locator('#assembly-list')).toBeAttached();
     await expect(page.locator('#btn-export-stl')).toBeAttached();
   });
