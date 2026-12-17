@@ -8416,14 +8416,15 @@ function camStripCancel(){
   // Each successful strip cut stores its exact undo snapshot. Repeated presses
   // roll back strip cuts newest-first, but never consume an unrelated edit.
   const latestToken=camStripUndoTokens[camStripUndoTokens.length-1];
-  if(latestToken&&undoStack[undoStack.length-1]===latestToken){
+  const isLatest=!!latestToken&&(undoStack[undoStack.length-1]===latestToken||assemblyUndoStack[assemblyUndoStack.length-1]===latestToken);
+  if(isLatest){
     document.getElementById('btn-undo')?.click();
     camStripUndoTokens.pop();
     camStripClearPreview();camStripEntityReady=false;
     if(status)status.textContent='Последнее вырезание полосы отменено. Нажми «Отмена» ещё раз для предыдущей полосы.';
     return;
   }
-  if(latestToken&&undoStack.indexOf(latestToken)<0)camStripUndoTokens.pop();
+  if(latestToken&&undoStack.indexOf(latestToken)<0&&assemblyUndoStack.indexOf(latestToken)<0)camStripUndoTokens.pop();
   camStripClearPreview();camStripEntityReady=false;
   if(status)status.textContent=wasDrawing?'Построение и превью полосы отменены.':'Полоса отменена. Можно задать её заново.';
 }
@@ -8787,7 +8788,8 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
     button.disabled=true;
     const label=choice==='both'?'Два декоративных шва':choice==='mirror'?'Зеркальный декоративный шов':'Декоративный шов';
     const ok=await runCSG(cutters,label,()=>{
-      const snapshot=undoStack[undoStack.length-1];
+      const selectedItem=assemblyItems.find(item=>item.root===selectedAssemblyTarget);
+      const snapshot=selectedItem&&!selectedItem.isPrimary?assemblyUndoStack[assemblyUndoStack.length-1]:undoStack[undoStack.length-1];
       if(snapshot)camStripUndoTokens.push(snapshot);
       camStripReset('Канал вырезан. Кнопка «Отмена» отменяет операцию.');
     },SUBTRACTION,null,true);
