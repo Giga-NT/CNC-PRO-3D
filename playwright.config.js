@@ -18,7 +18,7 @@ export default defineConfig({
     }
   },
   webServer: {
-    command: 'npx http-server . -p 4173 -c-1',
+    command: 'node tests/serve.mjs',
     url: 'http://127.0.0.1:4173/index27.html',
     reuseExistingServer: !process.env.CI,
     timeout: 30_000
