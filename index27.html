@@ -6868,6 +6868,10 @@ function selectAssemblyTarget(target) {
         camStripReset('Выбрана другая стела. Предыдущая декоративная полоса сброшена — задай точки заново.');
         if (typeof camStripUndoTokens !== 'undefined') camStripUndoTokens.length = 0;
     }
+    if (previousTarget !== selectedAssemblyTarget) {
+        if (typeof updateImageReliefPreview === 'function') updateImageReliefPreview();
+        if (typeof updateReliefBatchButtons === 'function') updateReliefBatchButtons();
+    }
     const selectedItem = assemblyItems.find(item => item.root === selectedAssemblyTarget && item.isStella);
     if (selectedItem && selectedItem.root.userData.stellaParams) {
         Object.assign(params, selectedItem.root.userData.stellaParams);
