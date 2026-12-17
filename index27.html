@@ -2139,10 +2139,10 @@ function createCutterBrush(geometry, position, scale, rotationZ, rotationY = 0, 
         geometry = normalizeForCSG(geometry, 2);
         const brush = new Brush(geometry);
         brush.material = getCSGMaterials();
-        brush.position.copy(position);
         brush.scale.copy(scale);
-        brush.rotation.set(rotationX, rotationY, rotationZ);
-        brush.updateMatrixWorld(true);
+        // Primary CAD cutters now use the same world-frame placement as the
+        // target brush. Local contour coordinates are transformed exactly once.
+        applyActiveTargetTransform(brush, position, new THREE.Euler(rotationX, rotationY, rotationZ));
         return brush;
     }
 
