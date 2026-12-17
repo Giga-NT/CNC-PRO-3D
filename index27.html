@@ -7848,7 +7848,7 @@ function pushActiveMeshUndo() {
         document.getElementById('btn-undo').disabled = false;
         return 'assembly';
     }
-    const undoKind = pushActiveMeshUndo();
+    pushUndo();
     return 'primary';
 }
 function discardActiveMeshUndo(kind) {
