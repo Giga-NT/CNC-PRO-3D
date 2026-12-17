@@ -6864,6 +6864,18 @@ function updateAssemblyTransformFields() {
 document.getElementById('assembly-transform-mode')?.addEventListener('change', updateAssemblyTransformModeUI);
 
 function selectAssemblyTarget(target) {
+    // The primary CAD mesh can be replaced by Boolean operations or rebuilds.
+    // Keep its assembly row bound to the current stellaMesh, never to a detached
+    // mesh instance left behind by an earlier operation.
+    const requestedItem = assemblyItems.find(item => item.root === target);
+    if (requestedItem && requestedItem.isPrimary && stellaMesh) {
+        if (!isObjectInSceneGraph(stellaMesh)) scene.add(stellaMesh);
+        requestedItem.root = stellaMesh;
+        target = stellaMesh;
+    } else if (target && !isObjectInSceneGraph(target) && requestedItem && requestedItem.isStella) {
+        // Recover a detached stela row rather than silently clearing selection.
+        scene.add(target);
+    }
     const previousTarget = selectedAssemblyTarget;
     if (previousTarget !== target) {
         if (typeof camEndUndoTokens !== 'undefined') camEndUndoTokens.length = 0;
