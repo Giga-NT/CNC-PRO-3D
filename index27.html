@@ -6850,6 +6850,8 @@ document.getElementById('assembly-transform-mode')?.addEventListener('change', u
 function selectAssemblyTarget(target) {
     const previousTarget = selectedAssemblyTarget;
     if (previousTarget !== target) {
+        if (typeof camEndUndoTokens !== 'undefined') camEndUndoTokens.length = 0;
+        if (typeof camEdgeUndoTokens !== 'undefined') camEdgeUndoTokens.length = 0;
         clearPrimitivePreview();
         if (typeof camEndClearVisuals === 'function') camEndClearVisuals();
         if (typeof camEdgeClearSelection === 'function') camEdgeClearSelection('Выбрана другая стела. Выделите кромку заново.');
@@ -8047,12 +8049,13 @@ let camEndSelectedFace=null, camEndFaceOverlay=null, camEndPathObject=null;
 const camEndUndoTokens=[], camEdgeUndoTokens=[];
 function camProfileUndo(tokens,statusId,label){
   const status=document.getElementById(statusId), latest=tokens[tokens.length-1];
-  if(latest&&undoStack[undoStack.length-1]===latest){
+  const isLatest=!!latest&&(undoStack[undoStack.length-1]===latest||assemblyUndoStack[assemblyUndoStack.length-1]===latest);
+  if(isLatest){
     document.getElementById('btn-undo')?.click();tokens.pop();
     if(status)status.textContent=label+' отменена. Можно отменить предыдущую операцию.';
     return;
   }
-  if(latest&&undoStack.indexOf(latest)<0)tokens.pop();
+  if(latest&&(undoStack.indexOf(latest)<0&&assemblyUndoStack.indexOf(latest)<0))tokens.pop();
   if(status)status.textContent='Нет последней операции этого инструмента для отмены.';
 }
 function camEndReset(){
@@ -8369,7 +8372,11 @@ async function camEndApplyCut(){
       status.textContent='Готово: снят слой '+(depth*1000).toFixed(2)+' мм. Размер модели теперь '+afterSize.toArray().map(v=>(v*1000).toFixed(1)).join(' × ')+' мм.';
       log('[CAM END MILL] SUCCESS: resultSizeMm='+JSON.stringify(afterSize.toArray().map(v=>+(v*1000).toFixed(3))));
     },SUBTRACTION,null,true);
-    if(ok){const snapshot=undoStack[undoStack.length-1];if(snapshot)camEndUndoTokens.push(snapshot);}
+    if(ok){
+      const selectedItem=assemblyItems.find(item=>item.root===selectedAssemblyTarget);
+      const snapshot=selectedItem&&!selectedItem.isPrimary?assemblyUndoStack[assemblyUndoStack.length-1]:undoStack[undoStack.length-1];
+      if(snapshot)camEndUndoTokens.push(snapshot);
+    }
     if(!ok)status.textContent='Вычитание не выполнено. Исходная геометрия сохранена; проверь, что модель замкнутая и прямоугольная.';
   }finally{button.disabled=false;}
 }
@@ -9270,7 +9277,11 @@ async function camEdgeApplyCut(){
       // to select another untouched edge.
       camEdgeClearSelection('Готово: профиль сформирован. Можно вращать модель ЛКМ или снова нажать «Выбрать аналитическую кромку».');
     },SUBTRACTION,null,true);
-    if(ok){const snapshot=undoStack[undoStack.length-1];if(snapshot)camEdgeUndoTokens.push(snapshot);}
+    if(ok){
+      const selectedItem=assemblyItems.find(item=>item.root===selectedAssemblyTarget);
+      const snapshot=selectedItem&&!selectedItem.isPrimary?assemblyUndoStack[assemblyUndoStack.length-1]:undoStack[undoStack.length-1];
+      if(snapshot)camEdgeUndoTokens.push(snapshot);
+    }
     if(!ok){
       camEdgeMeshPickMode=false;
       document.getElementById('cam-edge-pick-mesh')?.classList.remove('active-tool');
