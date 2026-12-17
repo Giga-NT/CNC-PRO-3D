@@ -7966,7 +7966,7 @@ function smoothReliefSculptSurface(){
         const a=target[y0*nx+x0],b=target[y0*nx+x1],c=target[y1*nx+x0],d=target[y1*nx+x1];
         return (a*(1-tx)+b*tx)*(1-ty)+(c*(1-tx)+d*tx)*ty;
     };
-    pushUndo();
+    const undoKind = pushActiveMeshUndo();
     let changed=0;
     for(let i=0;i<position.count;i++){
         const w=vertexWeights[i];if(w<0.01)continue;
@@ -7992,7 +7992,7 @@ function applyReliefSculpt(direction){
     let position=geometry.getAttribute('position');
     if(!position){setStatus('У модели нет доступной геометрии вершин');return;}
     if(!geometry.getAttribute('normal'))geometry.computeVertexNormals();
-    pushUndo();
+    const undoKind = pushActiveMeshUndo();
     const radius=Number(sculptRadiusInput.value)/1000;
     const refined=refineSculptRegionGeometry(geometry,sculptSamples,radius,sculptSide);
     if(refined.geometry!==geometry){
