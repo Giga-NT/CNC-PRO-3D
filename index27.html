@@ -5532,12 +5532,9 @@ function showContourIn3D() {
                 roughness: 0.7, metalness: 0, side: THREE.DoubleSide, depthWrite: false
             });
             const mainMesh = new THREE.Mesh(geo, mat);
+            mainMesh.position.set(mirrorX(cx), cutModelY(cy), positionZ);
             mainMesh.scale.set(cs, cs, 1);
-            applyActiveTargetTransform(
-                mainMesh,
-                new THREE.Vector3(mirrorX(cx), cutModelY(cy), positionZ),
-                new THREE.Euler(0, ry, mirrorRot(rot) * Math.PI / 180)
-            );
+            mainMesh.rotation.set(0, ry, mirrorRot(rot) * Math.PI / 180);
             const useFinish = readCheck('chk-cut-bevel');
             if (useFinish) {
                 const finish = type === 'normal'
@@ -5545,12 +5542,9 @@ function showContourIn3D() {
                     : buildFrameFinishGeometry(extrudeDepth, pts);
                 const finishMat = new THREE.MeshStandardMaterial({ color: 0xffa726, transparent: true, opacity: 0.48, roughness: 0.65, side: THREE.DoubleSide, depthWrite: false });
                 const finishMesh = new THREE.Mesh(finish.geometry, finishMat);
+                finishMesh.position.set(mirrorX(cx), cutModelY(cy), type === 'normal' ? computeNormalFinishZCenter(finish.depth) : computeFrameFinishZCenter(finish.depth));
                 finishMesh.scale.set(cs, cs, 1);
-                applyActiveTargetTransform(
-                    finishMesh,
-                    new THREE.Vector3(mirrorX(cx), cutModelY(cy), type === 'normal' ? computeNormalFinishZCenter(finish.depth) : computeFrameFinishZCenter(finish.depth)),
-                    new THREE.Euler(0, ry, mirrorRot(rot) * Math.PI / 180)
-                );
+                finishMesh.rotation.copy(mainMesh.rotation);
                 const nextPreviewGroup = new THREE.Group();
                 nextPreviewGroup.add(mainMesh, finishMesh);
                 applyActiveTargetTransform(nextPreviewGroup, new THREE.Vector3(), new THREE.Euler());
@@ -5558,6 +5552,7 @@ function showContourIn3D() {
                 cutPreviewGroup = nextPreviewGroup;
                 scene.add(cutPreviewGroup);
             } else {
+                applyActiveTargetTransform(mainMesh, mainMesh.position.clone(), mainMesh.rotation.clone());
                 clearCutPreview();
                 cutPreviewMesh = mainMesh;
                 scene.add(cutPreviewMesh);
@@ -5654,24 +5649,18 @@ function showAllContoursIn3D() {
         try {
             const geo = buildBaseCutGeometry(extrudeDepth, outer, holes);
             const m = new THREE.Mesh(geo, mat);
+            m.position.set(mirrorX(cx), cutModelY(cy), positionZ);
             m.scale.set(cs, cs, 1);
-            applyActiveTargetTransform(
-                m,
-                new THREE.Vector3(mirrorX(cx), cutModelY(cy), positionZ),
-                new THREE.Euler(0, ry, mirrorRot(rot) * Math.PI / 180)
-            );
+            m.rotation.set(0, ry, mirrorRot(rot) * Math.PI / 180);
             grp.add(m);
             if(readCheck('chk-cut-bevel')){
                 const finish=type==='normal'
                     ? buildNormalContourFinishGeometry(extrudeDepth,outer,holes)
                     : buildFrameFinishGeometry(extrudeDepth,outer);
                 const fm=new THREE.Mesh(finish.geometry,new THREE.MeshStandardMaterial({color:0xffa726,transparent:true,opacity:0.45,roughness:0.65,side:THREE.DoubleSide,depthWrite:false}));
+                fm.position.set(mirrorX(cx),cutModelY(cy),type==='normal'?computeNormalFinishZCenter(finish.depth):computeFrameFinishZCenter(finish.depth));
                 fm.scale.set(cs,cs,1);
-                applyActiveTargetTransform(
-                    fm,
-                    new THREE.Vector3(mirrorX(cx),cutModelY(cy),type==='normal'?computeNormalFinishZCenter(finish.depth):computeFrameFinishZCenter(finish.depth)),
-                    new THREE.Euler(0, ry, mirrorRot(rot) * Math.PI / 180)
-                );
+                fm.rotation.copy(m.rotation);
                 grp.add(fm);
             }
         } catch (e) { log(`Превью контура: ${e.message}`); }
