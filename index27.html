@@ -2126,9 +2126,8 @@ function applyActiveTargetTransform(object, localPosition, localEuler) {
 }
 
 function createCutterBrush(geometry, position, scale, rotationZ, rotationY = 0, rotationX = 0) {
-    // Keep the established primary-CAD path unchanged: contour cutters (heart,
-    // SVG and hand-drawn shapes) use the same three material slots and local
-    // coordinates as before the imported-STL CSG work.
+    // Keep the primary CAD material slots, but place cutters in the selected
+    // target's world frame so target and cutter always share one CSG space.
     const selectedItem = selectedAssemblyTarget
         ? assemblyItems.find(item => item.root === selectedAssemblyTarget)
         : null;
