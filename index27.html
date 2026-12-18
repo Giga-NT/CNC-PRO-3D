@@ -8736,7 +8736,7 @@ document.getElementById('cam-end-export').addEventListener('click',()=>document.
 /* ============================================================
    CAM DECORATIVE STRIP — multi-point smooth recessed channel
    ============================================================ */
-let camStripMode=false, camStripPoints=[], camStripTarget=null, camStripPreview=null, camStripPreviewCutter=null, camStripPreviewMirror=null, camStripPreviewMirrorCutter=null, camStripPreviewOutline=null, camStripEntityReady=false, camStripSurfaceGrid=null, camStripPointMarkers=null;
+let camStripMode=false, camStripPoints=[], camStripChaikinEnabled=false, camStripTarget=null, camStripPreview=null, camStripPreviewCutter=null, camStripPreviewMirror=null, camStripPreviewMirrorCutter=null, camStripPreviewOutline=null, camStripEntityReady=false, camStripSurfaceGrid=null, camStripPointMarkers=null;
 function camStripGetTarget(){
   const item=assemblyItems.find(x=>x.root===selectedAssemblyTarget&&x.isStella);
   return item?.root || (selectedAssemblyTarget===getActiveStellaMesh() ? getActiveStellaMesh() : null);
@@ -8902,19 +8902,56 @@ function camStripUpdatePointControls(){
   }
   if(status)status.textContent='Опорные точки: '+camStripPoints.length+(camStripPoints.length>=3?' · можно завершить построение':' · нужно минимум 3');
 }
-function camStripFinishPoints(){
+function camStripAskChaikin(){
+  return new Promise(resolve=>{
+    const overlay=document.createElement('div');
+    overlay.id='cam-strip-smoothing-choice';
+    overlay.style.cssText='position:fixed;inset:0;z-index:100001;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.68);';
+    const panel=document.createElement('div');
+    panel.style.cssText='width:min(440px,100%);padding:20px;border:1px solid #596579;border-radius:14px;background:#202733;color:#fff;box-shadow:0 18px 60px rgba(0,0,0,.5);font:14px/1.5 Arial,sans-serif;';
+    panel.innerHTML='<div style="font-size:18px;font-weight:700;margin-bottom:8px">Сгладить декоративную полосу?</div><div style="color:#cbd5e1;margin-bottom:16px">Алгоритм Чайкина смягчит резкие углы между опорными точками. Контрольные точки останутся на месте, но траектория станет плавнее. Можно продолжить и без сглаживания.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:9px"><button type="button" data-choice="yes" style="min-height:44px;border:0;border-radius:8px;background:#26845c;color:white;font-weight:700">Да, сгладить</button><button type="button" data-choice="no" style="min-height:44px;border:1px solid #64748b;border-radius:8px;background:#344154;color:white">Нет, оставить как есть</button></div>';
+    overlay.appendChild(panel);
+    let settled=false;
+    const finish=value=>{if(settled)return;settled=true;document.removeEventListener('keydown',onKey,true);overlay.remove();resolve(value);};
+    const onKey=e=>{if(e.key==='Escape'){e.preventDefault();finish(false);}};
+    panel.querySelector('[data-choice="yes"]').addEventListener('click',()=>finish(true));
+    panel.querySelector('[data-choice="no"]').addEventListener('click',()=>finish(false));
+    overlay.addEventListener('click',e=>{if(e.target===overlay)finish(false);});
+    document.addEventListener('keydown',onKey,true);
+    document.body.appendChild(overlay);
+  });
+}
+async function camStripFinishPoints(){
   if(camStripPoints.length<3){
     const status=document.getElementById('cam-strip-status');
-    if(status)status.textContent='Для плавной дуги поставь минимум три опорные точки.';
+    if(status)status.textContent='Для построения поставь минимум три опорные точки.';
     return false;
   }
+  const useChaikin=await camStripAskChaikin();
+  camStripChaikinEnabled=useChaikin;
   camStripMode=false;
   document.getElementById('cam-strip-start')?.classList.remove('active-tool');
   camStripUpdatePointControls();
   camStripRenderSurfaceGrid();
   const status=document.getElementById('cam-strip-status');
-  if(status)status.textContent='Точки зафиксированы. Выбери точку изгиба, настрой силу и построй превью.';
+  if(status)status.textContent=useChaikin
+    ?'Точки зафиксированы. Включено сглаживание Чайкина (2 прохода). Настрой параметры и построй превью.'
+    :'Точки зафиксированы без сглаживания Чайкина. Настрой параметры и построй превью.';
   return true;
+}
+function camStripApplyChaikin(points,iterations=2){
+  let result=points.map(point=>point.clone());
+  for(let pass=0;pass<iterations;pass++){
+    if(result.length<3)break;
+    const next=[result[0].clone()];
+    for(let i=0;i<result.length-1;i++){
+      const a=result[i],b=result[i+1];
+      next.push(a.clone().lerp(b,0.25),a.clone().lerp(b,0.75));
+    }
+    next.push(result[result.length-1].clone());
+    result=next;
+  }
+  return result;
 }
 const camStripUndoTokens=[];
 function camStripCancel(){
@@ -8954,7 +8991,7 @@ function camStripBuild(){
   const bounds=target.geometry.boundingBox;if(!bounds||bounds.isEmpty())throw new Error('Нет активной модели.');
   const side=document.getElementById('cam-strip-side').value;
   const z=side==='front'?bounds.max.z:bounds.min.z;
-  const pts=camStripPoints.map(p=>new THREE.Vector3(p.x,p.y,z));
+  let pts=camStripPoints.map(p=>new THREE.Vector3(p.x,p.y,z));
   let length=0;
   const scalePct=Number(document.getElementById('cam-strip-scale')?.value||100);
   const uniformScale=scalePct/100;
@@ -8973,6 +9010,7 @@ function camStripBuild(){
   const chordMid=pts[bendIndex-1].clone().add(pts[bendIndex+1]).multiplyScalar(0.5);
   const bendOffset=pts[bendIndex].clone().sub(chordMid);
   pts[bendIndex].copy(chordMid.addScaledVector(bendOffset,bendPct/100));
+  if(camStripChaikinEnabled)pts=camStripApplyChaikin(pts,2);
   const center=pts.reduce((sum,p)=>sum.add(p),new THREE.Vector3()).multiplyScalar(1/pts.length);
   // Uniformly scale path, width and depth around its centroid before rotation.
   for(const p of pts)p.copy(center.clone().add(p.clone().sub(center).multiplyScalar(uniformScale)));
@@ -9007,9 +9045,12 @@ function camStripBuild(){
   const cross=[];
   if(profile==='square'){
     // Open rectangular groove: vertical walls and a flat bottom.
-    cross.push([-0.5,-2],[0.5,-2],[0.5,0],[0.5,1],[-0.5,1],[-0.5,0]);
+    // Keep only a small overcut outside the stone for a clean preview; the
+    // old -2 profile combined with the *2 multiplier protruded four depths.
+    cross.push([-0.5,-0.5],[0.5,-0.5],[0.5,0],[0.5,1],[-0.5,1],[-0.5,0]);
   }else{
-    cross.push([-0.5,-2],[0.5,-2],[0.5,0]);
+    // Small 0.5-depth overcut above the surface, not a huge floating body.
+    cross.push([-0.5,-0.5],[0.5,-0.5],[0.5,0]);
     for(let i=sections.length-2;i>0;i--)cross.push([sections[i][0],sections[i][1]]);
     cross.push([-0.5,0]);
   }
@@ -9026,7 +9067,7 @@ function camStripBuild(){
     const width=w0+(w1-w0)*t;
     for(const [u,v] of cross){
       const q=p.clone().addScaledVector(lateral,u*width);
-      q.z+=inward*(v<0?v*depth*2:v*depth);
+      q.z+=inward*v*depth;
       positions.push(q.x,q.y,q.z);
     }
   }
@@ -9213,7 +9254,7 @@ function camStripGetDefinition(){
     mirror:!!document.getElementById('cam-strip-mirror')?.checked,
     mirrorAxis:document.getElementById('cam-strip-mirror-axis')?.value||'x',
     points:camStripPoints.map(p=>({x:+(p.x*1000).toFixed(4),y:+(p.y*1000).toFixed(4),z:+(p.z*1000).toFixed(4)})),
-    parameters:{...parameters,'cam-strip-bend-point':Number(document.getElementById('cam-strip-bend-point')?.value||1)}
+    parameters:{...parameters,'cam-strip-bend-point':Number(document.getElementById('cam-strip-bend-point')?.value||1),'cam-strip-chaikin':camStripChaikinEnabled}
   };
 }
 function camStripCopyDefinition(){
@@ -9248,6 +9289,7 @@ function camStripLoadDefinition(){
     document.getElementById('cam-strip-profile').value=data.profile;
     document.getElementById('cam-strip-mirror').checked=!!data.mirror;
     document.getElementById('cam-strip-mirror-axis').value=['x','y'].includes(data.mirrorAxis)?data.mirrorAxis:'x';
+    camStripChaikinEnabled=!!data.parameters?.['cam-strip-chaikin'];
     camStripPoints=data.points.map((p,i)=>{
       const x=Number(p.x),y=Number(p.y),z=Number(p.z);
       if(![x,y,z].every(Number.isFinite))throw new Error('Некорректные координаты точки '+(i+1)+'.');
