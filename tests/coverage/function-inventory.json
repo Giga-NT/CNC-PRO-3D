@@ -2,19 +2,20 @@
   "schemaVersion": 1,
   "source": "index27.html",
   "branch": "cam-native-rebuild",
-  "generatedFrom": "Top-level function declarations and simple const/let/var arrow/function assignments; nested callbacks and class methods are not included.",
+  "generatedFrom": "Top-level function declarations and simple const/let/var function or arrow assignments. Does not include nested callbacks, object/class methods or anonymous event callbacks.",
   "summary": {
     "discovered": 328,
     "contractOnly": 15,
     "behaviorTested": 0,
-    "untested": 313
+    "untested": 313,
+    "sections": 29
   },
   "functions": [
     {
       "name": "log",
       "kind": "arrow",
       "line": 1344,
-      "section": "Общий код",
+      "section": "0. HELPERS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -22,7 +23,7 @@
       "name": "readSlider",
       "kind": "function",
       "line": 1346,
-      "section": "Общий код",
+      "section": "0. HELPERS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -30,7 +31,7 @@
       "name": "readCheck",
       "kind": "function",
       "line": 1353,
-      "section": "Общий код",
+      "section": "0. HELPERS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -38,7 +39,7 @@
       "name": "setStatus",
       "kind": "function",
       "line": 1358,
-      "section": "Общий код",
+      "section": "0. HELPERS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -46,7 +47,7 @@
       "name": "showLoading",
       "kind": "function",
       "line": 1372,
-      "section": "Общий код",
+      "section": "0. HELPERS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -54,7 +55,7 @@
       "name": "clamp",
       "kind": "function",
       "line": 1384,
-      "section": "Общий код",
+      "section": "0. HELPERS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -62,7 +63,7 @@
       "name": "setWorkspace",
       "kind": "function",
       "line": 1402,
-      "section": "Общий код",
+      "section": "0. HELPERS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -70,7 +71,7 @@
       "name": "closeAllCamPanels",
       "kind": "function",
       "line": 1425,
-      "section": "Общий код",
+      "section": "0. HELPERS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -78,7 +79,7 @@
       "name": "openWorkspaceAccordion",
       "kind": "function",
       "line": 1428,
-      "section": "Общий код",
+      "section": "0. HELPERS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -86,7 +87,7 @@
       "name": "updateProjectTree",
       "kind": "function",
       "line": 1464,
-      "section": "Общий код",
+      "section": "0. HELPERS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -94,7 +95,7 @@
       "name": "isLightTheme",
       "kind": "arrow",
       "line": 1627,
-      "section": "Общий код",
+      "section": "4. THEME",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -102,7 +103,7 @@
       "name": "updateOrbitZoomLimits",
       "kind": "function",
       "line": 1716,
-      "section": "Общий код",
+      "section": "5. THREE SCENE",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -110,7 +111,7 @@
       "name": "updateSceneBackground",
       "kind": "function",
       "line": 1752,
-      "section": "Общий код",
+      "section": "5. THREE SCENE",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -118,7 +119,7 @@
       "name": "makeStoneTexture",
       "kind": "function",
       "line": 1773,
-      "section": "Общий код",
+      "section": "6. MATERIALS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -126,7 +127,7 @@
       "name": "rand",
       "kind": "arrow",
       "line": 1784,
-      "section": "Общий код",
+      "section": "6. MATERIALS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -134,7 +135,7 @@
       "name": "getRoughMaterial",
       "kind": "function",
       "line": 1828,
-      "section": "Общий код",
+      "section": "6. MATERIALS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -142,7 +143,7 @@
       "name": "getCSGMaterials",
       "kind": "function",
       "line": 1836,
-      "section": "Общий код",
+      "section": "6. MATERIALS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -150,7 +151,7 @@
       "name": "disposeNode",
       "kind": "function",
       "line": 1844,
-      "section": "Общий код",
+      "section": "7. SAFE DISPOSE",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -158,7 +159,7 @@
       "name": "disposeStellaMesh",
       "kind": "function",
       "line": 1856,
-      "section": "Общий код",
+      "section": "7. SAFE DISPOSE",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -166,7 +167,7 @@
       "name": "clearCutPreview",
       "kind": "function",
       "line": 1862,
-      "section": "Общий код",
+      "section": "7. SAFE DISPOSE",
       "coverage": "contract-only",
       "testLevel": "api-contract"
     },
@@ -174,7 +175,7 @@
       "name": "clearPrimitivePreview",
       "kind": "function",
       "line": 1887,
-      "section": "Общий код",
+      "section": "7. SAFE DISPOSE",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -182,7 +183,7 @@
       "name": "clearDimensions",
       "kind": "function",
       "line": 1895,
-      "section": "Общий код",
+      "section": "7. SAFE DISPOSE",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -190,7 +191,7 @@
       "name": "ensureCSGUV",
       "kind": "function",
       "line": 1920,
-      "section": "Общий код",
+      "section": "8. CSG EVALUATOR",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -198,7 +199,7 @@
       "name": "normalizeForCSG",
       "kind": "function",
       "line": 1939,
-      "section": "Общий код",
+      "section": "8. CSG EVALUATOR",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -206,7 +207,7 @@
       "name": "disposeCSGBrush",
       "kind": "function",
       "line": 2008,
-      "section": "Общий код",
+      "section": "8. CSG EVALUATOR",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -214,7 +215,7 @@
       "name": "clearUndoStack",
       "kind": "function",
       "line": 2016,
-      "section": "Общий код",
+      "section": "8. CSG EVALUATOR",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -222,7 +223,7 @@
       "name": "popUndoState",
       "kind": "function",
       "line": 2023,
-      "section": "Общий код",
+      "section": "8. CSG EVALUATOR",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -230,7 +231,7 @@
       "name": "exportOne",
       "kind": "arrow",
       "line": 2036,
-      "section": "Общий код",
+      "section": "8. CSG EVALUATOR",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -238,7 +239,7 @@
       "name": "createStellaBrush",
       "kind": "function",
       "line": 2062,
-      "section": "Общий код",
+      "section": "8. CSG EVALUATOR",
       "coverage": "contract-only",
       "testLevel": "api-contract"
     },
@@ -246,7 +247,7 @@
       "name": "createActiveStellaBrush",
       "kind": "function",
       "line": 2080,
-      "section": "Общий код",
+      "section": "8. CSG EVALUATOR",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -254,7 +255,7 @@
       "name": "applyActiveTargetTransform",
       "kind": "function",
       "line": 2093,
-      "section": "Общий код",
+      "section": "8. CSG EVALUATOR",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -262,7 +263,7 @@
       "name": "createCutterBrush",
       "kind": "function",
       "line": 2128,
-      "section": "Общий код",
+      "section": "8. CSG EVALUATOR",
       "coverage": "contract-only",
       "testLevel": "api-contract"
     },
@@ -270,7 +271,7 @@
       "name": "isObjectInSceneGraph",
       "kind": "function",
       "line": 2157,
-      "section": "Общий код",
+      "section": "8. CSG EVALUATOR",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -278,7 +279,7 @@
       "name": "replaceObjectPreservingParent",
       "kind": "function",
       "line": 2164,
-      "section": "Общий код",
+      "section": "8. CSG EVALUATOR",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -286,7 +287,7 @@
       "name": "syncTransformControlTarget",
       "kind": "function",
       "line": 2179,
-      "section": "Общий код",
+      "section": "8. CSG EVALUATOR",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -294,7 +295,7 @@
       "name": "replaceStellaFromBrush",
       "kind": "function",
       "line": 2188,
-      "section": "Общий код",
+      "section": "8. CSG EVALUATOR",
       "coverage": "contract-only",
       "testLevel": "api-contract"
     },
@@ -302,7 +303,7 @@
       "name": "isMeshValid",
       "kind": "function",
       "line": 2265,
-      "section": "Общий код",
+      "section": "8. CSG EVALUATOR",
       "coverage": "contract-only",
       "testLevel": "api-contract"
     },
@@ -310,7 +311,7 @@
       "name": "removeCurrentModel",
       "kind": "function",
       "line": 2323,
-      "section": "Общий код",
+      "section": "10. MODEL MANAGEMENT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -318,7 +319,7 @@
       "name": "buildLoftGeometry",
       "kind": "function",
       "line": 2368,
-      "section": "Общий код",
+      "section": "11. LOFT (переменная толщина между двумя профилями)",
       "coverage": "contract-only",
       "testLevel": "api-contract"
     },
@@ -326,7 +327,7 @@
       "name": "polygonArea",
       "kind": "function",
       "line": 2445,
-      "section": "Общий код",
+      "section": "12. POLYGON UTILS (общие)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -334,7 +335,7 @@
       "name": "segmentsIntersect",
       "kind": "function",
       "line": 2454,
-      "section": "Общий код",
+      "section": "12. POLYGON UTILS (общие)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -342,7 +343,7 @@
       "name": "isSelfIntersecting",
       "kind": "function",
       "line": 2462,
-      "section": "Общий код",
+      "section": "12. POLYGON UTILS (общие)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -350,7 +351,7 @@
       "name": "pointInPolygon",
       "kind": "function",
       "line": 2477,
-      "section": "Общий код",
+      "section": "12. POLYGON UTILS (общие)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -358,7 +359,7 @@
       "name": "chaikinSmooth",
       "kind": "function",
       "line": 2491,
-      "section": "Общий код",
+      "section": "12. POLYGON UTILS (общие)",
       "coverage": "contract-only",
       "testLevel": "api-contract"
     },
@@ -366,7 +367,7 @@
       "name": "createStellaShape",
       "kind": "function",
       "line": 2511,
-      "section": "Общий код",
+      "section": "13. STELLA GEOMETRY (стандартные формы)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -374,7 +375,7 @@
       "name": "markBaseGeometryPolished",
       "kind": "function",
       "line": 2644,
-      "section": "Общий код",
+      "section": "13. STELLA GEOMETRY (стандартные формы)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -382,7 +383,7 @@
       "name": "camAnalyticCaptureExtrudedProfile",
       "kind": "function",
       "line": 2659,
-      "section": "Общий код",
+      "section": "13. STELLA GEOMETRY (стандартные формы)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -390,7 +391,7 @@
       "name": "camAnalyticEvaluateEdge",
       "kind": "function",
       "line": 2710,
-      "section": "Общий код",
+      "section": "13. STELLA GEOMETRY (стандартные формы)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -398,7 +399,7 @@
       "name": "camAnalyticBuildSurfaceFrame",
       "kind": "function",
       "line": 2717,
-      "section": "Общий код",
+      "section": "13. STELLA GEOMETRY (стандартные формы)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -406,7 +407,7 @@
       "name": "createStella",
       "kind": "function",
       "line": 2732,
-      "section": "Общий код",
+      "section": "13. STELLA GEOMETRY (стандартные формы)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -414,7 +415,7 @@
       "name": "createStellaFromProfile",
       "kind": "function",
       "line": 2814,
-      "section": "Общий код",
+      "section": "13. STELLA GEOMETRY (стандартные формы)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -422,7 +423,7 @@
       "name": "extrudeProfile",
       "kind": "function",
       "line": 2873,
-      "section": "Общий код",
+      "section": "13. STELLA GEOMETRY (стандартные формы)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -430,7 +431,7 @@
       "name": "resamplePolygon",
       "kind": "function",
       "line": 2887,
-      "section": "Общий код",
+      "section": "13. STELLA GEOMETRY (стандартные формы)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -438,7 +439,7 @@
       "name": "makeLabelSprite",
       "kind": "function",
       "line": 2920,
-      "section": "Общий код",
+      "section": "14. 3D DIMENSIONS (линейка)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -446,7 +447,7 @@
       "name": "makeDimensionLine",
       "kind": "function",
       "line": 2941,
-      "section": "Общий код",
+      "section": "14. 3D DIMENSIONS (линейка)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -454,7 +455,7 @@
       "name": "updateDimensions",
       "kind": "function",
       "line": 2947,
-      "section": "Общий код",
+      "section": "14. 3D DIMENSIONS (линейка)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -462,7 +463,7 @@
       "name": "getActiveProfilePoints",
       "kind": "function",
       "line": 3006,
-      "section": "Общий код",
+      "section": "15. PROFILE CANVAS (два профиля: front + back для loft)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -470,7 +471,7 @@
       "name": "setActiveProfilePoints",
       "kind": "function",
       "line": 3010,
-      "section": "Общий код",
+      "section": "15. PROFILE CANVAS (два профиля: front + back для loft)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -478,7 +479,7 @@
       "name": "getProfileCanvasPos",
       "kind": "function",
       "line": 3015,
-      "section": "Общий код",
+      "section": "15. PROFILE CANVAS (два профиля: front + back для loft)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -486,7 +487,7 @@
       "name": "redrawProfile",
       "kind": "function",
       "line": 3022,
-      "section": "Общий код",
+      "section": "15. PROFILE CANVAS (два профиля: front + back для loft)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -494,7 +495,7 @@
       "name": "drawProfile",
       "kind": "arrow",
       "line": 3045,
-      "section": "Общий код",
+      "section": "15. PROFILE CANVAS (два профиля: front + back для loft)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -502,7 +503,7 @@
       "name": "updateProfileButtons",
       "kind": "function",
       "line": 3090,
-      "section": "Общий код",
+      "section": "15. PROFILE CANVAS (два профиля: front + back для loft)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -510,7 +511,7 @@
       "name": "syncDrawZoomUI",
       "kind": "function",
       "line": 3146,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -518,7 +519,7 @@
       "name": "setDrawZoom",
       "kind": "function",
       "line": 3152,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -526,7 +527,7 @@
       "name": "fitAllDrawContours",
       "kind": "function",
       "line": 3161,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -534,7 +535,7 @@
       "name": "snapshotDraw",
       "kind": "function",
       "line": 3195,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -542,7 +543,7 @@
       "name": "pushDrawUndo",
       "kind": "function",
       "line": 3203,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -550,7 +551,7 @@
       "name": "undoDraw",
       "kind": "function",
       "line": 3209,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -558,7 +559,7 @@
       "name": "redoDraw",
       "kind": "function",
       "line": 3221,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -566,7 +567,7 @@
       "name": "syncActiveContour",
       "kind": "function",
       "line": 3235,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -574,7 +575,7 @@
       "name": "updateContourInfo",
       "kind": "function",
       "line": 3239,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -582,7 +583,7 @@
       "name": "updateContourStats",
       "kind": "function",
       "line": 3250,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -590,7 +591,7 @@
       "name": "refreshDrawPointsRef",
       "kind": "function",
       "line": 3262,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -598,7 +599,7 @@
       "name": "getDrawCanvasPos",
       "kind": "function",
       "line": 3270,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -606,7 +607,7 @@
       "name": "snapToGrid",
       "kind": "function",
       "line": 3277,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -614,7 +615,7 @@
       "name": "findPointNear",
       "kind": "function",
       "line": 3286,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -622,7 +623,7 @@
       "name": "findPointNearAnyContour",
       "kind": "function",
       "line": 3294,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -630,7 +631,7 @@
       "name": "findContourAtPoint",
       "kind": "function",
       "line": 3307,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -638,7 +639,7 @@
       "name": "validateCut",
       "kind": "function",
       "line": 3318,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "contract-only",
       "testLevel": "api-contract"
     },
@@ -646,7 +647,7 @@
       "name": "showDrawWarn",
       "kind": "function",
       "line": 3326,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -654,7 +655,7 @@
       "name": "getEffectiveContour",
       "kind": "function",
       "line": 3333,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -662,7 +663,7 @@
       "name": "redrawDrawCanvas",
       "kind": "function",
       "line": 3344,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -670,7 +671,7 @@
       "name": "addPointWithSymmetry",
       "kind": "function",
       "line": 3516,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -678,7 +679,7 @@
       "name": "subtractStrokeFromContour",
       "kind": "function",
       "line": 3806,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -686,7 +687,7 @@
       "name": "toIntPath",
       "kind": "arrow",
       "line": 3810,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -694,7 +695,7 @@
       "name": "toFloatPath",
       "kind": "arrow",
       "line": 3814,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -702,7 +703,7 @@
       "name": "visit",
       "kind": "arrow",
       "line": 3850,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -710,7 +711,7 @@
       "name": "buildStrokeOutline",
       "kind": "function",
       "line": 3866,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -718,7 +719,7 @@
       "name": "cap",
       "kind": "arrow",
       "line": 3878,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -726,7 +727,7 @@
       "name": "simplifyPath",
       "kind": "function",
       "line": 3893,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -734,7 +735,7 @@
       "name": "perpendicularDistance",
       "kind": "function",
       "line": 3910,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -742,7 +743,7 @@
       "name": "buildParametricAreaContour",
       "kind": "function",
       "line": 3976,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -750,7 +751,7 @@
       "name": "updateParametricArea",
       "kind": "function",
       "line": 4008,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -758,7 +759,7 @@
       "name": "buildOrnamentContour",
       "kind": "function",
       "line": 4041,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -766,7 +767,7 @@
       "name": "add",
       "kind": "arrow",
       "line": 4043,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -774,7 +775,7 @@
       "name": "bezier",
       "kind": "arrow",
       "line": 4044,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -782,7 +783,7 @@
       "name": "insertShape",
       "kind": "function",
       "line": 4110,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -790,7 +791,7 @@
       "name": "svgStrokeOutline",
       "kind": "function",
       "line": 4161,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -798,7 +799,7 @@
       "name": "extractSvgVectorContours",
       "kind": "function",
       "line": 4175,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -806,7 +807,7 @@
       "name": "areaOf",
       "kind": "arrow",
       "line": 4284,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -814,7 +815,7 @@
       "name": "insertTemplate",
       "kind": "function",
       "line": 4322,
-      "section": "Общий код",
+      "section": "16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -822,7 +823,7 @@
       "name": "getSelectedAssemblyCutBounds",
       "kind": "function",
       "line": 4567,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -830,7 +831,7 @@
       "name": "cutModelX",
       "kind": "function",
       "line": 4586,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -838,7 +839,7 @@
       "name": "cutModelY",
       "kind": "function",
       "line": 4592,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -846,7 +847,7 @@
       "name": "mirrorX",
       "kind": "function",
       "line": 4596,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -854,7 +855,7 @@
       "name": "mirrorRot",
       "kind": "function",
       "line": 4597,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -862,7 +863,7 @@
       "name": "cutterRotationY",
       "kind": "function",
       "line": 4598,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -870,7 +871,7 @@
       "name": "getStellaFullDepth",
       "kind": "function",
       "line": 4600,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "contract-only",
       "testLevel": "api-contract"
     },
@@ -878,7 +879,7 @@
       "name": "getStellaHalfDepth",
       "kind": "function",
       "line": 4606,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "contract-only",
       "testLevel": "api-contract"
     },
@@ -886,7 +887,7 @@
       "name": "getCutDepthMeters",
       "kind": "function",
       "line": 4610,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -894,7 +895,7 @@
       "name": "computeNormalCutExtrudeDepth",
       "kind": "function",
       "line": 4614,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -902,7 +903,7 @@
       "name": "getCutBevelSizeMeters",
       "kind": "function",
       "line": 4618,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -910,7 +911,7 @@
       "name": "getCutWidthMeters",
       "kind": "function",
       "line": 4622,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -918,7 +919,7 @@
       "name": "getFrameGapMeters",
       "kind": "function",
       "line": 4626,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -926,7 +927,7 @@
       "name": "getSelectedAssemblyZBounds",
       "kind": "function",
       "line": 4630,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -934,7 +935,7 @@
       "name": "computeNormalCutZCenter",
       "kind": "function",
       "line": 4636,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "contract-only",
       "testLevel": "api-contract"
     },
@@ -942,7 +943,7 @@
       "name": "computeFrameTopZ",
       "kind": "function",
       "line": 4649,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "contract-only",
       "testLevel": "api-contract"
     },
@@ -950,7 +951,7 @@
       "name": "computeFrameExtrudeDepth",
       "kind": "function",
       "line": 4665,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "contract-only",
       "testLevel": "api-contract"
     },
@@ -958,7 +959,7 @@
       "name": "updateCutZHint",
       "kind": "function",
       "line": 4669,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -966,7 +967,7 @@
       "name": "toMeters",
       "kind": "function",
       "line": 4711,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -974,7 +975,7 @@
       "name": "contourToShape",
       "kind": "function",
       "line": 4718,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -982,7 +983,7 @@
       "name": "contourSignedArea",
       "kind": "function",
       "line": 4732,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -990,7 +991,7 @@
       "name": "cleanClosedPath",
       "kind": "function",
       "line": 4741,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -998,7 +999,7 @@
       "name": "resampleClosedPath",
       "kind": "function",
       "line": 4758,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1006,7 +1007,7 @@
       "name": "offsetClosedPathAligned",
       "kind": "function",
       "line": 4817,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1014,7 +1015,7 @@
       "name": "offsetClosedPath",
       "kind": "function",
       "line": 4901,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1022,7 +1023,7 @@
       "name": "runOffset",
       "kind": "arrow",
       "line": 4923,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1030,7 +1031,7 @@
       "name": "frameCenterlineMeters",
       "kind": "function",
       "line": 4977,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1038,7 +1039,7 @@
       "name": "camToolGetProfileCurve",
       "kind": "function",
       "line": 4994,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1046,7 +1047,7 @@
       "name": "sample",
       "kind": "arrow",
       "line": 4996,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1054,7 +1055,7 @@
       "name": "smooth",
       "kind": "arrow",
       "line": 4997,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1062,7 +1063,7 @@
       "name": "camToolGetProfileWidthFactor",
       "kind": "function",
       "line": 5052,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1070,7 +1071,7 @@
       "name": "buildFrameGrooveGeometry",
       "kind": "function",
       "line": 5065,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1078,7 +1079,7 @@
       "name": "pushTri",
       "kind": "arrow",
       "line": 5116,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1086,7 +1087,7 @@
       "name": "quad",
       "kind": "arrow",
       "line": 5125,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1094,7 +1095,7 @@
       "name": "v3",
       "kind": "arrow",
       "line": 5126,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1102,7 +1103,7 @@
       "name": "buildFrameFinishGeometry",
       "kind": "function",
       "line": 5166,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1110,7 +1111,7 @@
       "name": "computeFrameFinishZCenter",
       "kind": "function",
       "line": 5177,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1118,7 +1119,7 @@
       "name": "framePreviewRails",
       "kind": "function",
       "line": 5189,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1126,7 +1127,7 @@
       "name": "toPx",
       "kind": "arrow",
       "line": 5197,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1134,7 +1135,7 @@
       "name": "camNormalFinishOffsetRing",
       "kind": "function",
       "line": 5205,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1142,7 +1143,7 @@
       "name": "buildNormalContourFinishGeometry",
       "kind": "function",
       "line": 5233,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1150,7 +1151,7 @@
       "name": "factorAt",
       "kind": "arrow",
       "line": 5246,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1158,7 +1159,7 @@
       "name": "pushTri",
       "kind": "arrow",
       "line": 5257,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1166,7 +1167,7 @@
       "name": "quad",
       "kind": "arrow",
       "line": 5263,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1174,7 +1175,7 @@
       "name": "v",
       "kind": "arrow",
       "line": 5264,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1182,7 +1183,7 @@
       "name": "outward",
       "kind": "arrow",
       "line": 5283,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1190,7 +1191,7 @@
       "name": "computeNormalFinishZCenter",
       "kind": "function",
       "line": 5318,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1198,7 +1199,7 @@
       "name": "buildBaseCutGeometry",
       "kind": "function",
       "line": 5328,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "contract-only",
       "testLevel": "api-contract"
     },
@@ -1206,7 +1207,7 @@
       "name": "groupContoursWithHoles",
       "kind": "function",
       "line": 5383,
-      "section": "Общий код",
+      "section": "18. CUT Z + GEOMETRY",
       "coverage": "contract-only",
       "testLevel": "api-contract"
     },
@@ -1214,7 +1215,7 @@
       "name": "generatePatternInstances",
       "kind": "function",
       "line": 5403,
-      "section": "Общий код",
+      "section": "19. PATTERN",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1222,7 +1223,7 @@
       "name": "schedulePreview",
       "kind": "function",
       "line": 5478,
-      "section": "Общий код",
+      "section": "20. 3D PREVIEW",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1230,7 +1231,7 @@
       "name": "showContourIn3D",
       "kind": "function",
       "line": 5493,
-      "section": "Общий код",
+      "section": "20. 3D PREVIEW",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1238,7 +1239,7 @@
       "name": "showAllContoursIn3D",
       "kind": "function",
       "line": 5619,
-      "section": "Общий код",
+      "section": "20. 3D PREVIEW",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1246,7 +1247,7 @@
       "name": "syncExactWidth",
       "kind": "arrow",
       "line": 5709,
-      "section": "Общий код",
+      "section": "21. UI LISTENERS (cut params)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1254,7 +1255,7 @@
       "name": "refresh",
       "kind": "arrow",
       "line": 5733,
-      "section": "Общий код",
+      "section": "21. UI LISTENERS (cut params)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1262,7 +1263,7 @@
       "name": "updatePatternUI",
       "kind": "function",
       "line": 5784,
-      "section": "Общий код",
+      "section": "22. PATTERN UI",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1270,7 +1271,7 @@
       "name": "show",
       "kind": "arrow",
       "line": 5795,
-      "section": "Общий код",
+      "section": "22. PATTERN UI",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1278,7 +1279,7 @@
       "name": "pushUndo",
       "kind": "function",
       "line": 5839,
-      "section": "Общий код",
+      "section": "23. UNDO (геометрия)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1286,7 +1287,7 @@
       "name": "getActiveStellaMesh",
       "kind": "function",
       "line": 5919,
-      "section": "Общий код",
+      "section": "24. CSG OPERATIONS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1294,7 +1295,7 @@
       "name": "getSelectedAssemblyMesh",
       "kind": "function",
       "line": 5931,
-      "section": "Общий код",
+      "section": "24. CSG OPERATIONS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1302,7 +1303,7 @@
       "name": "getAssemblyCSGMaterials",
       "kind": "function",
       "line": 5945,
-      "section": "Общий код",
+      "section": "24. CSG OPERATIONS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1310,7 +1311,7 @@
       "name": "createAssemblyTargetBrush",
       "kind": "function",
       "line": 5954,
-      "section": "Общий код",
+      "section": "24. CSG OPERATIONS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1318,7 +1319,7 @@
       "name": "runCSG",
       "kind": "function",
       "line": 5970,
-      "section": "Общий код",
+      "section": "24. CSG OPERATIONS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1326,7 +1327,7 @@
       "name": "getEffectiveContourFor",
       "kind": "function",
       "line": 6381,
-      "section": "Общий код",
+      "section": "24. CSG OPERATIONS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1334,7 +1335,7 @@
       "name": "makePrimitiveGeometry",
       "kind": "function",
       "line": 6508,
-      "section": "Общий код",
+      "section": "25. PRIMITIVES (Богатый набор + повороты)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1342,7 +1343,7 @@
       "name": "getPrimitiveTransform",
       "kind": "function",
       "line": 6523,
-      "section": "Общий код",
+      "section": "25. PRIMITIVES (Богатый набор + повороты)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1350,7 +1351,7 @@
       "name": "showPrimitivePreview",
       "kind": "function",
       "line": 6547,
-      "section": "Общий код",
+      "section": "25. PRIMITIVES (Богатый набор + повороты)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1358,7 +1359,7 @@
       "name": "runPrimitiveCSG",
       "kind": "function",
       "line": 6587,
-      "section": "Общий код",
+      "section": "25. PRIMITIVES (Богатый набор + повороты)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1366,7 +1367,7 @@
       "name": "registerAdditionalStella",
       "kind": "function",
       "line": 6721,
-      "section": "Общий код",
+      "section": "28. IMPORT / EXPORT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1374,7 +1375,7 @@
       "name": "addStellaFromCurrentParameters",
       "kind": "function",
       "line": 6731,
-      "section": "Общий код",
+      "section": "28. IMPORT / EXPORT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1382,7 +1383,7 @@
       "name": "duplicateSelectedStella",
       "kind": "function",
       "line": 6736,
-      "section": "Общий код",
+      "section": "28. IMPORT / EXPORT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1390,7 +1391,7 @@
       "name": "registerPrimaryAssemblyModel",
       "kind": "function",
       "line": 6752,
-      "section": "Общий код",
+      "section": "28. IMPORT / EXPORT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1398,7 +1399,7 @@
       "name": "addImportedAssemblyModel",
       "kind": "function",
       "line": 6770,
-      "section": "Общий код",
+      "section": "28. IMPORT / EXPORT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1406,7 +1407,7 @@
       "name": "getAssemblyWorldDimensions",
       "kind": "function",
       "line": 6823,
-      "section": "Общий код",
+      "section": "28. IMPORT / EXPORT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1414,7 +1415,7 @@
       "name": "updateAssemblyTransformModeUI",
       "kind": "function",
       "line": 6829,
-      "section": "Общий код",
+      "section": "28. IMPORT / EXPORT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1422,7 +1423,7 @@
       "name": "updateAssemblyTransformFields",
       "kind": "function",
       "line": 6843,
-      "section": "Общий код",
+      "section": "28. IMPORT / EXPORT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1430,7 +1431,7 @@
       "name": "selectAssemblyTarget",
       "kind": "function",
       "line": 6900,
-      "section": "Общий код",
+      "section": "28. IMPORT / EXPORT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1438,7 +1439,7 @@
       "name": "renderAssemblyList",
       "kind": "function",
       "line": 6955,
-      "section": "Общий код",
+      "section": "28. IMPORT / EXPORT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1446,7 +1447,7 @@
       "name": "esc",
       "kind": "arrow",
       "line": 6962,
-      "section": "Общий код",
+      "section": "28. IMPORT / EXPORT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1454,7 +1455,7 @@
       "name": "groupSelectedAssemblyItems",
       "kind": "function",
       "line": 6994,
-      "section": "Общий код",
+      "section": "28. IMPORT / EXPORT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1462,7 +1463,7 @@
       "name": "ungroupAssembly",
       "kind": "function",
       "line": 7011,
-      "section": "Общий код",
+      "section": "28. IMPORT / EXPORT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1470,7 +1471,7 @@
       "name": "deleteAssemblyItem",
       "kind": "function",
       "line": 7024,
-      "section": "Общий код",
+      "section": "28. IMPORT / EXPORT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1478,7 +1479,7 @@
       "name": "importSTL",
       "kind": "function",
       "line": 7054,
-      "section": "Общий код",
+      "section": "28. IMPORT / EXPORT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1486,7 +1487,7 @@
       "name": "getAssemblyExportTarget",
       "kind": "function",
       "line": 7131,
-      "section": "Общий код",
+      "section": "28. IMPORT / EXPORT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1494,7 +1495,7 @@
       "name": "downloadBlob",
       "kind": "function",
       "line": 7183,
-      "section": "Общий код",
+      "section": "29. SAVE / LOAD PROJECT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1502,7 +1503,7 @@
       "name": "arrayBufferToBase64",
       "kind": "function",
       "line": 7189,
-      "section": "Общий код",
+      "section": "29. SAVE / LOAD PROJECT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1510,7 +1511,7 @@
       "name": "base64ToArrayBuffer",
       "kind": "function",
       "line": 7196,
-      "section": "Общий код",
+      "section": "29. SAVE / LOAD PROJECT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1518,7 +1519,7 @@
       "name": "captureProjectState",
       "kind": "function",
       "line": 7202,
-      "section": "Общий код",
+      "section": "29. SAVE / LOAD PROJECT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1526,7 +1527,7 @@
       "name": "restoreProjectState",
       "kind": "function",
       "line": 7212,
-      "section": "Общий код",
+      "section": "29. SAVE / LOAD PROJECT",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1534,7 +1535,7 @@
       "name": "renderTextLines",
       "kind": "function",
       "line": 7339,
-      "section": "Общий код",
+      "section": "30. TEXT LINES",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1542,7 +1543,7 @@
       "name": "updateTextPreview",
       "kind": "function",
       "line": 7460,
-      "section": "Общий код",
+      "section": "30. TEXT LINES",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1550,7 +1551,7 @@
       "name": "calculatePrice",
       "kind": "function",
       "line": 7589,
-      "section": "Общий код",
+      "section": "31. PRICING",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1558,7 +1559,7 @@
       "name": "updatePriceDisplay",
       "kind": "function",
       "line": 7635,
-      "section": "Общий код",
+      "section": "31. PRICING",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1566,7 +1567,7 @@
       "name": "fmt",
       "kind": "arrow",
       "line": 7637,
-      "section": "Общий код",
+      "section": "31. PRICING",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1574,7 +1575,7 @@
       "name": "updateSculptLabels",
       "kind": "function",
       "line": 7739,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1582,7 +1583,7 @@
       "name": "clearSculptOverlay",
       "kind": "function",
       "line": 7743,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1590,7 +1591,7 @@
       "name": "resetSculptSelection",
       "kind": "function",
       "line": 7749,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1598,7 +1599,7 @@
       "name": "addSculptSample",
       "kind": "function",
       "line": 7755,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1606,7 +1607,7 @@
       "name": "raycastSculptAtEvent",
       "kind": "function",
       "line": 7781,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1614,7 +1615,7 @@
       "name": "refineSculptRegionGeometry",
       "kind": "function",
       "line": 7816,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1622,7 +1623,7 @@
       "name": "nearestAt",
       "kind": "arrow",
       "line": 7837,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1630,7 +1631,7 @@
       "name": "writeDesc",
       "kind": "arrow",
       "line": 7863,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1638,7 +1639,7 @@
       "name": "emitTri",
       "kind": "arrow",
       "line": 7870,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1646,7 +1647,7 @@
       "name": "pushActiveMeshUndo",
       "kind": "function",
       "line": 7899,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1654,7 +1655,7 @@
       "name": "discardActiveMeshUndo",
       "kind": "function",
       "line": 7914,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1662,7 +1663,7 @@
       "name": "smoothReliefSculptSurface",
       "kind": "function",
       "line": 7923,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1670,7 +1671,7 @@
       "name": "nearestAt",
       "kind": "arrow",
       "line": 7948,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1678,7 +1679,7 @@
       "name": "morph",
       "kind": "arrow",
       "line": 7987,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1686,7 +1687,7 @@
       "name": "sampleGrid",
       "kind": "arrow",
       "line": 8021,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1694,7 +1695,7 @@
       "name": "applyReliefSculpt",
       "kind": "function",
       "line": 8049,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1702,7 +1703,7 @@
       "name": "camProfileUndo",
       "kind": "function",
       "line": 8140,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1710,7 +1711,7 @@
       "name": "camEndReset",
       "kind": "function",
       "line": 8151,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1718,7 +1719,7 @@
       "name": "camEdgeReset",
       "kind": "function",
       "line": 8162,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1726,7 +1727,7 @@
       "name": "camEndClearVisuals",
       "kind": "function",
       "line": 8170,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1734,7 +1735,7 @@
       "name": "camEndGetBounds",
       "kind": "function",
       "line": 8174,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1742,7 +1743,7 @@
       "name": "camEndSelectFace",
       "kind": "function",
       "line": 8179,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1750,7 +1751,7 @@
       "name": "camEndGetMargins",
       "kind": "function",
       "line": 8227,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1758,7 +1759,7 @@
       "name": "read",
       "kind": "arrow",
       "line": 8228,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1766,7 +1767,7 @@
       "name": "camEndGetWorkRect",
       "kind": "function",
       "line": 8231,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1774,7 +1775,7 @@
       "name": "camEndBuildPath",
       "kind": "function",
       "line": 8238,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1782,7 +1783,7 @@
       "name": "addSegment",
       "kind": "arrow",
       "line": 8256,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1790,7 +1791,7 @@
       "name": "camEndClipContourToWorkRect",
       "kind": "function",
       "line": 8288,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1798,7 +1799,7 @@
       "name": "camEndGetAnalyticFaceContour",
       "kind": "function",
       "line": 8307,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1806,7 +1807,7 @@
       "name": "camEndHasCurvedAnalyticProfile",
       "kind": "function",
       "line": 8323,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1814,7 +1815,7 @@
       "name": "camEndUpdateAreaControls",
       "kind": "function",
       "line": 8330,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1822,7 +1823,7 @@
       "name": "camEndGetScaledAnalyticContour",
       "kind": "function",
       "line": 8338,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1830,7 +1831,7 @@
       "name": "camEndBuildFacePerimeterProfile",
       "kind": "function",
       "line": 8355,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1838,7 +1839,7 @@
       "name": "factorAt",
       "kind": "arrow",
       "line": 8363,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1846,7 +1847,7 @@
       "name": "to3",
       "kind": "arrow",
       "line": 8366,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1854,7 +1855,7 @@
       "name": "tri",
       "kind": "arrow",
       "line": 8367,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1862,7 +1863,7 @@
       "name": "quad",
       "kind": "arrow",
       "line": 8368,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1870,7 +1871,7 @@
       "name": "outward",
       "kind": "arrow",
       "line": 8369,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1878,7 +1879,7 @@
       "name": "camEndApplyCut",
       "kind": "function",
       "line": 8382,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1886,7 +1887,7 @@
       "name": "camStripGetTarget",
       "kind": "function",
       "line": 8488,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1894,7 +1895,7 @@
       "name": "camStripClearPreview",
       "kind": "function",
       "line": 8492,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1902,7 +1903,7 @@
       "name": "camStripCancel",
       "kind": "function",
       "line": 8500,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1910,7 +1911,7 @@
       "name": "camStripReset",
       "kind": "function",
       "line": 8520,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1918,7 +1919,7 @@
       "name": "camStripBuild",
       "kind": "function",
       "line": 8525,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1926,7 +1927,7 @@
       "name": "camStripSetPointFromEvent",
       "kind": "function",
       "line": 8681,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1934,7 +1935,7 @@
       "name": "camStripRenderPreview",
       "kind": "function",
       "line": 8722,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1942,7 +1943,7 @@
       "name": "scalePctForStatus",
       "kind": "function",
       "line": 8757,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1950,7 +1951,7 @@
       "name": "camStripGetDefinition",
       "kind": "function",
       "line": 8759,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1958,7 +1959,7 @@
       "name": "camStripCopyDefinition",
       "kind": "function",
       "line": 8779,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1966,7 +1967,7 @@
       "name": "camStripLoadDefinition",
       "kind": "function",
       "line": 8790,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1974,7 +1975,7 @@
       "name": "camStripAskCutMode",
       "kind": "function",
       "line": 8830,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1982,7 +1983,7 @@
       "name": "finish",
       "kind": "arrow",
       "line": 8840,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1990,7 +1991,7 @@
       "name": "onKey",
       "kind": "arrow",
       "line": 8847,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -1998,7 +1999,7 @@
       "name": "camEdgeClearVisuals",
       "kind": "function",
       "line": 8907,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2006,7 +2007,7 @@
       "name": "camEdgeParseSelection",
       "kind": "function",
       "line": 8912,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2014,7 +2015,7 @@
       "name": "camEdgeGetFrame",
       "kind": "function",
       "line": 8916,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2022,7 +2023,7 @@
       "name": "camEdgeClearSelection",
       "kind": "function",
       "line": 8929,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2030,7 +2031,7 @@
       "name": "camEdgeSelect",
       "kind": "function",
       "line": 8941,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2038,7 +2039,7 @@
       "name": "camEdgeBuildCutter",
       "kind": "function",
       "line": 8962,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2046,7 +2047,7 @@
       "name": "camEdgeOrderMeshPath",
       "kind": "function",
       "line": 9038,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2054,7 +2055,7 @@
       "name": "add",
       "kind": "arrow",
       "line": 9041,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2062,7 +2063,7 @@
       "name": "camEdgeGetProfilePoints",
       "kind": "function",
       "line": 9070,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2070,7 +2071,7 @@
       "name": "camEdgeResolveAdjacentNormals",
       "kind": "function",
       "line": 9082,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2078,7 +2079,7 @@
       "name": "read",
       "kind": "arrow",
       "line": 9083,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2086,7 +2087,7 @@
       "name": "camEdgeResolveOuterRectSelection",
       "kind": "function",
       "line": 9111,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2094,7 +2095,7 @@
       "name": "camEdgeBuildMeshCutter",
       "kind": "function",
       "line": 9129,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2102,7 +2103,7 @@
       "name": "camEdgeBuildAnalyticCutter",
       "kind": "function",
       "line": 9229,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2110,7 +2111,7 @@
       "name": "pointAt",
       "kind": "arrow",
       "line": 9253,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2118,7 +2119,7 @@
       "name": "camEdgeShowPreview",
       "kind": "function",
       "line": 9301,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2126,7 +2127,7 @@
       "name": "camEdgeApplyCut",
       "kind": "function",
       "line": 9353,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2134,7 +2135,7 @@
       "name": "camEdgeGetFeatureComponents",
       "kind": "function",
       "line": 9389,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2142,7 +2143,7 @@
       "name": "vertexKey",
       "kind": "arrow",
       "line": 9393,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2150,7 +2151,7 @@
       "name": "camEdgeLocalizeClosedChain",
       "kind": "function",
       "line": 9439,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2158,7 +2159,7 @@
       "name": "pointForKey",
       "kind": "arrow",
       "line": 9453,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2166,7 +2167,7 @@
       "name": "edgeLength",
       "kind": "arrow",
       "line": 9457,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2174,7 +2175,7 @@
       "name": "seedOther",
       "kind": "arrow",
       "line": 9460,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2182,7 +2183,7 @@
       "name": "walkSide",
       "kind": "arrow",
       "line": 9461,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2190,7 +2191,7 @@
       "name": "camEdgePickAnalyticAtEvent",
       "kind": "function",
       "line": 9494,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2198,7 +2199,7 @@
       "name": "project",
       "kind": "arrow",
       "line": 9508,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2206,7 +2207,7 @@
       "name": "camEdgeIsOuterFaceEdge",
       "kind": "function",
       "line": 9534,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2214,7 +2215,7 @@
       "name": "read",
       "kind": "arrow",
       "line": 9539,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2222,7 +2223,7 @@
       "name": "camEdgePickMeshAtEvent",
       "kind": "function",
       "line": 9550,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2230,7 +2231,7 @@
       "name": "project",
       "kind": "arrow",
       "line": 9566,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2238,7 +2239,7 @@
       "name": "camEdgeClearPreview",
       "kind": "function",
       "line": 9631,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2246,7 +2247,7 @@
       "name": "camZoneGeometryFaces",
       "kind": "function",
       "line": 9657,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2254,7 +2255,7 @@
       "name": "v",
       "kind": "arrow",
       "line": 9661,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2262,7 +2263,7 @@
       "name": "camZoneRefreshOverlay",
       "kind": "function",
       "line": 9668,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2270,7 +2271,7 @@
       "name": "camZoneUpdateCount",
       "kind": "function",
       "line": 9679,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2278,7 +2279,7 @@
       "name": "camZoneHit",
       "kind": "function",
       "line": 9683,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2286,7 +2287,7 @@
       "name": "camZoneSelectSurface",
       "kind": "function",
       "line": 9688,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2294,7 +2295,7 @@
       "name": "camZonePointInPolygon",
       "kind": "function",
       "line": 9712,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2302,7 +2303,7 @@
       "name": "camZoneFinishLasso",
       "kind": "function",
       "line": 9720,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2310,7 +2311,7 @@
       "name": "camZoneSetMode",
       "kind": "function",
       "line": 9738,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2318,7 +2319,7 @@
       "name": "camZoneClearToolpath",
       "kind": "function",
       "line": 9750,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2326,7 +2327,7 @@
       "name": "camZoneBuildToolpath",
       "kind": "function",
       "line": 9755,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2334,7 +2335,7 @@
       "name": "camZoneApplyRealCut",
       "kind": "function",
       "line": 9834,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2342,7 +2343,7 @@
       "name": "camZoneEndDraw",
       "kind": "function",
       "line": 9939,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2350,7 +2351,7 @@
       "name": "finishSculptStroke",
       "kind": "function",
       "line": 10004,
-      "section": "Общий код",
+      "section": "32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2358,7 +2359,7 @@
       "name": "getImageReliefPlacement",
       "kind": "function",
       "line": 10090,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2366,7 +2367,7 @@
       "name": "getReliefSettings",
       "kind": "function",
       "line": 10091,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2374,7 +2375,7 @@
       "name": "getActiveReliefItem",
       "kind": "function",
       "line": 10092,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2382,7 +2383,7 @@
       "name": "saveActiveReliefSettings",
       "kind": "function",
       "line": 10093,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2390,7 +2391,7 @@
       "name": "loadReliefItem",
       "kind": "function",
       "line": 10094,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2398,7 +2399,7 @@
       "name": "renderReliefItemList",
       "kind": "function",
       "line": 10095,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2406,7 +2407,7 @@
       "name": "updateReliefBatchButtons",
       "kind": "function",
       "line": 10096,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2414,7 +2415,7 @@
       "name": "removeReliefItem",
       "kind": "function",
       "line": 10097,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2422,7 +2423,7 @@
       "name": "disposeImageReliefPreview",
       "kind": "function",
       "line": 10102,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2430,7 +2431,7 @@
       "name": "smoothReliefMaskField",
       "kind": "function",
       "line": 10103,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2438,7 +2439,7 @@
       "name": "makeImageReliefPreviewTexture",
       "kind": "function",
       "line": 10120,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2446,7 +2447,7 @@
       "name": "updateImageReliefPreview",
       "kind": "function",
       "line": 10132,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2454,7 +2455,7 @@
       "name": "syncReliefWidthFromPercent",
       "kind": "function",
       "line": 10144,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2462,7 +2463,7 @@
       "name": "updateReliefControls",
       "kind": "function",
       "line": 10162,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2470,7 +2471,7 @@
       "name": "prepareImageReliefBVH",
       "kind": "function",
       "line": 10201,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2478,7 +2479,7 @@
       "name": "buildImageReliefCutterGeometry",
       "kind": "function",
       "line": 10224,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2486,7 +2487,7 @@
       "name": "sampleCorner",
       "kind": "arrow",
       "line": 10259,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2494,7 +2495,7 @@
       "name": "percentile",
       "kind": "arrow",
       "line": 10305,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2502,7 +2503,7 @@
       "name": "hasColorEdge",
       "kind": "arrow",
       "line": 10318,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2510,7 +2511,7 @@
       "name": "rotatePoint",
       "kind": "arrow",
       "line": 10361,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2518,7 +2519,7 @@
       "name": "vertexAt",
       "kind": "arrow",
       "line": 10366,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2526,7 +2527,7 @@
       "name": "interpolate",
       "kind": "arrow",
       "line": 10390,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2534,7 +2535,7 @@
       "name": "getGridVertex",
       "kind": "arrow",
       "line": 10407,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2542,7 +2543,7 @@
       "name": "addVertex",
       "kind": "arrow",
       "line": 10416,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2550,7 +2551,7 @@
       "name": "isBoundaryEdge",
       "kind": "arrow",
       "line": 10431,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2558,7 +2559,7 @@
       "name": "emitClippedTriangle",
       "kind": "arrow",
       "line": 10433,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2566,7 +2567,7 @@
       "name": "addBottomTriangle",
       "kind": "arrow",
       "line": 10473,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2574,7 +2575,7 @@
       "name": "addBlockTop",
       "kind": "arrow",
       "line": 10480,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2582,7 +2583,7 @@
       "name": "addBlockBottom",
       "kind": "arrow",
       "line": 10484,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2590,7 +2591,7 @@
       "name": "processInteriorBlock",
       "kind": "arrow",
       "line": 10488,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2598,7 +2599,7 @@
       "name": "clearImageReliefSurfaceTest",
       "kind": "function",
       "line": 10589,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2606,7 +2607,7 @@
       "name": "buildImageReliefSurfaceTest",
       "kind": "function",
       "line": 10599,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2614,7 +2615,7 @@
       "name": "removeImageRelief",
       "kind": "function",
       "line": 10712,
-      "section": "Общий код",
+      "section": "33. HOTKEYS",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2622,7 +2623,7 @@
       "name": "setMobileMenuOpen",
       "kind": "function",
       "line": 10849,
-      "section": "Общий код",
+      "section": "34. MOBILE MENU",
       "coverage": "untested",
       "testLevel": "none"
     },
@@ -2630,7 +2631,7 @@
       "name": "animate",
       "kind": "function",
       "line": 10898,
-      "section": "Общий код",
+      "section": "35. RESIZE / RENDER",
       "coverage": "untested",
       "testLevel": "none"
     }
