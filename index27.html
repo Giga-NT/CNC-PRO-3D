@@ -5920,8 +5920,10 @@ document.getElementById('btn-undo').addEventListener('click', () => {
         setStatus('↶ Отменена последняя операция: ' + (entry.label || 'сборка'));
         return;
     }
-    const state = popUndoState();
-    if (!state || !stellaMesh) { syncUndoButtonState(); return; }
+    const state = undoStack.pop();
+    if (state) removeUndoHistoryEntry(state);
+    syncUndoButtonState();
+    if (!state || !stellaMesh) return;
     const previousStella = stellaMesh;
     const wasSelected = selectedAssemblyTarget === previousStella || transformControl.object === previousStella;
     if (transformControl.object) transformControl.detach();
