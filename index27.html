@@ -8713,7 +8713,7 @@ document.getElementById('cam-end-export').addEventListener('click',()=>document.
 /* ============================================================
    CAM DECORATIVE STRIP — multi-point smooth recessed channel
    ============================================================ */
-let camStripMode=false, camStripPoints=[], camStripTarget=null, camStripPreview=null, camStripPreviewCutter=null, camStripPreviewMirror=null, camStripPreviewMirrorCutter=null, camStripPreviewOutline=null, camStripEntityReady=false, camStripSurfaceGrid=null;
+let camStripMode=false, camStripPoints=[], camStripTarget=null, camStripPreview=null, camStripPreviewCutter=null, camStripPreviewMirror=null, camStripPreviewMirrorCutter=null, camStripPreviewOutline=null, camStripEntityReady=false, camStripSurfaceGrid=null, camStripPointMarkers=null;
 function camStripGetTarget(){
   const item=assemblyItems.find(x=>x.root===selectedAssemblyTarget&&x.isStella);
   return item?.root || (selectedAssemblyTarget===getActiveStellaMesh() ? getActiveStellaMesh() : null);
@@ -8732,6 +8732,52 @@ function camStripClearSurfaceGrid(){
     camStripSurfaceGrid.material.dispose();
     camStripSurfaceGrid=null;
   }
+}
+function camStripClearPointMarkers(){
+  if(!camStripPointMarkers)return;
+  scene.remove(camStripPointMarkers);
+  camStripPointMarkers.traverse(obj=>{
+    if(obj.geometry)obj.geometry.dispose();
+    if(obj.material){
+      const materials=Array.isArray(obj.material)?obj.material:[obj.material];
+      materials.forEach(m=>{m.map?.dispose();m.dispose();});
+    }
+  });
+  camStripPointMarkers=null;
+}
+function camStripRenderPointMarkers(){
+  camStripClearPointMarkers();
+  if(!camStripPoints.length)return;
+  const target=camStripGetTarget();
+  if(!target)return;
+  target.updateWorldMatrix(true,false);
+  const group=new THREE.Group();
+  group.name='CAM decorative strip control points';
+  const radius=Math.max(0.0018,Math.min(0.0045,camStripGridStep()*0.28));
+  const sphereGeometry=new THREE.SphereGeometry(radius,16,12);
+  const sphereMaterial=new THREE.MeshBasicMaterial({color:0xffd43b,depthTest:false,depthWrite:false});
+  camStripPoints.forEach((point,index)=>{
+    const world=target.localToWorld(point.clone());
+    const marker=new THREE.Mesh(sphereGeometry,sphereMaterial);
+    marker.position.copy(world);
+    marker.renderOrder=1001;
+    group.add(marker);
+    const canvas=document.createElement('canvas');
+    canvas.width=96;canvas.height=96;
+    const ctx=canvas.getContext('2d');
+    ctx.beginPath();ctx.arc(48,48,42,0,Math.PI*2);ctx.fillStyle='#102334';ctx.fill();
+    ctx.lineWidth=7;ctx.strokeStyle='#ffffff';ctx.stroke();
+    ctx.fillStyle='#ffffff';ctx.font='bold 48px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(String(index+1),48,50);
+    const texture=new THREE.CanvasTexture(canvas);
+    const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false,depthWrite:false}));
+    sprite.position.copy(world).add(new THREE.Vector3(0,0,radius*3.2));
+    sprite.scale.set(radius*5.2,radius*5.2,1);
+    sprite.renderOrder=1002;
+    group.add(sprite);
+  });
+  scene.add(group);
+  camStripPointMarkers=group;
 }
 function camStripGridStep(){
   const raw=Number(document.getElementById('cam-strip-grid-step')?.value||10);
@@ -8852,6 +8898,7 @@ function camStripCancel(){
   const status=document.getElementById('cam-strip-status');
   const wasDrawing=camStripMode||camStripPoints.length>0;
   camStripMode=false;camStripPoints=[];
+  camStripClearPointMarkers();
   camStripClearSurfaceGrid();
   camStripUpdatePointControls();
   document.getElementById('cam-strip-start')?.classList.remove('active-tool');
@@ -8871,7 +8918,7 @@ function camStripCancel(){
   if(status)status.textContent=wasDrawing?'Построение и превью полосы отменены.':'Полоса отменена. Можно задать её заново.';
 }
 function camStripReset(message='Полоса сброшена.'){
-  camStripMode=false;camStripPoints=[];camStripTarget=null;camStripEntityReady=false;camStripClearPreview();camStripClearSurfaceGrid();
+  camStripMode=false;camStripPoints=[];camStripTarget=null;camStripEntityReady=false;camStripClearPreview();camStripClearPointMarkers();camStripClearSurfaceGrid();
   document.getElementById('cam-strip-start')?.classList.remove('active-tool');
   camStripUpdatePointControls();
   const st=document.getElementById('cam-strip-status');if(st)st.textContent=message;
@@ -9055,6 +9102,7 @@ function camStripSetPointFromEvent(e){
     return false;
   }
   camStripPoints.push(local);
+  camStripRenderPointMarkers();
   camStripUpdatePointControls();
   const st=document.getElementById('cam-strip-status');
   st.textContent='Точка '+camStripPoints.length+' задана'+(snapped?' с привязкой к сетке.':'.')+' '+(camStripPoints.length>=3?'Нажми «Завершить точки» или добавь ещё.':'Нужно минимум три точки.');
