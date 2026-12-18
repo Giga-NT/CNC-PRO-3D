@@ -645,19 +645,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         </div>
     </div>
 
-    <div class="control-group">
-        <h3>📂 Импорт и сборка моделей</h3>
-        <div class="btn-row">
-            <div class="file-input-wrapper">
-                <button class="primary">📂 Добавить STL</button>
-                <input type="file" id="file-input" accept=".stl,model/stl,application/sla" multiple>
-            </div>
-            <button id="btn-export-stl" class="success">📦 Экспорт STL</button>
-            <button id="btn-export-glb" class="primary">🎨 Экспорт GLB</button>
-        </div>
-        <div id="import-status" class="import-status">Поддерживается только STL. Другие форматы не загружаются.</div>
-        <div class="draw-instructions" id="assembly-manager-location">Управление моделями и группами перенесено в верхнюю панель «Стелы».</div>
-    </div>
+    
 
     <div class="control-group" id="image-relief-module">
         <h3>🗿 Рельеф по изображению</h3>
@@ -1376,6 +1364,19 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
             </div>
             <div class="draw-instructions">Отметь несколько моделей и нажми «Связать». Координаты задаются относительно родительской группы, масштаб — по каждой оси. Габариты показаны в мировых координатах.</div>
         </div>
+<div class="header-import-manager">
+        <h3>📂 Импорт и сборка моделей</h3>
+        <div class="btn-row">
+            <div class="file-input-wrapper">
+                <button class="primary">📂 Добавить STL</button>
+                <input type="file" id="file-input" accept=".stl,model/stl,application/sla" multiple>
+            </div>
+            <button id="btn-export-stl" class="success">📦 Экспорт STL</button>
+            <button id="btn-export-glb" class="primary">🎨 Экспорт GLB</button>
+        </div>
+        <div id="import-status" class="import-status">Поддерживается только STL. Другие форматы не загружаются.</div>
+        
+    </div>
     </aside>
     <div id="info-overlay">
         <b>Управление:</b><br>
