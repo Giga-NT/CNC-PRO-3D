@@ -1644,6 +1644,38 @@ let assemblyIdCounter = 1;
 let selectedAssemblyTarget = null;
 const selectedAssemblyIds = new Set();
 const assemblyUndoStack = [];
+// Общая хронология отмены: порядок действий не зависит от выбранной модели.
+const operationUndoHistory = [];
+function syncUndoButtonState() {
+    const button = document.getElementById('btn-undo');
+    if (button) button.disabled = operationUndoHistory.length === 0;
+}
+function removeUndoHistoryEntry(state) {
+    const index = operationUndoHistory.findIndex(entry => entry.state === state);
+    if (index >= 0) operationUndoHistory.splice(index, 1);
+}
+function pushAssemblyUndo(mesh, label = 'Изменение сборки') {
+    if (!mesh || !mesh.geometry) return null;
+    const state = {
+        mesh, geometry: mesh.geometry.clone(), material: mesh.material,
+        position: mesh.position.clone(), quaternion: mesh.quaternion.clone(), scale: mesh.scale.clone()
+    };
+    assemblyUndoStack.push(state);
+    if (assemblyUndoStack.length > 10) {
+        const oldest = assemblyUndoStack.shift();
+        removeUndoHistoryEntry(oldest);
+        if (oldest.geometry) oldest.geometry.dispose();
+    }
+    operationUndoHistory.push({ kind: 'assembly', state, label });
+    syncUndoButtonState();
+    return state;
+}
+function popAssemblyUndoState() {
+    const state = assemblyUndoStack.pop();
+    if (state) removeUndoHistoryEntry(state);
+    syncUndoButtonState();
+    return state;
+}
 
 let gridHelper = new THREE.GridHelper(10, 10, 0x444444, 0x222222);
 scene.add(gridHelper);
@@ -2017,13 +2049,19 @@ function clearUndoStack() {
     for (const state of undoStack) {
         if (state && state.geometry) state.geometry.dispose();
     }
+    const removed = new Set(undoStack);
+    for (let i = operationUndoHistory.length - 1; i >= 0; i--) {
+        if (removed.has(operationUndoHistory[i].state)) operationUndoHistory.splice(i, 1);
+    }
     undoStack = [];
+    syncUndoButtonState();
 }
 
 function popUndoState() {
     const state = undoStack.pop();
+    if (state) removeUndoHistoryEntry(state);
     if (state && state.geometry) state.geometry.dispose();
-    document.getElementById('btn-undo').disabled = undoStack.length === 0;
+    syncUndoButtonState();
 }
 
 // Temporary diagnostic export for comparing external Boolean engines.
@@ -5836,63 +5874,68 @@ document.getElementById('btn-preview-pattern').addEventListener('click', () => {
    23. UNDO (геометрия)
    ============================================================ */
 
-function pushUndo() {
-    if (!stellaMesh) return;
-    undoStack.push({
+function pushUndo(label = 'Изменение геометрии') {
+    if (!stellaMesh) return null;
+    const state = {
         geometry: stellaMesh.geometry.clone(),
         groups: (stellaMesh.geometry.groups || []).map(g => ({ ...g })),
-        cutHistory: cutHistory.slice()
-    });
+        cutHistory: cutHistory.slice(),
+        material: stellaMesh.material,
+        position: stellaMesh.position.clone(),
+        quaternion: stellaMesh.quaternion.clone(),
+        scale: stellaMesh.scale.clone(),
+        name: stellaMesh.name,
+        userData: { ...stellaMesh.userData }
+    };
+    undoStack.push(state);
     if (undoStack.length > 10) {
         const oldest = undoStack.shift();
+        removeUndoHistoryEntry(oldest);
         if (oldest && oldest.geometry) oldest.geometry.dispose();
     }
-    document.getElementById('btn-undo').disabled = false;
+    operationUndoHistory.push({ kind: 'primary', state, label });
+    syncUndoButtonState();
+    return state;
 }
 
 document.getElementById('btn-undo').addEventListener('click', () => {
-    const selectedItem = selectedAssemblyTarget
-        ? assemblyItems.find(item => item.root === selectedAssemblyTarget)
-        : null;
-    const selectedIsPrimary = !!selectedAssemblyTarget &&
-        (selectedAssemblyTarget === stellaMesh || !!(selectedItem && selectedItem.isPrimary));
-    const useAssemblyUndo = selectedAssemblyTarget
-        ? !selectedIsPrimary
-        : assemblyUndoStack.length > 0 && undoStack.length === 0;
-
-    // Undo must follow the currently selected workpiece. A leftover snapshot
-    // from another stela must not steal the user's Undo action.
-    if (useAssemblyUndo) {
-        if (!assemblyUndoStack.length) return;
-        const state = assemblyUndoStack.pop();
+    const entry = operationUndoHistory.pop();
+    if (!entry) return;
+    if (entry.kind === 'assembly') {
+        const state = popAssemblyUndoState();
+        if (!state) { syncUndoButtonState(); return; }
         if (state.mesh && state.mesh.parent) {
             if (state.mesh.geometry) state.mesh.geometry.dispose();
             state.mesh.geometry = state.geometry;
             if (state.material) state.mesh.material = state.material;
+            if (state.position) state.mesh.position.copy(state.position);
+            if (state.quaternion) state.mesh.quaternion.copy(state.quaternion);
+            if (state.scale) state.mesh.scale.copy(state.scale);
             state.mesh.geometry.computeBoundingBox();
             state.mesh.geometry.computeBoundingSphere();
+            state.mesh.updateMatrixWorld(true);
+            if (selectedAssemblyTarget === state.mesh) syncTransformControlTarget(state.mesh);
         } else if (state.geometry) state.geometry.dispose();
-        document.getElementById('btn-undo').disabled = assemblyUndoStack.length === 0 && undoStack.length === 0;
-        setStatus('↶ Отменено: выбранная стела');
+        syncUndoButtonState();
+        setStatus('↶ Отменена последняя операция: ' + (entry.label || 'сборка'));
         return;
     }
-    if (undoStack.length === 0 || !stellaMesh) return;
-    const state = undoStack.pop();
+    const state = popUndoState();
+    if (!state || !stellaMesh) { syncUndoButtonState(); return; }
     const previousStella = stellaMesh;
     const wasSelected = selectedAssemblyTarget === previousStella || transformControl.object === previousStella;
     if (transformControl.object) transformControl.detach();
     disposeStellaMesh(previousStella);
-
     if (state.groups && state.groups.length > 0) {
         state.geometry.clearGroups();
         state.groups.forEach(g => state.geometry.addGroup(g.start, g.count, g.materialIndex));
     }
-
-    const hasGroups = state.geometry.groups && state.geometry.groups.length > 0;
-    stellaMesh = new THREE.Mesh(
-        state.geometry,
-        hasGroups ? getCSGMaterials() : materials[params.material]
-    );
+    stellaMesh = new THREE.Mesh(state.geometry, state.material || materials[params.material]);
+    stellaMesh.position.copy(state.position || new THREE.Vector3());
+    stellaMesh.quaternion.copy(state.quaternion || new THREE.Quaternion());
+    stellaMesh.scale.copy(state.scale || new THREE.Vector3(1, 1, 1));
+    stellaMesh.name = state.name || previousStella.name;
+    stellaMesh.userData = { ...(state.userData || {}) };
     stellaMesh.castShadow = true;
     stellaMesh.receiveShadow = true;
     scene.add(stellaMesh);
@@ -5903,13 +5946,11 @@ document.getElementById('btn-undo').addEventListener('click', () => {
         selectedAssemblyTarget = stellaMesh;
         syncTransformControlTarget(stellaMesh);
     }
-
     cutHistory = state.cutHistory || [];
     updatePriceDisplay();
     if (readCheck('chk-show-dim')) updateDimensions();
-
-    document.getElementById('btn-undo').disabled = undoStack.length === 0 && assemblyUndoStack.length === 0;
-    setStatus('↶ Отменено');
+    syncUndoButtonState();
+    setStatus('↶ Отменена последняя операция: ' + (entry.label || 'геометрия'));
 });
 
 /* ============================================================
@@ -5994,15 +6035,11 @@ async function runCSG(cutters, label, onSuccess, operation = null, onProgress = 
     await new Promise(resolve => requestAnimationFrame(() => resolve()));
 
     if (isAssemblyTarget) {
-        assemblyUndoStack.push({ mesh: targetMesh, geometry: targetMesh.geometry.clone(), material: targetMesh.material });
-        if (assemblyUndoStack.length > 10) {
-            const oldest = assemblyUndoStack.shift();
-            if (oldest.geometry) oldest.geometry.dispose();
-        }
+        pushAssemblyUndo(targetMesh, label);
     } else {
-        pushUndo();
+        pushUndo(label);
     }
-    document.getElementById('btn-undo').disabled = false;
+    syncUndoButtonState();
 
     let brush = null;
     let assemblyTargetWorldMatrix = null;
@@ -6047,7 +6084,7 @@ async function runCSG(cutters, label, onSuccess, operation = null, onProgress = 
             cutters.forEach(disposeCSGBrush);
             showLoading(false);
             if (isAssemblyTarget) {
-                const state = assemblyUndoStack.pop();
+                const state = popAssemblyUndoState();
                 if (state && state.geometry) state.geometry.dispose();
             } else {
                 popUndoState();
@@ -6239,7 +6276,7 @@ async function runCSG(cutters, label, onSuccess, operation = null, onProgress = 
     } catch (e) {
         if (brush) disposeCSGBrush(brush);
         if (isAssemblyTarget) {
-            const state = assemblyUndoStack.pop();
+            const state = popAssemblyUndoState();
             if (state && state.mesh && state.mesh.parent) {
                 if (state.mesh.geometry) state.mesh.geometry.dispose();
                 state.mesh.geometry = state.geometry;
@@ -7900,11 +7937,7 @@ function pushActiveMeshUndo() {
     const target = getActiveStellaMesh();
     const item = assemblyItems.find(entry => entry.root === selectedAssemblyTarget);
     if (item && !item.isPrimary && selectedAssemblyTarget !== stellaMesh) {
-        assemblyUndoStack.push({ mesh: target, geometry: target.geometry.clone(), material: target.material });
-        if (assemblyUndoStack.length > 10) {
-            const oldest = assemblyUndoStack.shift();
-            if (oldest?.geometry) oldest.geometry.dispose();
-        }
+        pushAssemblyUndo(target, 'Обработка поверхности');
         document.getElementById('btn-undo').disabled = false;
         return 'assembly';
     }
@@ -7913,7 +7946,7 @@ function pushActiveMeshUndo() {
 }
 function discardActiveMeshUndo(kind) {
     if (kind === 'assembly') {
-        const state = assemblyUndoStack.pop();
+        const state = popAssemblyUndoState();
         if (state?.geometry) state.geometry.dispose();
     } else {
         popUndoState();
@@ -8090,7 +8123,7 @@ function applyReliefSculpt(direction){
         changed++;
     }
     if(!changed){
-        const state = undoKind === 'assembly' ? assemblyUndoStack.pop() : undoStack.pop();
+        const state = undoKind === 'assembly' ? popAssemblyUndoState() : popUndoState();
         if(state?.geometry){
             if(getActiveStellaMesh().geometry!==state.geometry)getActiveStellaMesh().geometry.dispose();
             getActiveStellaMesh().geometry=state.geometry;
