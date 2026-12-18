@@ -409,6 +409,25 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
 @media(max-width:600px){.cam-workspace{gap:7px;margin:10px 0}.cam-workspace-intro{padding:12px}.cam-group>summary{padding:11px}.cam-panel-content{padding:4px 10px 12px!important}.cam-panel-content .btn-row>button{flex:1 1 100%}.cam-panel-content [style*="grid-template-columns:repeat(3"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 
 /* Visible operation history and multi-stella header */
+
+/* Unified stella and assembly controls in the viewport header */
+#cnc-topbar .stella-topbar-group{flex-wrap:wrap}
+#cnc-topbar #btn-add-stella,#cnc-topbar #btn-duplicate-stella{min-width:36px;font-size:16px;font-weight:800}
+#stella-manager-panel{position:absolute;top:58px;left:12px;z-index:36;width:min(410px,calc(100% - 24px));max-height:min(72vh,620px);overflow:auto;padding:10px;background:var(--panel-bg);color:var(--text-main);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.3)}
+#stella-manager-panel[hidden]{display:none}
+#stella-manager-panel h3{margin:0 0 8px;padding:0 0 7px;font-size:13px;border-bottom:1px solid var(--border)}
+#stella-manager-panel .header-assembly-manager{margin-top:0!important}
+#stella-manager-panel #assembly-list{max-height:230px;overflow:auto}
+#stella-manager-panel .header-assembly-manager .btn-row{gap:5px}
+#stella-manager-panel .header-assembly-manager button{font-size:11px;padding:6px}
+#stella-manager-panel .header-assembly-manager input[type=number],#stella-manager-panel .header-assembly-manager select{font-size:13px;min-height:34px;padding:5px}
+@media(max-width:768px){
+ #cnc-topbar{left:76px;right:9px}
+ #cnc-topbar .stella-topbar-group{max-width:calc(100vw - 90px);flex-wrap:wrap}
+ #cnc-topbar #cnc-stella-switcher{max-width:34vw}
+ #stella-manager-panel{top:calc(104px + env(safe-area-inset-top));left:76px;width:min(410px,calc(100% - 85px));max-height:55vh}
+}
+
 #info-overlay{top:60px}
 #cnc-topbar{position:absolute;top:10px;left:12px;right:12px;z-index:35;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
 #cnc-topbar>*{pointer-events:auto}
@@ -476,20 +495,11 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         <button type="button" data-workspace="cost">Стоимость</button>
         <button type="button" data-workspace="all">Все инструменты</button>
     </div>
-    <div class="control-group">
-        <h3>🪦 Комплекс стел</h3>
-        <div class="btn-row">
-            <button type="button" id="btn-add-stella" class="primary">＋ Добавить стелу</button>
-            <button type="button" id="btn-duplicate-stella">⧉ Дублировать выбранную</button>
-        </div>
-        <div class="draw-instructions">Добавляйте несколько стел в одну сборку. Выберите стелу в списке ниже, чтобы менять её размеры, материал, положение и выполнять CAM отдельно.</div>
-    </div>
-
     <div id="project-tree" class="control-group">
         <h3>🗂 Состав проекта</h3>
         <div id="project-tree-content" class="project-tree-content">
             <div class="tree-row"><span>▰</span> Стела <small id="tree-model-state">основная модель</small></div>
-            <div class="tree-row" style="opacity:.7;"><span>↳</span> Управление моделями и группами — в разделе «Импорт и сборка моделей»</div>
+            <div class="tree-row" style="opacity:.7;"><span>↳</span> Управление стелами и группами — в верхней панели «Стелы»</div>
             <div class="tree-row"><span>◇</span> Контуры <small id="tree-contour-count">0</small></div>
             <div class="tree-row"><span>Т</span> Надписи <small id="tree-text-count">0</small></div>
             <div class="tree-row"><span>◈</span> Материал <small id="tree-material-name">Гранит чёрный</small></div>
@@ -646,40 +656,7 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
             <button id="btn-export-glb" class="primary">🎨 Экспорт GLB</button>
         </div>
         <div id="import-status" class="import-status">Поддерживается только STL. Другие форматы не загружаются.</div>
-        <div id="assembly-manager" style="margin-top:10px;">
-            <div class="btn-row">
-                <button id="btn-assembly-group" class="primary">🔗 Связать отмеченные</button>
-                <button id="btn-assembly-ungroup" class="secondary">Развязать группу</button>
-            </div>
-            <div class="btn-row" style="margin-top:6px;">
-                <button id="btn-assembly-move" class="active-tool">↔ Перемещение</button>
-                <button id="btn-assembly-rotate">⟳ Вращение</button>
-                <button id="btn-assembly-scale">⤢ Масштаб</button>
-            </div>
-            <div id="assembly-list" style="margin-top:8px;font-size:12px;">Модели ещё не добавлены</div>
-            <div style="margin-top:8px;padding:7px;border:1px solid var(--border);border-radius:5px;">
-                <b style="font-size:11px;">Точные координаты выбранной модели (м)</b>
-                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:5px;">
-                    <label>X <input type="number" id="assembly-pos-x" step="0.001" value="0"></label>
-                    <label>Y <input type="number" id="assembly-pos-y" step="0.001" value="0"></label>
-                    <label>Z <input type="number" id="assembly-pos-z" step="0.001" value="0"></label>
-                </div>
-                <label style="display:block;font-size:11px;margin-top:7px;">Режим изменения:
-                    <select id="assembly-transform-mode" style="width:100%;margin-top:4px;">
-                        <option value="scale">Масштаб — коэффициент</option>
-                        <option value="dimensions">Точные размеры — мм</option>
-                    </select>
-                </label>
-                <b id="assembly-scale-label" style="font-size:11px;">Масштаб по осям (×)</b>
-                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:5px;">
-                    <label>X <input type="number" id="assembly-scale-x" min="0.001" step="0.001" value="1"></label>
-                    <label>Y <input type="number" id="assembly-scale-y" min="0.001" step="0.001" value="1"></label>
-                    <label>Z <input type="number" id="assembly-scale-z" min="0.001" step="0.001" value="1"></label>
-                </div>
-                <div id="assembly-dimensions" class="draw-instructions" style="margin:6px 0 0;">Габариты: выбери модель</div>
-            </div>
-            <div class="draw-instructions">Отметь несколько моделей и нажми «Связать». Координаты задаются относительно родительской группы, масштаб — по каждой оси. Габариты показаны в мировых координатах.</div>
-        </div>
+        <div class="draw-instructions" id="assembly-manager-location">Управление моделями и группами перенесено в верхнюю панель «Стелы».</div>
     </div>
 
     <div class="control-group" id="image-relief-module">
@@ -1346,9 +1323,12 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
 
 <div id="canvas-container">
     <div id="cnc-topbar" aria-label="Управление проектом">
-        <div class="topbar-group">
+        <div class="topbar-group stella-topbar-group">
             <span id="cnc-stella-single">Основная стела</span>
             <select id="cnc-stella-switcher" aria-label="Выбрать стелу" hidden></select>
+            <button type="button" id="btn-add-stella" class="primary" title="Создать новую стелу">＋</button>
+            <button type="button" id="btn-duplicate-stella" title="Дублировать выбранную стелу">⧉</button>
+            <button type="button" id="stella-manager-toggle" aria-expanded="false">Стелы ▾</button>
         </div>
         <div class="topbar-group">
             <button type="button" id="btn-undo-header" title="Отменить последнюю операцию" disabled>↶ Отменить</button>
@@ -1359,6 +1339,43 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
         <h3>Последние операции</h3>
         <div id="operation-history-list"><div id="operation-history-empty">Операций пока нет</div></div>
         <div class="draw-instructions" style="margin:7px 0 0">Отменяется только последняя выполненная операция.</div>
+    </aside>
+    <aside id="stella-manager-panel" hidden aria-label="Управление стелами и сборкой">
+        <h3>Стелы и сборка моделей</h3>
+        <div id="assembly-manager" class="header-assembly-manager">
+            <div class="btn-row">
+                <button id="btn-assembly-group" class="primary">🔗 Связать отмеченные</button>
+                <button id="btn-assembly-ungroup" class="secondary">Развязать группу</button>
+            </div>
+            <div class="btn-row" style="margin-top:6px;">
+                <button id="btn-assembly-move" class="active-tool">↔ Перемещение</button>
+                <button id="btn-assembly-rotate">⟳ Вращение</button>
+                <button id="btn-assembly-scale">⤢ Масштаб</button>
+            </div>
+            <div id="assembly-list" style="margin-top:8px;font-size:12px;">Модели ещё не добавлены</div>
+            <div style="margin-top:8px;padding:7px;border:1px solid var(--border);border-radius:5px;">
+                <b style="font-size:11px;">Точные координаты выбранной модели (м)</b>
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:5px;">
+                    <label>X <input type="number" id="assembly-pos-x" step="0.001" value="0"></label>
+                    <label>Y <input type="number" id="assembly-pos-y" step="0.001" value="0"></label>
+                    <label>Z <input type="number" id="assembly-pos-z" step="0.001" value="0"></label>
+                </div>
+                <label style="display:block;font-size:11px;margin-top:7px;">Режим изменения:
+                    <select id="assembly-transform-mode" style="width:100%;margin-top:4px;">
+                        <option value="scale">Масштаб — коэффициент</option>
+                        <option value="dimensions">Точные размеры — мм</option>
+                    </select>
+                </label>
+                <b id="assembly-scale-label" style="font-size:11px;">Масштаб по осям (×)</b>
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:5px;">
+                    <label>X <input type="number" id="assembly-scale-x" min="0.001" step="0.001" value="1"></label>
+                    <label>Y <input type="number" id="assembly-scale-y" min="0.001" step="0.001" value="1"></label>
+                    <label>Z <input type="number" id="assembly-scale-z" min="0.001" step="0.001" value="1"></label>
+                </div>
+                <div id="assembly-dimensions" class="draw-instructions" style="margin:6px 0 0;">Габариты: выбери модель</div>
+            </div>
+            <div class="draw-instructions">Отметь несколько моделей и нажми «Связать». Координаты задаются относительно родительской группы, масштаб — по каждой оси. Габариты показаны в мировых координатах.</div>
+        </div>
     </aside>
     <div id="info-overlay">
         <b>Управление:</b><br>
@@ -1717,25 +1734,22 @@ function updateOperationHistoryPanel() {
 function updateStellaHeader() {
     const single = document.getElementById('cnc-stella-single');
     const select = document.getElementById('cnc-stella-switcher');
+    const managerToggle = document.getElementById('stella-manager-toggle');
     if (!single || !select) return;
     const stellaItems = assemblyItems.filter(item => item.isStella && item.root && isObjectInSceneGraph(item.root));
     if (stellaItems.length <= 1) {
-        single.hidden = false;
-        single.textContent = 'Основная стела';
-        select.hidden = true;
-        select.replaceChildren();
-        return;
+        single.hidden = false; single.textContent = 'Основная стела';
+        select.hidden = true; select.replaceChildren();
+    } else {
+        single.hidden = true; select.hidden = false;
+        const active = selectedAssemblyTarget || stellaMesh;
+        select.innerHTML = stellaItems.map(item => '<option value="' + item.id + '">' +
+            String(item.name || 'Стела').replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch])) +
+            '</option>').join('');
+        const activeItem = stellaItems.find(item => item.root === active) || stellaItems[0];
+        select.value = String(activeItem.id);
     }
-    single.hidden = true;
-    select.hidden = false;
-    const active = selectedAssemblyTarget || stellaMesh;
-    select.innerHTML = stellaItems.map(item =>
-        '<option value="' + item.id + '">' +
-        String(item.name || 'Стела').replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch])) +
-        '</option>'
-    ).join('');
-    const activeItem = stellaItems.find(item => item.root === active) || stellaItems[0];
-    select.value = String(activeItem.id);
+    if (managerToggle) managerToggle.textContent = 'Стелы (' + stellaItems.length + ') ▾';
 }
 function syncUndoButtonState() {
     const button = document.getElementById('btn-undo');
@@ -5993,6 +6007,13 @@ function pushUndo(label = 'Изменение геометрии') {
 document.getElementById('btn-undo-header')?.addEventListener('click', () => {
     document.getElementById('btn-undo')?.click();
 });
+document.getElementById('stella-manager-toggle')?.addEventListener('click', () => {
+    const panel = document.getElementById('stella-manager-panel');
+    const toggle = document.getElementById('stella-manager-toggle');
+    if (!panel || !toggle) return;
+    panel.hidden = !panel.hidden;
+    toggle.setAttribute('aria-expanded', String(!panel.hidden));
+});
 document.getElementById('operation-history-toggle')?.addEventListener('click', () => {
     const panel = document.getElementById('operation-history-panel');
     const toggle = document.getElementById('operation-history-toggle');
@@ -6002,7 +6023,7 @@ document.getElementById('operation-history-toggle')?.addEventListener('click', (
 });
 document.getElementById('cnc-stella-switcher')?.addEventListener('change', event => {
     const item = assemblyItems.find(entry => entry.isStella && String(entry.id) === event.target.value);
-    if (item) selectAssemblyTarget(item.root);
+    if (item) { selectAssemblyTarget(item.root); if (window.matchMedia('(max-width: 768px)').matches) document.getElementById('stella-manager-panel').hidden = true; }
 });
 
 document.getElementById('btn-undo').addEventListener('click', () => {
