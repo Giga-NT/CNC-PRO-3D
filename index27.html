@@ -407,6 +407,35 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
 .cam-panel-content .btn-row{display:flex;gap:7px;flex-wrap:wrap}
 .cam-panel-content .btn-row>button{flex:1 1 130px;min-width:0}
 @media(max-width:600px){.cam-workspace{gap:7px;margin:10px 0}.cam-workspace-intro{padding:12px}.cam-group>summary{padding:11px}.cam-panel-content{padding:4px 10px 12px!important}.cam-panel-content .btn-row>button{flex:1 1 100%}.cam-panel-content [style*="grid-template-columns:repeat(3"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+
+/* Visible operation history and multi-stella header */
+#cnc-topbar{position:absolute;top:10px;left:12px;right:12px;z-index:35;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
+#cnc-topbar>*{pointer-events:auto}
+#cnc-topbar .topbar-group{display:flex;align-items:center;gap:6px;min-width:0;padding:5px 7px;background:var(--info-bg);color:var(--info-text);border:1px solid var(--border);border-radius:9px;box-shadow:0 3px 12px rgba(0,0,0,.18);backdrop-filter:blur(8px)}
+#cnc-topbar button,#cnc-topbar select{width:auto;min-width:0;margin:0;min-height:34px;padding:6px 9px;font-size:12px}
+#cnc-stella-switcher{max-width:min(42vw,280px);margin:0}
+#cnc-stella-single{font-size:12px;font-weight:700;white-space:nowrap;padding:0 7px}
+#operation-history-toggle{white-space:nowrap}
+#operation-history-panel{position:absolute;top:58px;right:12px;z-index:36;width:min(310px,calc(100% - 24px));max-height:min(55vh,420px);overflow:auto;padding:10px;background:var(--panel-bg);color:var(--text-main);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.3)}
+#operation-history-panel[hidden]{display:none}
+#operation-history-panel h3{margin:0 0 7px;padding:0 0 7px;font-size:13px}
+#operation-history-list{display:grid;gap:5px}
+.operation-history-entry{display:flex;align-items:flex-start;gap:7px;padding:7px;border:1px solid var(--border);border-radius:7px;background:var(--input-bg);font-size:11px;line-height:1.35}
+.operation-history-entry.latest{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--input-bg))}
+.operation-history-entry .history-number{flex:0 0 22px;color:var(--accent);font-weight:800}
+.operation-history-entry .history-label{min-width:0;overflow-wrap:anywhere}
+.operation-history-entry .history-state{margin-left:auto;white-space:nowrap;color:var(--accent);font-weight:700}
+#operation-history-empty{font-size:11px;opacity:.7;padding:6px 2px}
+@media(max-width:768px){
+ #cnc-topbar{top:calc(10px + env(safe-area-inset-top));left:76px;right:9px;align-items:flex-start}
+ #cnc-topbar .topbar-group{padding:4px;gap:3px;border-radius:10px}
+ #cnc-topbar button,#cnc-topbar select{min-height:38px;padding:6px;font-size:11px}
+ #cnc-stella-switcher{max-width:38vw}
+ #cnc-stella-single{font-size:10px;padding:0 3px}
+ #operation-history-panel{top:calc(60px + env(safe-area-inset-top));right:9px;max-height:45vh}
+ #info-overlay{top:calc(62px + env(safe-area-inset-top))}
+}
+
 </style>
 
 <script type="importmap">
@@ -1315,6 +1344,21 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
 </div>
 
 <div id="canvas-container">
+    <div id="cnc-topbar" aria-label="Управление проектом">
+        <div class="topbar-group">
+            <span id="cnc-stella-single">Основная стела</span>
+            <select id="cnc-stella-switcher" aria-label="Выбрать стелу" hidden></select>
+        </div>
+        <div class="topbar-group">
+            <button type="button" id="btn-undo-header" title="Отменить последнюю операцию" disabled>↶ Отменить</button>
+            <button type="button" id="operation-history-toggle" aria-expanded="false">История (0)</button>
+        </div>
+    </div>
+    <aside id="operation-history-panel" hidden aria-label="История операций">
+        <h3>Последние операции</h3>
+        <div id="operation-history-list"><div id="operation-history-empty">Операций пока нет</div></div>
+        <div class="draw-instructions" style="margin:7px 0 0">Отменяется только последняя выполненная операция.</div>
+    </aside>
     <div id="info-overlay">
         <b>Управление:</b><br>
         ЛКМ: Вращение | ПКМ: Панорама | Колесо: Зум<br>
@@ -1646,9 +1690,56 @@ const selectedAssemblyIds = new Set();
 const assemblyUndoStack = [];
 // Общая хронология отмены: порядок действий не зависит от выбранной модели.
 const operationUndoHistory = [];
+function updateOperationHistoryPanel() {
+    const list = document.getElementById('operation-history-list');
+    const toggle = document.getElementById('operation-history-toggle');
+    const headerUndo = document.getElementById('btn-undo-header');
+    const count = operationUndoHistory.length;
+    if (toggle) toggle.textContent = 'История (' + count + ')';
+    if (headerUndo) headerUndo.disabled = count === 0;
+    if (!list) return;
+    if (!count) {
+        list.innerHTML = '<div id="operation-history-empty">Операций пока нет</div>';
+        return;
+    }
+    list.innerHTML = operationUndoHistory.slice(-10).reverse().map((entry, index) => {
+        const label = String(entry.label || (entry.kind === 'assembly' ? 'Изменение модели' : 'Изменение стелы'))
+            .replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+        const latest = index === 0;
+        return '<div class="operation-history-entry' + (latest ? ' latest' : '') + '">' +
+            '<span class="history-number">' + (count - index) + '.</span>' +
+            '<span class="history-label">' + label + '</span>' +
+            (latest ? '<span class="history-state">последняя</span>' : '') +
+            '</div>';
+    }).join('');
+}
+function updateStellaHeader() {
+    const single = document.getElementById('cnc-stella-single');
+    const select = document.getElementById('cnc-stella-switcher');
+    if (!single || !select) return;
+    const stellaItems = assemblyItems.filter(item => item.isStella && item.root && isObjectInSceneGraph(item.root));
+    if (stellaItems.length <= 1) {
+        single.hidden = false;
+        single.textContent = 'Основная стела';
+        select.hidden = true;
+        select.replaceChildren();
+        return;
+    }
+    single.hidden = true;
+    select.hidden = false;
+    const active = selectedAssemblyTarget || stellaMesh;
+    select.innerHTML = stellaItems.map(item =>
+        '<option value="' + item.id + '">' +
+        String(item.name || 'Стела').replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch])) +
+        '</option>'
+    ).join('');
+    const activeItem = stellaItems.find(item => item.root === active) || stellaItems[0];
+    select.value = String(activeItem.id);
+}
 function syncUndoButtonState() {
     const button = document.getElementById('btn-undo');
     if (button) button.disabled = operationUndoHistory.length === 0;
+    updateOperationHistoryPanel();
 }
 function removeUndoHistoryEntry(state) {
     const index = operationUndoHistory.findIndex(entry => entry.state === state);
@@ -5898,6 +5989,21 @@ function pushUndo(label = 'Изменение геометрии') {
     return state;
 }
 
+document.getElementById('btn-undo-header')?.addEventListener('click', () => {
+    document.getElementById('btn-undo')?.click();
+});
+document.getElementById('operation-history-toggle')?.addEventListener('click', () => {
+    const panel = document.getElementById('operation-history-panel');
+    const toggle = document.getElementById('operation-history-toggle');
+    if (!panel || !toggle) return;
+    panel.hidden = !panel.hidden;
+    toggle.setAttribute('aria-expanded', String(!panel.hidden));
+});
+document.getElementById('cnc-stella-switcher')?.addEventListener('change', event => {
+    const item = assemblyItems.find(entry => entry.isStella && String(entry.id) === event.target.value);
+    if (item) selectAssemblyTarget(item.root);
+});
+
 document.getElementById('btn-undo').addEventListener('click', () => {
     const entry = operationUndoHistory.pop();
     if (!entry) return;
@@ -6992,6 +7098,7 @@ function selectAssemblyTarget(target) {
 }
 
 function renderAssemblyList() {
+    updateStellaHeader();
     const host = document.getElementById('assembly-list');
     if (!host) return;
     if (!assemblyItems.length) {
@@ -10959,6 +11066,8 @@ updateCutZHint();
 updatePriceDisplay();
 updatePatternUI();
 updateProjectTree();
+updateStellaHeader();
+syncUndoButtonState();
 animate();
 
 log('Приложение готово (v26, CAD foundation)');
