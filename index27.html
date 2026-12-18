@@ -1361,18 +1361,20 @@ body.mobile-menu-open{overflow:hidden}
       <div class="draw-instructions">Важно: это геометрическое превью проходов по выбранной поверхности, а не готовая управляющая программа. Компенсация радиуса, безопасные высоты, столкновения и снятие материала пока не рассчитываются. Единицы модели предполагаются в метрах (1 мм = 0,001 м).</div>
     </div>
 
+    <div id="stella-workspace-controls" aria-label="Стелы и сборка">
+        <h3>Стелы и сборка</h3>
+        <div class="stella-topbar-group">
+            <span id="cnc-stella-single">Основная стела</span>
+            <select id="cnc-stella-switcher" aria-label="Выбрать стелу" hidden></select>
+            <button type="button" id="btn-add-stella" class="primary" title="Создать новую стелу">＋ Новая стела</button>
+            <button type="button" id="btn-duplicate-stella" title="Дублировать выбранную стелу">⧉ Дублировать</button>
+        </div>
+    </div>
     <div id="status-bar">✅ Готово к работе</div>
 </div>
 
 <div id="canvas-container">
     <div id="cnc-topbar" aria-label="Управление проектом">
-        <div class="topbar-group stella-topbar-group">
-            <span id="cnc-stella-single">Основная стела</span>
-            <select id="cnc-stella-switcher" aria-label="Выбрать стелу" hidden></select>
-            <button type="button" id="btn-add-stella" class="primary" title="Создать новую стелу">＋</button>
-            <button type="button" id="btn-duplicate-stella" title="Дублировать выбранную стелу">⧉</button>
-            <button type="button" id="stella-manager-toggle" aria-expanded="false">Стелы ▾</button>
-        </div>
         <div class="topbar-group">
             <button type="button" id="btn-undo-header" title="Отменить последнюю операцию" disabled>↶ Отменить</button>
             <button type="button" id="operation-history-toggle" aria-expanded="false">История (0)</button>
@@ -1383,7 +1385,7 @@ body.mobile-menu-open{overflow:hidden}
         <div id="operation-history-list"><div id="operation-history-empty">Операций пока нет</div></div>
         <div class="draw-instructions" style="margin:7px 0 0">Отменяется только последняя выполненная операция.</div>
     </aside>
-    <aside id="stella-manager-panel" hidden aria-label="Управление стелами и сборкой">
+    <aside id="stella-manager-panel" aria-label="Управление стелами и сборкой">
         <h3>Стелы и сборка моделей</h3>
         <div id="assembly-manager" class="header-assembly-manager">
             <div class="btn-row">
@@ -6071,13 +6073,6 @@ function pushUndo(label = 'Изменение геометрии') {
 
 document.getElementById('btn-undo-header')?.addEventListener('click', () => {
     document.getElementById('btn-undo')?.click();
-});
-document.getElementById('stella-manager-toggle')?.addEventListener('click', () => {
-    const panel = document.getElementById('stella-manager-panel');
-    const toggle = document.getElementById('stella-manager-toggle');
-    if (!panel || !toggle) return;
-    panel.hidden = !panel.hidden;
-    toggle.setAttribute('aria-expanded', String(!panel.hidden));
 });
 document.getElementById('operation-history-toggle')?.addEventListener('click', () => {
     const panel = document.getElementById('operation-history-panel');
@@ -11265,6 +11260,16 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
    34. MOBILE MENU
    ============================================================ */
 
+const stellaManagerPanel = document.getElementById('stella-manager-panel');
+const stellaWorkspaceControls = document.getElementById('stella-workspace-controls');
+const sidebarStatusBar = document.getElementById('status-bar');
+if (stellaManagerPanel && sidebarStatusBar) {
+    sidebarStatusBar.parentNode.insertBefore(stellaManagerPanel, sidebarStatusBar);
+    stellaManagerPanel.hidden = false;
+}
+if (stellaWorkspaceControls && stellaManagerPanel) {
+    stellaManagerPanel.parentNode.insertBefore(stellaWorkspaceControls, stellaManagerPanel);
+}
 const mobileSidebar = document.getElementById('sidebar');
 const mobileMenuButton = document.getElementById('mobile-menu-btn');
 const mobileMenuBackdrop = document.getElementById('mobile-menu-backdrop');
@@ -11292,9 +11297,7 @@ function setTopbarVisible(visible) {
     topbarToggle.setAttribute('aria-expanded', String(visible));
     if (!visible) {
         document.getElementById('operation-history-panel').hidden = true;
-        document.getElementById('stella-manager-panel').hidden = true;
         document.getElementById('operation-history-toggle').setAttribute('aria-expanded', 'false');
-        document.getElementById('stella-manager-toggle').setAttribute('aria-expanded', 'false');
     }
 }
 topbarToggle.addEventListener('click', e => {
@@ -11305,7 +11308,6 @@ document.addEventListener('pointerdown', e => {
     if (!topbar.classList.contains('topbar-hidden') &&
         !topbar.contains(e.target) &&
         !e.target.closest('#operation-history-panel') &&
-        !e.target.closest('#stella-manager-panel') &&
         !e.target.closest('#topbar-toggle')) {
         setTopbarVisible(false);
     }
@@ -11433,3 +11435,32 @@ document.addEventListener('DOMContentLoaded', function(){
 </script>
 </body>
 </html>
+
+<style id="responsive-stella-controls">
+#stella-workspace-controls{margin:8px 0 5px;padding:9px;border:1px solid var(--border);border-radius:9px;background:var(--input-bg)}
+#stella-workspace-controls>h3{margin:0 0 8px;padding:0 0 7px;font-size:14px}
+#stella-workspace-controls .stella-topbar-group{display:grid;grid-template-columns:1fr 1fr;gap:6px;min-width:0}
+#stella-workspace-controls #cnc-stella-single,#stella-workspace-controls #cnc-stella-switcher{grid-column:1/-1;max-width:100%;width:100%;min-height:42px}
+#stella-workspace-controls button{min-width:0;min-height:42px;margin:0}
+#stella-manager-panel{position:static!important;top:auto!important;left:auto!important;z-index:auto!important;width:100%!important;max-width:none!important;max-height:none!important;overflow:visible!important;margin:0 0 8px;box-shadow:none!important;border-radius:9px}
+#stella-manager-panel[hidden]{display:none!important}
+#stella-manager-panel #assembly-list{max-height:260px;overflow:auto}
+@media(max-width:900px){
+ #sidebar{position:fixed!important;z-index:1002!important;top:0;bottom:0;left:0;width:min(88vw,420px)!important;max-width:420px!important;height:100dvh!important;transform:translateX(-105%);transition:transform .25s ease;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
+ #sidebar.open{transform:translateX(0)}
+ #mobile-menu-btn{display:flex!important;position:fixed;z-index:1001;top:calc(10px + env(safe-area-inset-top));left:12px;min-height:46px;min-width:54px;align-items:center;justify-content:center}
+ #mobile-menu-backdrop{display:block;position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.48);opacity:0;visibility:hidden;transition:opacity .22s ease,visibility .22s ease}
+ body.mobile-menu-open #mobile-menu-backdrop{opacity:1;visibility:visible}
+ body.mobile-menu-open{overflow:hidden}
+ #cnc-topbar{left:76px!important;right:9px!important;top:calc(10px + env(safe-area-inset-top))!important;justify-content:flex-end;flex-wrap:wrap}
+ #cnc-topbar>.topbar-group{max-width:100%;flex-wrap:wrap}
+ #info-overlay{left:78px;right:10px;max-width:calc(100% - 90px)}
+}
+@media(min-width:901px){
+ #sidebar{width:clamp(340px,30vw,430px);max-width:430px;flex:0 0 clamp(340px,30vw,430px);height:100dvh}
+}
+@media(max-width:430px){
+ #stella-workspace-controls .stella-topbar-group{grid-template-columns:1fr}
+ #stella-workspace-controls #cnc-stella-single,#stella-workspace-controls #cnc-stella-switcher{grid-column:1}
+}
+</style>
