@@ -456,6 +456,52 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
  #info-overlay{top:calc(62px + env(safe-area-inset-top))}
 }
 
+
+/* Universal drawer: keep the full viewport for the 3D canvas on desktop and mobile. */
+#sidebar{
+  position:fixed!important;z-index:1002!important;top:0;bottom:0;left:0;
+  width:min(420px,88vw)!important;max-width:420px!important;height:100vh;height:100dvh;
+  overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
+  transform:translateX(-105%);transition:transform .24s ease;
+  box-shadow:12px 0 36px rgba(0,0,0,.32);border-right:1px solid var(--border);
+}
+#sidebar.open{transform:translateX(0)}
+#mobile-menu-btn{
+  display:flex!important;position:fixed!important;z-index:1004!important;
+  top:calc(12px + env(safe-area-inset-top));left:12px;
+  align-items:center;justify-content:center;min-width:48px;min-height:44px;
+  padding:0 13px;border:1px solid rgba(255,255,255,.2);border-radius:12px;
+  background:rgba(0,122,204,.96);color:#fff;font-size:14px;font-weight:700;
+  box-shadow:0 4px 18px rgba(0,0,0,.25);
+}
+#mobile-menu-backdrop{
+  display:block;position:fixed;inset:0;z-index:1000;
+  background:rgba(0,0,0,.48);opacity:0;visibility:hidden;
+  transition:opacity .22s ease,visibility .22s ease;
+}
+body.mobile-menu-open #mobile-menu-backdrop{opacity:1;visibility:visible}
+body.mobile-menu-open{overflow:hidden}
+#canvas-container{position:relative;flex:1;min-width:0;width:100%;height:100vh;height:100dvh}
+#canvas-container canvas{display:block;width:100%;height:100%}
+#cnc-topbar{transition:opacity .18s ease,transform .18s ease}
+#cnc-topbar.topbar-hidden{opacity:0;visibility:hidden;transform:translateY(-8px);pointer-events:none}
+#topbar-toggle{
+  position:fixed;top:calc(12px + env(safe-area-inset-top));right:12px;z-index:1005;
+  display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;
+  padding:0 12px;border:1px solid var(--border);border-radius:12px;
+  background:var(--info-bg);color:var(--info-text);font-size:14px;font-weight:700;
+  box-shadow:0 3px 12px rgba(0,0,0,.2);backdrop-filter:blur(8px);
+}
+@media(max-width:768px){
+  #cnc-topbar{left:70px;right:66px;top:calc(12px + env(safe-area-inset-top));}
+  #cnc-topbar .topbar-group{max-width:100%;flex-wrap:wrap}
+  #cnc-topbar button,#cnc-topbar select{min-height:38px}
+  #info-overlay{left:10px;right:10px;top:calc(66px + env(safe-area-inset-top));max-width:none}
+  #stella-manager-panel{left:10px;top:calc(66px + env(safe-area-inset-top));width:min(410px,calc(100% - 20px))}
+  #operation-history-panel{right:10px;top:calc(66px + env(safe-area-inset-top))}
+}
+@media(prefers-reduced-motion:reduce){#sidebar,#mobile-menu-backdrop,#cnc-topbar{transition:none!important}}
+
 </style>
 
 <script type="importmap">
@@ -472,7 +518,8 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
 </head>
 <body>
 
-<button id="mobile-menu-btn" type="button" aria-controls="sidebar" aria-expanded="false">☰ Меню</button>
+<button id="mobile-menu-btn" type="button" aria-controls="sidebar" aria-expanded="false" title="Открыть инструменты">☰</button>
+<button id="topbar-toggle" type="button" aria-controls="cnc-topbar" aria-expanded="true" title="Скрыть верхнюю панель">⌃</button>
 <div id="mobile-menu-backdrop" aria-hidden="true"></div>
 
 <div id="sidebar">
@@ -11177,7 +11224,8 @@ function setMobileMenuOpen(open) {
     mobileSidebar.classList.toggle('open', open);
     document.body.classList.toggle('mobile-menu-open', open);
     mobileMenuButton.setAttribute('aria-expanded', String(open));
-    mobileMenuButton.textContent = open ? '✕ Закрыть' : '☰ Меню';
+    mobileMenuButton.textContent = open ? '✕' : '☰';
+    mobileMenuButton.title = open ? 'Закрыть инструменты' : 'Открыть инструменты';
 }
 mobileMenuButton.addEventListener('click', e => {
     e.stopPropagation();
@@ -11187,8 +11235,38 @@ mobileMenuBackdrop.addEventListener('click', () => setMobileMenuOpen(false));
 mobileSidebar.addEventListener('click', e => {
     if (e.target.closest('[data-workspace]')) setMobileMenuOpen(false);
 });
+const topbar = document.getElementById('cnc-topbar');
+const topbarToggle = document.getElementById('topbar-toggle');
+function setTopbarVisible(visible) {
+    topbar.classList.toggle('topbar-hidden', !visible);
+    topbarToggle.textContent = visible ? '⌃' : '☰';
+    topbarToggle.title = visible ? 'Скрыть верхнюю панель' : 'Показать верхнюю панель';
+    topbarToggle.setAttribute('aria-expanded', String(visible));
+    if (!visible) {
+        document.getElementById('operation-history-panel').hidden = true;
+        document.getElementById('stella-manager-panel').hidden = true;
+        document.getElementById('operation-history-toggle').setAttribute('aria-expanded', 'false');
+        document.getElementById('stella-manager-toggle').setAttribute('aria-expanded', 'false');
+    }
+}
+topbarToggle.addEventListener('click', e => {
+    e.stopPropagation();
+    setTopbarVisible(topbar.classList.contains('topbar-hidden'));
+});
+document.addEventListener('pointerdown', e => {
+    if (!topbar.classList.contains('topbar-hidden') &&
+        !topbar.contains(e.target) &&
+        !e.target.closest('#operation-history-panel') &&
+        !e.target.closest('#stella-manager-panel') &&
+        !e.target.closest('#topbar-toggle')) {
+        setTopbarVisible(false);
+    }
+});
 document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && mobileSidebar.classList.contains('open')) setMobileMenuOpen(false);
+    if (e.key === 'Escape') {
+        if (mobileSidebar.classList.contains('open')) setMobileMenuOpen(false);
+        if (!topbar.classList.contains('topbar-hidden')) setTopbarVisible(false);
+    }
 });
 window.addEventListener('orientationchange', () => {
     setTimeout(() => {
