@@ -11374,19 +11374,32 @@ topbarToggle.addEventListener('click', e => {
     e.stopPropagation();
     setTopbarVisible(topbar.classList.contains('topbar-hidden'));
 });
-document.addEventListener('pointerdown', e => {
-    if (!topbar.classList.contains('topbar-hidden') &&
-        !topbar.contains(e.target) &&
-        !e.target.closest('#operation-history-panel') &&
-        !e.target.closest('#topbar-toggle')) {
-        setTopbarVisible(false);
-    }
-});
+// Верхняя панель скрывается только своей отдельной кнопкой-бургером.
 document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
         if (mobileSidebar.classList.contains('open')) setMobileMenuOpen(false);
         if (!topbar.classList.contains('topbar-hidden')) setTopbarVisible(false);
+        const historyPanel = document.getElementById('operation-history-panel');
+        if (historyPanel && !historyPanel.hidden) {
+            historyPanel.hidden = true;
+            document.getElementById('operation-history-toggle')?.setAttribute('aria-expanded', 'false');
+        }
     }
+});
+
+// Аккордеон: в пределах одного уровня одновременно раскрыт только один блок.
+const accordionRoot = document.getElementById('sidebar');
+accordionRoot?.addEventListener('click', event => {
+    const heading = event.target.closest('.control-group > h3, .cam-subpanel > h3');
+    if (!heading || !accordionRoot.contains(heading)) return;
+    const group = heading.parentElement;
+    const selector = group.matches('.cam-subpanel') ? '.cam-subpanel' : '.control-group';
+    const siblings = Array.from(group.parentElement.children).filter(node => node.matches(selector));
+    const willOpen = group.classList.contains('collapsed');
+    siblings.forEach(node => {
+        if (node !== group || !willOpen) node.classList.add('collapsed');
+    });
+    if (willOpen) group.classList.remove('collapsed');
 });
 window.addEventListener('orientationchange', () => {
     setTimeout(() => {
