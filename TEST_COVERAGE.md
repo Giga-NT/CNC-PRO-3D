@@ -4,16 +4,16 @@
 
 ## Сводка
 
-- Найдено статическим поиском: **328** объявлений верхнего уровня.
+- Найдено статическим поиском: **328** объявлений верхнего уровня в **29** разделах.
 - Контрактно проверяются через `window.CNC`: **15**.
-- Поведенческими unit/E2E тестами покрыто: **0** функций.
+- Поведенческими unit/E2E тестами покрыто: **0**.
 - Пока без тестов: **313**.
 
-> Это первичный реестр, а не доказательство полного покрытия. Парсер учитывает объявления `function` и простые присваивания стрелочных функций; методы объектов/классов, вложенные callbacks и обработчики событий требуют отдельного прохода. Строки — ориентиры текущей версии файла и будут смещаться при правках.
+> Это первичный реестр, а не доказательство полного покрытия. Не включены методы объектов/классов, вложенные callbacks и анонимные обработчики. Строки — ориентиры текущей версии файла и будут смещаться при правках.
 
 ## Группы по разделам
 
-### Общий код
+### 0. HELPERS
 
 | Функция | Строка | Текущее покрытие |
 |---|---:|---|
@@ -27,18 +27,43 @@
 | `closeAllCamPanels` | 1425 | нет |
 | `openWorkspaceAccordion` | 1428 | нет |
 | `updateProjectTree` | 1464 | нет |
+
+### 4. THEME
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `isLightTheme` | 1627 | нет |
+
+### 5. THREE SCENE
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `updateOrbitZoomLimits` | 1716 | нет |
 | `updateSceneBackground` | 1752 | нет |
+
+### 6. MATERIALS
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `makeStoneTexture` | 1773 | нет |
 | `rand` | 1784 | нет |
 | `getRoughMaterial` | 1828 | нет |
 | `getCSGMaterials` | 1836 | нет |
+
+### 7. SAFE DISPOSE
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `disposeNode` | 1844 | нет |
 | `disposeStellaMesh` | 1856 | нет |
 | `clearCutPreview` | 1862 | API-контракт |
 | `clearPrimitivePreview` | 1887 | нет |
 | `clearDimensions` | 1895 | нет |
+
+### 8. CSG EVALUATOR
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `ensureCSGUV` | 1920 | нет |
 | `normalizeForCSG` | 1939 | нет |
 | `disposeCSGBrush` | 2008 | нет |
@@ -54,13 +79,33 @@
 | `syncTransformControlTarget` | 2179 | нет |
 | `replaceStellaFromBrush` | 2188 | API-контракт |
 | `isMeshValid` | 2265 | API-контракт |
+
+### 10. MODEL MANAGEMENT
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `removeCurrentModel` | 2323 | нет |
+
+### 11. LOFT (переменная толщина между двумя профилями)
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `buildLoftGeometry` | 2368 | API-контракт |
+
+### 12. POLYGON UTILS (общие)
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `polygonArea` | 2445 | нет |
 | `segmentsIntersect` | 2454 | нет |
 | `isSelfIntersecting` | 2462 | нет |
 | `pointInPolygon` | 2477 | нет |
 | `chaikinSmooth` | 2491 | API-контракт |
+
+### 13. STELLA GEOMETRY (стандартные формы)
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `createStellaShape` | 2511 | нет |
 | `markBaseGeometryPolished` | 2644 | нет |
 | `camAnalyticCaptureExtrudedProfile` | 2659 | нет |
@@ -70,15 +115,30 @@
 | `createStellaFromProfile` | 2814 | нет |
 | `extrudeProfile` | 2873 | нет |
 | `resamplePolygon` | 2887 | нет |
+
+### 14. 3D DIMENSIONS (линейка)
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `makeLabelSprite` | 2920 | нет |
 | `makeDimensionLine` | 2941 | нет |
 | `updateDimensions` | 2947 | нет |
+
+### 15. PROFILE CANVAS (два профиля: front + back для loft)
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `getActiveProfilePoints` | 3006 | нет |
 | `setActiveProfilePoints` | 3010 | нет |
 | `getProfileCanvasPos` | 3015 | нет |
 | `redrawProfile` | 3022 | нет |
 | `drawProfile` | 3045 | нет |
 | `updateProfileButtons` | 3090 | нет |
+
+### 16. DRAW CANVAS (с Chaikin, симметрией, сеткой, snap, референсом)
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `syncDrawZoomUI` | 3146 | нет |
 | `setDrawZoom` | 3152 | нет |
 | `fitAllDrawContours` | 3161 | нет |
@@ -118,6 +178,11 @@
 | `extractSvgVectorContours` | 4175 | нет |
 | `areaOf` | 4284 | нет |
 | `insertTemplate` | 4322 | нет |
+
+### 18. CUT Z + GEOMETRY
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `getSelectedAssemblyCutBounds` | 4567 | нет |
 | `cutModelX` | 4586 | нет |
 | `cutModelY` | 4592 | нет |
@@ -167,25 +232,65 @@
 | `computeNormalFinishZCenter` | 5318 | нет |
 | `buildBaseCutGeometry` | 5328 | API-контракт |
 | `groupContoursWithHoles` | 5383 | API-контракт |
+
+### 19. PATTERN
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `generatePatternInstances` | 5403 | нет |
+
+### 20. 3D PREVIEW
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `schedulePreview` | 5478 | нет |
 | `showContourIn3D` | 5493 | нет |
 | `showAllContoursIn3D` | 5619 | нет |
+
+### 21. UI LISTENERS (cut params)
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `syncExactWidth` | 5709 | нет |
 | `refresh` | 5733 | нет |
+
+### 22. PATTERN UI
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `updatePatternUI` | 5784 | нет |
 | `show` | 5795 | нет |
+
+### 23. UNDO (геометрия)
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `pushUndo` | 5839 | нет |
+
+### 24. CSG OPERATIONS
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `getActiveStellaMesh` | 5919 | нет |
 | `getSelectedAssemblyMesh` | 5931 | нет |
 | `getAssemblyCSGMaterials` | 5945 | нет |
 | `createAssemblyTargetBrush` | 5954 | нет |
 | `runCSG` | 5970 | нет |
 | `getEffectiveContourFor` | 6381 | нет |
+
+### 25. PRIMITIVES (Богатый набор + повороты)
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `makePrimitiveGeometry` | 6508 | нет |
 | `getPrimitiveTransform` | 6523 | нет |
 | `showPrimitivePreview` | 6547 | нет |
 | `runPrimitiveCSG` | 6587 | нет |
+
+### 28. IMPORT / EXPORT
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `registerAdditionalStella` | 6721 | нет |
 | `addStellaFromCurrentParameters` | 6731 | нет |
 | `duplicateSelectedStella` | 6736 | нет |
@@ -202,16 +307,36 @@
 | `deleteAssemblyItem` | 7024 | нет |
 | `importSTL` | 7054 | нет |
 | `getAssemblyExportTarget` | 7131 | нет |
+
+### 29. SAVE / LOAD PROJECT
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `downloadBlob` | 7183 | нет |
 | `arrayBufferToBase64` | 7189 | нет |
 | `base64ToArrayBuffer` | 7196 | нет |
 | `captureProjectState` | 7202 | нет |
 | `restoreProjectState` | 7212 | нет |
+
+### 30. TEXT LINES
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `renderTextLines` | 7339 | нет |
 | `updateTextPreview` | 7460 | нет |
+
+### 31. PRICING
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `calculatePrice` | 7589 | нет |
 | `updatePriceDisplay` | 7635 | нет |
 | `fmt` | 7637 | нет |
+
+### 32. RAYCAST-РИСОВАНИЕ В 3D (Улучшенное)
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `updateSculptLabels` | 7739 | нет |
 | `clearSculptOverlay` | 7743 | нет |
 | `resetSculptSelection` | 7749 | нет |
@@ -310,6 +435,11 @@
 | `camZoneApplyRealCut` | 9834 | нет |
 | `camZoneEndDraw` | 9939 | нет |
 | `finishSculptStroke` | 10004 | нет |
+
+### 33. HOTKEYS
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `getImageReliefPlacement` | 10090 | нет |
 | `getReliefSettings` | 10091 | нет |
 | `getActiveReliefItem` | 10092 | нет |
@@ -343,16 +473,26 @@
 | `clearImageReliefSurfaceTest` | 10589 | нет |
 | `buildImageReliefSurfaceTest` | 10599 | нет |
 | `removeImageRelief` | 10712 | нет |
+
+### 34. MOBILE MENU
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `setMobileMenuOpen` | 10849 | нет |
+
+### 35. RESIZE / RENDER
+
+| Функция | Строка | Текущее покрытие |
+|---|---:|---|
 | `animate` | 10898 | нет |
 
 ## Приоритеты следующего этапа
 
-1. Геометрические чистые функции: loft, cut bounds, depth/Z calculations, contour grouping/smoothing.
+1. Геометрия: loft, polygon utilities, cut bounds, depth/Z calculations, contour grouping/smoothing.
 2. Сборка и трансформации: attach/detach, selection, duplicate, group/ungroup, undo/redo.
 3. Контуры и профили: validation, holes, preview transforms, pattern placement.
 4. CAM/CSG: cutter preparation, overlap validation, atomic failure/rollback, batch progress.
 5. Импорт/экспорт/проект: STL/GLB, project serialization, restore, invalid-file handling.
 6. UI workflows: import, selection, visibility, controls, mobile workspace.
 
-Каждую функцию переводить из статуса «нет» только после проверки результата/инвариантов, а не просто после проверки, что она существует.
+Функция получает статус unit/E2E только после проверки результата и инвариантов, а не после проверки одного факта её существования.
