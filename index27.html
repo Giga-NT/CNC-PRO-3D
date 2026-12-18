@@ -1504,6 +1504,7 @@ camDetailsGroups.forEach(details => details.addEventListener('toggle', () => {
     const camWorkspace = document.querySelector('.cam-workspace');
     if (camWorkspace) camWorkspace.classList.remove('collapsed');
 }));
+camDetailsGroups.forEach(details => { details.open = false; });
 function openWorkspaceAccordion(group) {
     workspaceGroups.forEach(other => { if (other !== group) other.classList.add('collapsed'); });
     closeAllCamPanels();
