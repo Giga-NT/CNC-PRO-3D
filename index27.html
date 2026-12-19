@@ -9565,15 +9565,7 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
       if(item.cutter&&!cutters.includes(item.cutter))disposeCSGBrush(item.cutter);
       if(item.mirrorCutter&&!cutters.includes(item.mirrorCutter))disposeCSGBrush(item.mirrorCutter);
     });
-    camStripBuiltRows=[];camStripPreviewCutter=null;camStripPreviewMirrorCutter=null;camStripEntityReady=false;
-    camStripPreviewMeshes.forEach(mesh=>{mesh.parent?.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();});camStripPreviewMeshes=[];
-    button.disabled=true;
-    const label='Декоративные канавки: '+cutters.length;
-    const ok=await runCSG(cutters,label,()=>{
-      const selectedItem=assemblyItems.find(item=>item.root===selectedAssemblyTarget);
-      const snapshot=selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh&&selectedItem&&!selectedItem.isPrimary?assemblyUndoStack[assemblyUndoStack.length-1]:undoStack[undoStack.length-1];
-      if(snapshot)camStripUndoTokens.push(snapshot);
-      // Save clean manufacturing path data before temporary CAM state is cleared.
+    // Save clean manufacturing path data before temporary CAM state is cleared.
        const drawingRoot=camStripTarget||activeTarget;
        if(drawingRoot){
          drawingRoot.userData=drawingRoot.userData||{};
@@ -9591,7 +9583,15 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
            }))
          };
        }
-       camStripReset('Канавки вырезаны. Кнопка «Отмена» отменяет операцию.');
+    camStripBuiltRows=[];camStripPreviewCutter=null;camStripPreviewMirrorCutter=null;camStripEntityReady=false;
+    camStripPreviewMeshes.forEach(mesh=>{mesh.parent?.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();});camStripPreviewMeshes=[];
+    button.disabled=true;
+    const label='Декоративные канавки: '+cutters.length;
+    const ok=await runCSG(cutters,label,()=>{
+      const selectedItem=assemblyItems.find(item=>item.root===selectedAssemblyTarget);
+      const snapshot=selectedAssemblyTarget&&selectedAssemblyTarget!==stellaMesh&&selectedItem&&!selectedItem.isPrimary?assemblyUndoStack[assemblyUndoStack.length-1]:undoStack[undoStack.length-1];
+      if(snapshot)camStripUndoTokens.push(snapshot);
+      camStripReset('Канавки вырезаны. Кнопка «Отмена» отменяет операцию.');
     },SUBTRACTION,null,true);
     if(!ok)document.getElementById('cam-strip-status').textContent='Boolean не выполнен; смотри [CSG DIAG] в консоли.';
   }catch(e){cutters.forEach(disposeCSGBrush);document.getElementById('cam-strip-status').textContent='Ошибка Boolean: '+e.message;log('[CAM STRIP ERROR] '+(e.stack||e.message));}
