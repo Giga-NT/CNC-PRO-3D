@@ -11586,13 +11586,15 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
        const w0=Number(savedDrawing?.widthStart??document.getElementById('cam-strip-w0')?.value??0);
        const w1=Number(savedDrawing?.widthEnd??document.getElementById('cam-strip-w1')?.value??0);
        const dep=Number(savedDrawing?.depth??document.getElementById('cam-strip-depth')?.value??0);
-       const drawingPaths=(savedDrawing?.paths||[]).filter(path=>Array.isArray(path.points)&&path.points.length>1);
-       const pathSvg=drawingPaths.map((path,index)=>{
-         const meta=savedDrawing.paths[index]||{},left=[],right=[];
+       const drawingPaths=(savedDrawing?.paths||[]).filter(item=>Array.isArray(item?.points)&&item.points.length>1);
+       const pathSvg=drawingPaths.map(item=>{
+         const path=item.points,left=[],right=[];
          path.forEach((p,i)=>{
            const prev=path[Math.max(0,i-1)],next=path[Math.min(path.length-1,i+1)];
            const dx=next.x-prev.x,dy=next.y-prev.y,len=Math.hypot(dx,dy)||1,t=i/Math.max(1,path.length-1);
-           const half=((meta.widthStart||w0)+((meta.widthEnd||w1)-(meta.widthStart||w0))*t)/2;
+           const startWidth=Number.isFinite(Number(item.widthStart))?Number(item.widthStart):w0;
+           const endWidth=Number.isFinite(Number(item.widthEnd))?Number(item.widthEnd):w1;
+           const half=(startWidth+(endWidth-startWidth)*t)/2;
            const nx=-dy/len,ny=dx/len;
            left.push({x:p.x+nx*half,y:p.y+ny*half});right.push({x:p.x-nx*half,y:p.y-ny*half});
          });
