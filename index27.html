@@ -11543,7 +11543,7 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
   const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const mm=value=>(Number(value||0)*1000);
   const fmt=value=>Number(value).toFixed(1).replace('.',',');
-  const svgNum=value=>Number(value).toFixed(1);
+  const svgNum=value=>{const n=Number(value);return (Number.isFinite(n)?n:0).toFixed(1).replace(',', '.');};
   const svgPolyline=(points,color,width=1.1)=>points.length?'<polyline points="'+points.map(p=>svgNum(p.x)+','+svgNum(p.y)).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="'+width+'" stroke-linecap="round" stroke-linejoin="round"/>':'';
   button.addEventListener('click',()=>{
     try{
@@ -11562,7 +11562,9 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       if(!outline.length)outline=[{x:-width/2,y:0},{x:width/2,y:0},{x:width/2,y:height},{x:-width/2,y:height},{x:-width/2,y:0}];
       const minX=Math.min(...outline.map(p=>p.x)),maxX=Math.max(...outline.map(p=>p.x));
       const minY=Math.min(...outline.map(p=>p.y)),maxY=Math.max(...outline.map(p=>p.y));
-      const rows=(camStripRows||[[],[],[]]).map(row=>(row||[]).map(p=>({x:mm(p.x),y:mm(p.y)})));
+      camStripCommitActiveRow?.();
+       const sourceRows=Array.isArray(camStripRows)?camStripRows:[[],[],[]];
+       const rows=sourceRows.map(row=>(Array.isArray(row)?row:[]).map(p=>({x:mm(p.x),y:mm(p.y)})));
       const colors=['#d39b00','#1686c7','#8a55c2'];
       const rowNames=['Левый ряд','Центральный ряд','Правый ряд'];
       const rowSvg=rows.map((row,i)=>svgPolyline(row,colors[i],1.5)).join('');
@@ -11575,7 +11577,7 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       const side=document.getElementById('cam-strip-side')?.selectedOptions?.[0]?.textContent||'—';
       const hasPoints=rows.some(row=>row.length);
       const now=new Date().toLocaleDateString('ru-RU');
-      const svgFrame=(contents)=>'<svg viewBox="'+[minX-35,-maxY-35,(maxX-minX)+70,(maxY-minY)+70].map(svgNum).join(' ')+'" role="img" aria-label="Чертёж стелы" xmlns="http://www.w3.org/2000/svg"><g transform="scale(1,-1)">'+contents+'</g></svg>';
+      const svgFrame=(contents)=>{const vb=[minX-35,-maxY-35,(maxX-minX)+70,(maxY-minY)+70].map(v=>String(svgNum(v)).replace(',', '.')).join(' ');return '<svg viewBox="'+vb+'" role="img" aria-label="Чертёж стелы" xmlns="http://www.w3.org/2000/svg"><g transform="scale(1,-1)">'+contents+'</g></svg>';};
       const sheet1=svgFrame(outlineSvg+rowSvg+pointSvg);
       const sheet2=svgFrame(outlineSvg+rowSvg);
       const table='<table><thead><tr><th>Ряд</th><th>№</th><th>X, мм</th><th>Y, мм</th></tr></thead><tbody>'+(pointRows||'<tr><td colspan="4">CAM-точки ещё не заданы</td></tr>')+'</tbody></table>';
