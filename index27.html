@@ -11605,7 +11605,6 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       const outlineSvg='<polygon points="'+outline.map(p=>svgNum(p.x)+','+svgNum(p.y)).join(' ')+'" fill="#f7f7f7" stroke="#111" stroke-width="1.8"/>';
       const pointSvg=rows.map((row,ri)=>row.map((p,i)=>'<circle cx="'+svgNum(p.x)+'" cy="'+svgNum(p.y)+'" r="2.1" fill="'+colors[ri]+'" stroke="#111" stroke-width=".45"/><text x="'+fmt(p.x+3)+'" y="'+fmt(p.y-3)+'" font-size="7" fill="#111">'+(i+1)+'</text>').join('')).join('');
       const pointRows=rows.map((row,ri)=>row.map((p,i)=>'<tr><td>'+rowNames[ri]+'</td><td>'+(i+1)+'</td><td>'+fmt(p.x)+'</td><td>'+fmt(p.y)+'</td></tr>').join('')).join('');
-      const w0=Number(document.getElementById('cam-strip-w0')?.value||0),w1=Number(document.getElementById('cam-strip-w1')?.value||0),dep=Number(document.getElementById('cam-strip-depth')?.value||0);
       const averageWidth=(w0+w1)/2;
       const rowDistance=averageWidth;
       const side=document.getElementById('cam-strip-side')?.selectedOptions?.[0]?.textContent||'—';
