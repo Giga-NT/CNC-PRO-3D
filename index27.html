@@ -11370,9 +11370,9 @@ const stellaManagerPanel = document.getElementById('stella-manager-panel');
 const stellaWorkspaceControls = document.getElementById('stella-workspace-controls');
 const stellaWorkspaceToggle = document.getElementById('stella-workspace-toggle');
 const stellaWorkspaceContent = document.getElementById('stella-workspace-content');
-const topbar = document.getElementById('cnc-topbar');
-if (stellaManagerPanel && topbar) {
-    topbar.appendChild(stellaManagerPanel);
+const headerRoot = document.getElementById('cnc-topbar');
+if (stellaManagerPanel && headerRoot) {
+    headerRoot.appendChild(stellaManagerPanel);
     stellaManagerPanel.hidden = true;
 }
 function setStellaWorkspaceExpanded(expanded) {
