@@ -11778,9 +11778,14 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       sec+=line(sx-shownW/2-2,bottomY+2,sx-shownW/2-2,bottomY+8,'ext')+line(sx+shownW/2+2,bottomY+2,sx+shownW/2+2,bottomY+8,'ext');
       sec+=text(sx,surfaceY+4,'ИСХОДНАЯ ПОВЕРХНОСТЬ','tiny')+text(sx,bottomY-2,'ДНО РЕЗА','tiny');
       if(profile==='v'){
-        const floor=shownW*.05;
+        const floor=shownW*.05, flank=(shownW-floor)/2, apexY=bottomY+(floor/2)*(shownD/Math.max(.001,flank));
+        const halfA=sec1.angle*Math.PI/360, arcR=7;
+        const arcL={x:sx-arcR*Math.sin(halfA),y:apexY-arcR*Math.cos(halfA)},arcRgt={x:sx+arcR*Math.sin(halfA),y:apexY-arcR*Math.cos(halfA)};
+        sec+=line(sx,apexY,sx-shownW/2,surfaceY,'hidden')+line(sx,apexY,sx+shownW/2,surfaceY,'hidden');
+        sec+='<path d="M'+n(arcL.x)+' '+n(arcL.y)+' A '+arcR+' '+arcR+' 0 0 1 '+n(arcRgt.x)+' '+n(arcRgt.y)+'" fill="none" stroke="#c22" stroke-width=".8"/>';
+        sec+=text(sx,apexY-arcR-2,'α = '+fmt(sec1.angle)+'°','tableHead');
         sec+=line(sx-floor/2,bottomY+5,sx+floor/2,bottomY+5,'dim')+text(sx,bottomY+9,'b = '+fmt(sec1.floor)+' мм · плоское дно','tiny');
-        sec+=text(225,119,'α = '+fmt(sec1.angle)+'° — угол между стенками (показан на сечении)','note','start');
+        sec+=text(225,119,'α — угол между продолжениями стенок профиля','note','start');
         sec+=text(225,126,'b = '+fmt(sec1.floor)+' мм — плоское дно; R переходов = 0 мм по расчётной модели','note','start');
       }else if(profile==='u'){
         sec+=text(225,119,'Профиль U: эллиптическая дуга; кругового постоянного R нет','note','start');
