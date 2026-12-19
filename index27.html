@@ -2926,6 +2926,65 @@ function createStellaShape() {
     return shape;
 }
 
+function updateStellaSurfaceGrid(mesh) {
+    if (!mesh || !mesh.geometry) return;
+    const old = mesh.getObjectByName('CNC_Surface_Grid');
+    if (old) {
+        mesh.remove(old);
+        old.geometry?.dispose();
+        old.material?.dispose();
+    }
+    if (!readCheck('chk-grid')) return;
+
+    const shape = createStellaShape();
+    const contour = shape.getPoints(160).map(p => ({
+        x: p.x + (mesh.geometry.boundingBox?.getCenter(new THREE.Vector3()).x || 0),
+        y: p.y + (mesh.geometry.boundingBox?.min.y || 0)
+    }));
+    const bounds = mesh.geometry.boundingBox || (mesh.geometry.computeBoundingBox(), mesh.geometry.boundingBox);
+    const stepPx = Math.max(5, readSlider('inp-grid-step', 20));
+    const step = stepPx / 200;
+    const sampleStep = Math.max(step / 5, 0.001);
+    const inside = (x, y) => {
+        let hit = false;
+        for (let i=0,j=contour.length-1;i<contour.length;j=i++) {
+            const a=contour[i],b=contour[j];
+            if (((a.y>y)!==(b.y>y)) && x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x) hit=!hit;
+        }
+        return hit;
+    };
+    const positions=[];
+    const z=bounds.max.z+Math.max(0.0002,(bounds.max.z-bounds.min.z)*0.001);
+    const addClippedLine=(horizontal,fixed,min,max)=>{
+        let previous=null;
+        const count=Math.max(2,Math.ceil((max-min)/sampleStep));
+        for(let i=0;i<=count;i++){
+            const t=min+(max-min)*i/count;
+            const x=horizontal?t:fixed, y=horizontal?fixed:t;
+            if(inside(x,y)){
+                const p=[x,y,z];
+                if(previous)positions.push(...previous,...p);
+                previous=p;
+            }else previous=null;
+        }
+    };
+    const minX=contour.reduce((v,p)=>Math.min(v,p.x),Infinity);
+    const maxX=contour.reduce((v,p)=>Math.max(v,p.x),-Infinity);
+    const minY=contour.reduce((v,p)=>Math.min(v,p.y),Infinity);
+    const maxY=contour.reduce((v,p)=>Math.max(v,p.y),-Infinity);
+    for(let y=Math.ceil(minY/step)*step;y<=maxY+1e-8;y+=step)addClippedLine(true,y,minX,maxX);
+    for(let x=Math.ceil(minX/step)*step;x<=maxX+1e-8;x+=step)addClippedLine(false,x,minY,maxY);
+    if(!positions.length)return;
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    const grid=new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({
+        color:isLightTheme()?0x34495e:0x9eb5c8,transparent:true,opacity:0.42,depthTest:false
+    }));
+    grid.name='CNC_Surface_Grid';
+    grid.renderOrder=30;
+    mesh.add(grid);
+}
+
 function markBaseGeometryPolished(geometry) {
     if (!geometry) return geometry;
     // Не объединяем группы ExtrudeGeometry: у Three.js передняя/задняя
@@ -3056,6 +3115,7 @@ function createStella() {
     const analyticEdgeModel = camAnalyticCaptureExtrudedProfile(shape, geometry, params.depth, geometryOffset, {enabled:bevelEnabled,size:safeBevelSize,thickness:safeBevelThickness});
 
     const newStella = new THREE.Mesh(geometry, getCSGMaterials());
+    updateStellaSurfaceGrid(newStella);
     if (analyticEdgeModel) {
         newStella.userData.cadAnalytic = analyticEdgeModel;
         log('[CAM EDGE ENGINE] Аналитический профиль сохранён: ' + analyticEdgeModel.segments.length + ' кривых; сетка используется только для отображения/Boolean.');
@@ -4803,8 +4863,9 @@ document.getElementById('inp-smooth-iter').addEventListener('input', e => {
 });
 
 ['chk-grid', 'chk-snap', 'chk-smooth', 'chk-symmetry'].forEach(id => {
+    // The same grid toggle controls the 2D drawing grid and the clipped grid on the active 3D stock.
     const el = document.getElementById(id);
-    if (el) el.addEventListener('change', () => redrawDrawCanvas());
+    if (el) el.addEventListener('change', () => { redrawDrawCanvas(); if(id==='chk-grid') updateStellaSurfaceGrid(getActiveStellaMesh()); });
 });
 
 /* ============================================================
@@ -10677,8 +10738,11 @@ renderer.domElement.addEventListener('pointerdown', e => {
     pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointerNDC, camera);
-    const hits = raycaster.intersectObject(getActiveStellaMesh());
-    if (!hits.length) return;
+    const activeMesh = getActiveStellaMesh();
+    if (!activeMesh) { setStatus('Не найдена активная CAD-стела для постановки точки. Выбери стелу в составе проекта.'); return; }
+    activeMesh.updateWorldMatrix(true, false);
+    const hits = raycaster.intersectObject(activeMesh, true);
+    if (!hits.length) { setStatus('Луч не пересёк поверхность стелы. Поверни модель к камере и щёлкни по видимой лицевой поверхности.'); return; }
     const hit = hits[0];
     // Переводим точку из 3D в локальные координаты модели (учитываем вращение камеры и модели)
     const localPoint = getActiveStellaMesh().worldToLocal(hit.point.clone());
