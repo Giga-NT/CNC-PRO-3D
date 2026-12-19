@@ -8934,14 +8934,18 @@ function camStripRenderSurfaceGrid(){
   const step=camStripGridStep(), side=document.getElementById('cam-strip-side')?.value||'front';
   const minX=Math.ceil(box.min.x/step)*step,maxX=Math.floor(box.max.x/step)*step;
   const minY=Math.ceil(box.min.y/step)*step,maxY=Math.floor(box.max.y/step)*step;
-  const nx=Math.max(0,Math.floor((maxX-minX)/step)+1),ny=Math.max(0,Math.floor((maxY-minY)/step)+1);
-  if(nx*ny>18000){
-    if(status)status.textContent='Слишком мелкий шаг для этой стелы. Увеличь шаг сетки.';
-    return;
-  }
+  // Keep the requested snap pitch, but decimate the displayed grid when a fine
+  // pitch would require too many surface raycasts. Point placement still snaps
+  // to the exact user-selected step in camStripSetPointFromEvent/GetSurfacePoint.
+  const requestedNx=Math.max(0,Math.floor((maxX-minX)/step)+1),requestedNy=Math.max(0,Math.floor((maxY-minY)/step)+1);
+  const displayStride=Math.max(1,Math.ceil(Math.sqrt((requestedNx*requestedNy)/18000)));
+  const displayStep=step*displayStride;
+  const displayMinX=Math.ceil(box.min.x/displayStep)*displayStep,displayMaxX=Math.floor(box.max.x/displayStep)*displayStep;
+  const displayMinY=Math.ceil(box.min.y/displayStep)*displayStep,displayMaxY=Math.floor(box.max.y/displayStep)*displayStep;
+  const nx=Math.max(0,Math.floor((displayMaxX-displayMinX)/displayStep)+1),ny=Math.max(0,Math.floor((displayMaxY-displayMinY)/displayStep)+1);
   const cache=new Map(),vertices=[];
   const getPoint=(x,y)=>{
-    const key=Math.round(x/step)+':'+Math.round(y/step);
+    const key=Math.round(x/displayStep)+':'+Math.round(y/displayStep);
     if(cache.has(key))return cache.get(key);
     const projected=camStripProjectLocalXY(target,x,y,side);
     cache.set(key,projected);
@@ -8949,16 +8953,16 @@ function camStripRenderSurfaceGrid(){
   };
   const addLine=(a,b)=>{
     if(!a||!b)return;
-    if(a.point.distanceTo(b.point)>step*1.8)return;
+    if(a.point.distanceTo(b.point)>displayStep*1.8)return;
     vertices.push(a.point.x,a.point.y,a.point.z,b.point.x,b.point.y,b.point.z);
   };
   for(let ix=0;ix<nx;ix++){
-    const x=minX+ix*step;
-    for(let iy=0;iy<ny-1;iy++)addLine(getPoint(x,minY+iy*step),getPoint(x,minY+(iy+1)*step));
+    const x=displayMinX+ix*displayStep;
+    for(let iy=0;iy<ny-1;iy++)addLine(getPoint(x,displayMinY+iy*displayStep),getPoint(x,displayMinY+(iy+1)*displayStep));
   }
   for(let iy=0;iy<ny;iy++){
-    const y=minY+iy*step;
-    for(let ix=0;ix<nx-1;ix++)addLine(getPoint(minX+ix*step,y),getPoint(minX+(ix+1)*step,y));
+    const y=displayMinY+iy*displayStep;
+    for(let ix=0;ix<nx-1;ix++)addLine(getPoint(displayMinX+ix*displayStep,y),getPoint(displayMinX+(ix+1)*displayStep,y));
   }
   if(!vertices.length){
     if(status)status.textContent='На выбранной стороне не удалось построить сетку.';
@@ -8970,7 +8974,7 @@ function camStripRenderSurfaceGrid(){
   camStripSurfaceGrid=new THREE.LineSegments(geometry,material);
   camStripSurfaceGrid.renderOrder=7;
   scene.add(camStripSurfaceGrid);
-  if(status)status.textContent='Сетка спроецирована на поверхность стелы. Шаг: '+(step*1000).toFixed(0)+' мм.';
+  if(status)status.textContent='Сетка на стеле. Точность привязки: '+(step*1000).toFixed(1)+' мм.'+(displayStride>1?' · отображение прорежено до '+(displayStep*1000).toFixed(1)+' мм для скорости.':'');
 }
 function camStripUpdatePointControls(){
   const select=document.getElementById('cam-strip-bend-point');
@@ -9285,11 +9289,12 @@ function camStripSetPointFromEvent(e){
 document.getElementById('cam-strip-start')?.addEventListener('click',()=>{
   camStripClearPreview();
   camStripCommitActiveRow();
+  if(camStripRows[1].length===0&&camStripRows[camStripActiveRow].length===0)camStripActiveRow=1;
   camStripPoints=camStripRows[camStripActiveRow].map(p=>p.clone());
   camStripMode=true;document.getElementById('cam-strip-start')?.classList.add('active-tool');
   camStripRenderSurfaceGrid();camStripRenderPointMarkers();camStripUpdatePointControls();
   const st=document.getElementById('cam-strip-status');
-  if(st)st.textContent='Расставляй точки ряда '+['левого','центрального','правого'][camStripActiveRow]+'; предыдущие ряды сохраняются.';
+  if(st)st.textContent='Построение исходной траектории: расставляй точки по ЦЕНТРАЛЬНОМУ ряду. Левый и правый ряды формируются из центральной проекции.';
 });
 document.getElementById('cam-strip-finish-points')?.addEventListener('click',camStripFinishPoints);
 document.getElementById('cam-strip-grid-enabled')?.addEventListener('change',camStripRenderSurfaceGrid);
