@@ -8839,39 +8839,29 @@ function camStripClearPointMarkers(){
 }
 function camStripRenderPointMarkers(){
   camStripClearPointMarkers();
-  if(!camStripPoints.length)return;
-  const target=camStripGetTarget();
-  if(!target)return;
+  camStripCommitActiveRow();
+  if(!camStripRows.some(row=>row.length))return;
+  const target=camStripGetTarget();if(!target)return;
   target.updateWorldMatrix(true,false);
-  const group=new THREE.Group();
-  group.name='CAM decorative strip control points';
+  const group=new THREE.Group();group.name='CAM decorative strip control points';
   const radius=Math.max(0.0018,Math.min(0.0045,camStripGridStep()*0.28));
-  const sphereGeometry=new THREE.SphereGeometry(radius,16,12);
   const rowColors=[0xffd43b,0x38bdf8,0xc084fc];
-  const sphereMaterial=new THREE.MeshBasicMaterial({color:rowColors[camStripActiveRow],depthTest:false,depthWrite:false});
-  camStripPoints.forEach((point,index)=>{
-    const world=target.localToWorld(point.clone());
-    const marker=new THREE.Mesh(sphereGeometry,sphereMaterial);
-    marker.position.copy(world);
-    marker.userData.camStripPointIndex=index;marker.userData.camStripRowIndex=camStripActiveRow;
-    marker.renderOrder=1001;
-    group.add(marker);
-    const canvas=document.createElement('canvas');
-    canvas.width=96;canvas.height=96;
-    const ctx=canvas.getContext('2d');
-    ctx.beginPath();ctx.arc(48,48,42,0,Math.PI*2);ctx.fillStyle='#102334';ctx.fill();
-    ctx.lineWidth=7;ctx.strokeStyle='#ffffff';ctx.stroke();
-    ctx.fillStyle='#ffffff';ctx.font='bold 48px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.fillText(String(index+1),48,50);
-    const texture=new THREE.CanvasTexture(canvas);
-    const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false,depthWrite:false}));
-    sprite.position.copy(world).add(new THREE.Vector3(0,0,radius*3.2));
-    sprite.scale.set(radius*5.2,radius*5.2,1);
-    sprite.renderOrder=1002;
-    group.add(sprite);
+  camStripRows.forEach((row,rowIndex)=>{
+    row.forEach((point,index)=>{
+      const world=target.localToWorld(point.clone());
+      const marker=new THREE.Mesh(new THREE.SphereGeometry(radius*(rowIndex===camStripActiveRow?1.18:1),16,12),
+        new THREE.MeshBasicMaterial({color:rowColors[rowIndex],depthTest:false,depthWrite:false}));
+      marker.position.copy(world);marker.userData.camStripPointIndex=index;marker.userData.camStripRowIndex=rowIndex;marker.renderOrder=1001;group.add(marker);
+      const canvas=document.createElement('canvas');canvas.width=96;canvas.height=96;
+      const ctx=canvas.getContext('2d');ctx.beginPath();ctx.arc(48,48,42,0,Math.PI*2);
+      ctx.fillStyle='#102334';ctx.fill();ctx.lineWidth=7;ctx.strokeStyle=rowIndex===camStripActiveRow?'#ffffff':'#64748b';ctx.stroke();
+      ctx.fillStyle='#ffffff';ctx.font='bold 48px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(index+1),48,50);
+      const texture=new THREE.CanvasTexture(canvas);
+      const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false,depthWrite:false}));
+      sprite.position.copy(world).add(new THREE.Vector3(0,0,radius*3.2));sprite.scale.set(radius*5.2,radius*5.2,1);sprite.renderOrder=1002;group.add(sprite);
+    });
   });
-  scene.add(group);
-  camStripPointMarkers=group;
+  scene.add(group);camStripPointMarkers=group;
 }
 function camStripGridStep(){
   const raw=Number(document.getElementById('cam-strip-grid-step')?.value||10);
@@ -9324,6 +9314,8 @@ renderer.domElement.addEventListener('pointerdown',e=>{
   const markerHit=ray.intersectObjects(markers,false).find(hit=>Number.isInteger(hit.object.userData.camStripPointIndex));
   if(markerHit){
     e.preventDefault();e.stopImmediatePropagation();
+    const markerRow=markerHit.object.userData.camStripRowIndex;
+    if(Number.isInteger(markerRow)&&markerRow!==camStripActiveRow)camStripSwitchRow(markerRow);
     camStripDraggingPoint=markerHit.object.userData.camStripPointIndex;
     renderer.domElement.setPointerCapture?.(e.pointerId);
     const st=document.getElementById('cam-strip-status');
@@ -9339,6 +9331,7 @@ renderer.domElement.addEventListener('pointermove',e=>{
   const point=camStripGetSurfacePointFromEvent(e);
   if(!point||!camStripPoints[camStripDraggingPoint])return;
   camStripPoints[camStripDraggingPoint].copy(point);
+  camStripCommitActiveRow();
   camStripRenderPointMarkers();
   if(camStripEntityReady)camStripRenderPreview();
 },true);
