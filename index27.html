@@ -9257,6 +9257,7 @@ function camStripSetPointFromEvent(e){
   }
   camStripPoints.push(local);
   camStripCommitActiveRow();
+  camStripClearPreview();
   camStripRenderPointMarkers();
   camStripUpdatePointControls();
   const st=document.getElementById('cam-strip-status');
@@ -9264,6 +9265,7 @@ function camStripSetPointFromEvent(e){
   return true;
 }
 document.getElementById('cam-strip-start')?.addEventListener('click',()=>{
+  camStripClearPreview();
   camStripCommitActiveRow();
   camStripPoints=camStripRows[camStripActiveRow].map(p=>p.clone());
   camStripMode=true;document.getElementById('cam-strip-start')?.classList.add('active-tool');
@@ -9421,7 +9423,7 @@ function camStripLoadDefinition(){
   try{
     const target=camStripGetTarget();if(!target)throw new Error('Сначала выбери стелу.');
     const data=JSON.parse(document.getElementById('cam-strip-params').value);
-    if(data?.format!=='cncpro-decorative-channel'||![1,2].includes(data.version)||data.units!=='mm'||!Array.isArray(data.points))throw new Error('Неверный формат параметров декоративных каналов CNC PRO.');
+    if(data?.format!=='cncpro-decorative-channel'||![1,2].includes(data.version)||data.units!=='mm'||!Array.isArray(data.points)||(data.version===1&&data.points.length<3))throw new Error('Неверный формат параметров декоративных каналов CNC PRO.');
     target.geometry.computeBoundingBox();const currentBox=target.geometry.boundingBox,currentSize=new THREE.Vector3();currentBox?.getSize(currentSize);
     if(Array.isArray(data.stockSizeMm)&&data.stockSizeMm.length===3){
       const now=currentSize.toArray().map(v=>v*1000);
