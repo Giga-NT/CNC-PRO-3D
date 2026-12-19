@@ -9339,7 +9339,15 @@ renderer.domElement.addEventListener('pointerdown',e=>{
   const mouse=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
   const ray=new THREE.Raycaster();ray.setFromCamera(mouse,camera);
   const markers=camStripPointMarkers?.children||[];
-  const markerHit=ray.intersectObjects(markers,false).find(hit=>Number.isInteger(hit.object.userData.camStripPointIndex)&&hit.object.userData.camStripRowIndex===camStripActiveRow);
+  const anyMarkerHit=ray.intersectObjects(markers,false).find(hit=>Number.isInteger(hit.object.userData.camStripPointIndex));
+  if(anyMarkerHit&&anyMarkerHit.object.userData.camStripRowIndex!==camStripActiveRow){
+    e.preventDefault();e.stopImmediatePropagation();
+    const rowNames=['левый','центральный','правый'];
+    const st=document.getElementById('cam-strip-status');
+    if(st)st.textContent='Это точка '+rowNames[anyMarkerHit.object.userData.camStripRowIndex]+' ряда. Для её перемещения сначала выбери этот ряд кнопкой.';
+    return;
+  }
+  const markerHit=anyMarkerHit;
   if(markerHit){
     e.preventDefault();e.stopImmediatePropagation();
     camStripDraggingPoint=markerHit.object.userData.camStripPointIndex;
