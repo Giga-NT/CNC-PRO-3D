@@ -8783,7 +8783,7 @@ document.getElementById('cam-end-export').addEventListener('click',()=>document.
 /* ============================================================
    CAM DECORATIVE STRIP — multi-point smooth recessed channel
    ============================================================ */
-let camStripMode=false, camStripPoints=[], camStripRows=[[],[],[]], camStripActiveRow=0, camStripBuildMode='single', camStripPreviewMeshes=[], camStripBuiltRows=[], camStripChaikinEnabled=false, camStripTarget=null, camStripPreview=null, camStripPreviewCutter=null, camStripPreviewMirror=null, camStripPreviewMirrorCutter=null, camStripPreviewOutline=null, camStripEntityReady=false, camStripSurfaceGrid=null, camStripPointMarkers=null;
+let camStripMode=false, camStripPoints=[], camStripRows=[[],[],[]], camStripActiveRow=1, camStripBuildMode='single', camStripPreviewMeshes=[], camStripBuiltRows=[], camStripChaikinEnabled=false, camStripTarget=null, camStripPreview=null, camStripPreviewCutter=null, camStripPreviewMirror=null, camStripPreviewMirrorCutter=null, camStripPreviewOutline=null, camStripEntityReady=false, camStripSurfaceGrid=null, camStripPointMarkers=null;
 function camStripCommitActiveRow(){camStripRows[camStripActiveRow]=camStripPoints.map(p=>p.clone());}
 function camStripSelectedRows(){
   if(camStripBuildMode==='outer')return [0,2];
@@ -8874,19 +8874,18 @@ function camStripRenderPointMarkers(){
   const radius=Math.max(0.0028,Math.min(0.0055,camStripGridStep()*0.34));
   const rowColors=[0xffd43b,0x38bdf8,0xc084fc];
   camStripRows.forEach((row,rowIndex)=>{
-    if(rowIndex!==camStripActiveRow)return;
     row.forEach((point,index)=>{
       const world=target.localToWorld(point.clone());
       const marker=new THREE.Mesh(new THREE.SphereGeometry(radius*(rowIndex===camStripActiveRow?1.18:1),16,12),
-        new THREE.MeshBasicMaterial({color:rowColors[rowIndex],depthTest:false,depthWrite:false}));
+        new THREE.MeshBasicMaterial({color:rowColors[rowIndex],transparent:rowIndex!==camStripActiveRow,opacity:rowIndex===camStripActiveRow?1:0.38,depthTest:false,depthWrite:false}));
       marker.position.copy(world);marker.userData.camStripPointIndex=index;marker.userData.camStripRowIndex=rowIndex;marker.renderOrder=1001;group.add(marker);
       const canvas=document.createElement('canvas');canvas.width=96;canvas.height=96;
       const ctx=canvas.getContext('2d');ctx.beginPath();ctx.arc(48,48,42,0,Math.PI*2);
-      ctx.fillStyle='#102334';ctx.fill();ctx.lineWidth=7;ctx.strokeStyle=rowIndex===camStripActiveRow?'#ffffff':'#64748b';ctx.stroke();
+      ctx.fillStyle='#102334';ctx.fill();ctx.lineWidth=rowIndex===camStripActiveRow?8:5;ctx.strokeStyle=rowIndex===camStripActiveRow?'#ffffff':'#94a3b8';ctx.stroke();
       ctx.fillStyle='#ffffff';ctx.font='bold 48px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(index+1),48,50);
       const texture=new THREE.CanvasTexture(canvas);
       const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false,depthWrite:false}));
-      sprite.position.copy(world).add(new THREE.Vector3(0,0,radius*3.2));sprite.scale.set(radius*3.4,radius*3.4,1);sprite.renderOrder=1002;group.add(sprite);
+      sprite.position.copy(world).add(new THREE.Vector3(0,0,radius*3.2));sprite.material.opacity=rowIndex===camStripActiveRow?1:0.48;sprite.scale.set(radius*(rowIndex===camStripActiveRow?3.4:2.7),radius*(rowIndex===camStripActiveRow?3.4:2.7),1);sprite.renderOrder=1002;group.add(sprite);
     });
   });
   scene.add(group);camStripPointMarkers=group;
@@ -9340,11 +9339,9 @@ renderer.domElement.addEventListener('pointerdown',e=>{
   const mouse=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
   const ray=new THREE.Raycaster();ray.setFromCamera(mouse,camera);
   const markers=camStripPointMarkers?.children||[];
-  const markerHit=ray.intersectObjects(markers,false).find(hit=>Number.isInteger(hit.object.userData.camStripPointIndex));
+  const markerHit=ray.intersectObjects(markers,false).find(hit=>Number.isInteger(hit.object.userData.camStripPointIndex)&&hit.object.userData.camStripRowIndex===camStripActiveRow);
   if(markerHit){
     e.preventDefault();e.stopImmediatePropagation();
-    const markerRow=markerHit.object.userData.camStripRowIndex;
-    if(Number.isInteger(markerRow)&&markerRow!==camStripActiveRow)camStripSwitchRow(markerRow);
     camStripDraggingPoint=markerHit.object.userData.camStripPointIndex;
     renderer.domElement.setPointerCapture?.(e.pointerId);
     const st=document.getElementById('cam-strip-status');
@@ -9485,7 +9482,7 @@ function camStripLoadDefinition(){
     };
     if(data.version===2&&Array.isArray(data.rows)&&data.rows.length===3)camStripRows=data.rows.map((row,i)=>decode(row,'ряд '+(i+1)));
     else camStripRows=[decode(data.points,'ряд 1'),[],[]];
-    camStripActiveRow=THREE.MathUtils.clamp(Number(data.activeRow)||0,0,2);
+    camStripActiveRow=THREE.MathUtils.clamp(Number.isInteger(Number(data.activeRow))?Number(data.activeRow):1,0,2);
     camStripBuildMode=['single','outer','all'].includes(data.buildMode)?data.buildMode:'single';
     camStripPoints=camStripRows[camStripActiveRow].map(p=>p.clone());
     const rowSelect=document.getElementById('cam-strip-active-row');if(rowSelect)rowSelect.value=String(camStripActiveRow);
