@@ -517,6 +517,12 @@ body.mobile-menu-open{overflow:hidden}
 <script src="https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.js"></script>
 <style id="responsive-stella-controls">
 #stella-workspace-controls{margin:8px 0 5px;padding:9px;border:1px solid var(--border);border-radius:9px;background:var(--input-bg)}
+#cnc-topbar #stella-workspace-controls{display:flex;align-items:center;margin:0;padding:0;border:0;background:transparent;min-width:0}
+#cnc-topbar #stella-workspace-controls>h3{display:none}
+#cnc-topbar #stella-workspace-controls .stella-topbar-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#cnc-topbar #stella-workspace-controls #cnc-stella-single,#cnc-topbar #stella-workspace-controls #cnc-stella-switcher{width:auto;max-width:min(220px,32vw);min-height:36px;grid-column:auto}
+#cnc-topbar #stella-workspace-controls button{min-height:36px;padding:6px 10px}
+
 #stella-workspace-controls>h3{margin:0 0 8px;padding:0 0 7px;font-size:14px}
 #stella-workspace-controls .stella-topbar-group{display:grid;grid-template-columns:1fr 1fr;gap:6px;min-width:0}
 #stella-workspace-controls #cnc-stella-single,#stella-workspace-controls #cnc-stella-switcher{grid-column:1/-1;max-width:100%;width:100%;min-height:42px}
@@ -1389,15 +1395,6 @@ body.mobile-menu-open{overflow:hidden}
       <div class="draw-instructions">Важно: это геометрическое превью проходов по выбранной поверхности, а не готовая управляющая программа. Компенсация радиуса, безопасные высоты, столкновения и снятие материала пока не рассчитываются. Единицы модели предполагаются в метрах (1 мм = 0,001 м).</div>
     </div>
 
-    <div id="stella-workspace-controls" aria-label="Стелы и сборка">
-        <h3>Стелы и сборка</h3>
-        <div class="stella-topbar-group">
-            <span id="cnc-stella-single">Основная стела</span>
-            <select id="cnc-stella-switcher" aria-label="Выбрать стелу" hidden></select>
-            <button type="button" id="btn-add-stella" class="primary" title="Создать новую стелу">＋ Новая стела</button>
-            <button type="button" id="btn-duplicate-stella" title="Дублировать выбранную стелу">⧉ Дублировать</button>
-        </div>
-    </div>
     <div id="status-bar">✅ Готово к работе</div>
 </div>
 
@@ -1407,6 +1404,15 @@ body.mobile-menu-open{overflow:hidden}
             <button type="button" id="btn-undo-header" title="Отменить последнюю операцию" disabled>↶ Отменить</button>
             <button type="button" id="operation-history-toggle" aria-expanded="false">История (0)</button>
         </div>
+    <div id="stella-workspace-controls" aria-label="Стелы и сборка">
+        <h3>Стелы и сборка</h3>
+        <div class="stella-topbar-group">
+            <span id="cnc-stella-single">Основная стела</span>
+            <select id="cnc-stella-switcher" aria-label="Выбрать стелу" hidden></select>
+            <button type="button" id="btn-add-stella" class="primary" title="Создать новую стелу">＋ Новая стела</button>
+            <button type="button" id="btn-duplicate-stella" title="Дублировать выбранную стелу">⧉ Дублировать</button>
+        </div>
+    </div>
     </div>
     <aside id="operation-history-panel" hidden aria-label="История операций">
         <h3>Последние операции</h3>
