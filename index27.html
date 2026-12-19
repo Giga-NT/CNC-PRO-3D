@@ -8803,11 +8803,19 @@ function camStripGetTarget(){
 }
 function camStripClearPreview(){
   camStripPreviewMeshes.forEach(mesh=>{mesh.parent?.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();});camStripPreviewMeshes=[];
+  const disposed=new Set();
+  camStripBuiltRows.forEach(item=>{
+    if(item.cutter&&!disposed.has(item.cutter)){disposeCSGBrush(item.cutter);disposed.add(item.cutter);}
+    if(item.mirrorCutter&&!disposed.has(item.mirrorCutter)){disposeCSGBrush(item.mirrorCutter);disposed.add(item.mirrorCutter);}
+  });
+  camStripBuiltRows=[];
+  [camStripPreviewCutter,camStripPreviewMirrorCutter].forEach(cutter=>{
+    if(cutter&&!disposed.has(cutter))disposeCSGBrush(cutter);
+  });
+  camStripPreviewCutter=null;camStripPreviewMirrorCutter=null;camStripEntityReady=false;
   if(camStripPreview){camStripPreview.parent?.remove(camStripPreview);camStripPreview.geometry.dispose();camStripPreview.material.dispose();camStripPreview=null;}
   if(camStripPreviewOutline){camStripPreviewOutline.parent?.remove(camStripPreviewOutline);camStripPreviewOutline.geometry.dispose();camStripPreviewOutline.material.dispose();camStripPreviewOutline=null;}
-  if(camStripPreviewCutter){disposeCSGBrush(camStripPreviewCutter);camStripPreviewCutter=null;}
   if(camStripPreviewMirror){camStripPreviewMirror.parent?.remove(camStripPreviewMirror);camStripPreviewMirror.geometry.dispose();camStripPreviewMirror.material.dispose();camStripPreviewMirror=null;}
-  if(camStripPreviewMirrorCutter){disposeCSGBrush(camStripPreviewMirrorCutter);camStripPreviewMirrorCutter=null;}
 }
 function camStripClearSurfaceGrid(){
   if(camStripSurfaceGrid){
@@ -9381,22 +9389,20 @@ function camStripRenderPreview(){
 function scalePctForStatus(){return Number(document.getElementById('cam-strip-scale')?.value||100).toFixed(0);}
 
 function camStripGetDefinition(){
-  if(camStripPoints.length<3)throw new Error('Сначала задай минимум три опорные точки или загрузи сохранённые координаты.');
+  camStripCommitActiveRow();
+  if(!camStripRows.some(row=>row.length>=3))throw new Error('Сначала задай минимум три точки хотя бы для одного ряда.');
   const fields=['cam-strip-w0','cam-strip-w1','cam-strip-depth','cam-strip-bend','cam-strip-scale','cam-strip-offset-x','cam-strip-offset-y','cam-strip-rotation'];
-  const parameters={};
-  for(const id of fields)parameters[id]=Number(document.getElementById(id)?.value);
-  const side=document.getElementById('cam-strip-side').value;
-  const profile=document.getElementById('cam-strip-profile').value;
+  const parameters={};for(const id of fields)parameters[id]=Number(document.getElementById(id)?.value);
   const target=camStripGetTarget();if(!target)throw new Error('Выбери стелу для сохранения параметров.');
   target.geometry.computeBoundingBox();const box=target.geometry.boundingBox,size=new THREE.Vector3();box?.getSize(size);
+  const encode=row=>row.map(p=>({x:+(p.x*1000).toFixed(4),y:+(p.y*1000).toFixed(4),z:+(p.z*1000).toFixed(4)}));
   return {
-    format:'cncpro-decorative-channel',version:1,units:'mm',
-    coordinateSystem:'stella-local-origin',
+    format:'cncpro-decorative-channel',version:2,units:'mm',coordinateSystem:'stella-local-origin',
     stockSizeMm:size.toArray().map(v=>+(v*1000).toFixed(4)),
-    side,profile,
+    side:document.getElementById('cam-strip-side').value,profile:document.getElementById('cam-strip-profile').value,
     mirror:!!document.getElementById('cam-strip-mirror')?.checked,
     mirrorAxis:document.getElementById('cam-strip-mirror-axis')?.value||'x',
-    points:camStripPoints.map(p=>({x:+(p.x*1000).toFixed(4),y:+(p.y*1000).toFixed(4),z:+(p.z*1000).toFixed(4)})),
+    points:encode(camStripPoints),rows:camStripRows.map(encode),activeRow:camStripActiveRow,buildMode:camStripBuildMode,
     parameters:{...parameters,'cam-strip-bend-point':Number(document.getElementById('cam-strip-bend-point')?.value||1),'cam-strip-chaikin':camStripChaikinEnabled}
   };
 }
@@ -9415,7 +9421,7 @@ function camStripLoadDefinition(){
   try{
     const target=camStripGetTarget();if(!target)throw new Error('Сначала выбери стелу.');
     const data=JSON.parse(document.getElementById('cam-strip-params').value);
-    if(data?.format!=='cncpro-decorative-channel'||data.version!==1||data.units!=='mm'||!Array.isArray(data.points)||data.points.length<3)throw new Error('Неверный формат. Нужен JSON с минимум тремя опорными точками декоративной полосы CNC PRO.');
+    if(data?.format!=='cncpro-decorative-channel'||![1,2].includes(data.version)||data.units!=='mm'||!Array.isArray(data.points))throw new Error('Неверный формат параметров декоративных каналов CNC PRO.');
     target.geometry.computeBoundingBox();const currentBox=target.geometry.boundingBox,currentSize=new THREE.Vector3();currentBox?.getSize(currentSize);
     if(Array.isArray(data.stockSizeMm)&&data.stockSizeMm.length===3){
       const now=currentSize.toArray().map(v=>v*1000);
@@ -9433,12 +9439,18 @@ function camStripLoadDefinition(){
     document.getElementById('cam-strip-mirror').checked=!!data.mirror;
     document.getElementById('cam-strip-mirror-axis').value=['x','y'].includes(data.mirrorAxis)?data.mirrorAxis:'x';
     camStripChaikinEnabled=!!data.parameters?.['cam-strip-chaikin'];
-    camStripPoints=data.points.map((p,i)=>{
-      const x=Number(p.x),y=Number(p.y),z=Number(p.z);
-      if(![x,y,z].every(Number.isFinite))throw new Error('Некорректные координаты точки '+(i+1)+'.');
-      return new THREE.Vector3(x/1000,y/1000,z/1000);
-    });
-    camStripUpdatePointControls();
+    const decode=(points,label)=> {
+      if(!Array.isArray(points))throw new Error('Нет списка точек: '+label);
+      return points.map((p,i)=>{const x=Number(p.x),y=Number(p.y),z=Number(p.z);if(![x,y,z].every(Number.isFinite))throw new Error('Некорректные координаты '+label+', точка '+(i+1)+'.');return new THREE.Vector3(x/1000,y/1000,z/1000);});
+    };
+    if(data.version===2&&Array.isArray(data.rows)&&data.rows.length===3)camStripRows=data.rows.map((row,i)=>decode(row,'ряд '+(i+1)));
+    else camStripRows=[decode(data.points,'ряд 1'),[],[]];
+    camStripActiveRow=THREE.MathUtils.clamp(Number(data.activeRow)||0,0,2);
+    camStripBuildMode=['single','outer','all'].includes(data.buildMode)?data.buildMode:'single';
+    camStripPoints=camStripRows[camStripActiveRow].map(p=>p.clone());
+    const rowSelect=document.getElementById('cam-strip-active-row');if(rowSelect)rowSelect.value=String(camStripActiveRow);
+    const modeSelect=document.getElementById('cam-strip-build-mode');if(modeSelect)modeSelect.value=camStripBuildMode;
+    camStripRenderPointMarkers();camStripUpdatePointControls();
     const bendPoint=document.getElementById('cam-strip-bend-point');
     if(bendPoint)bendPoint.value=String(THREE.MathUtils.clamp(Math.round(Number(data.parameters['cam-strip-bend-point']||1)),1,camStripPoints.length-2));
     camStripRenderSurfaceGrid();
