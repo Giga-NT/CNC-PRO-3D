@@ -8888,7 +8888,19 @@ document.getElementById('cam-strip-build-mode')?.addEventListener('change',e=>{
 });
 function camStripGetTarget(){
   const item=assemblyItems.find(x=>x.root===selectedAssemblyTarget&&x.isStella);
-  return item?.root || (selectedAssemblyTarget===getActiveStellaMesh() ? getActiveStellaMesh() : null);
+  const root=item?.root || selectedAssemblyTarget;
+  if(root?.isMesh && root.geometry)return root;
+  if(root && item?.isStella){
+    let mesh=null;
+    root.traverse(node=>{if(!mesh&&node.isMesh&&node.geometry)mesh=node;});
+    if(mesh)return mesh;
+  }
+  // The primary CAD stela is valid even before it has been explicitly
+  // selected in the assembly list.
+  const active=getActiveStellaMesh();
+  if(active?.isMesh&&active.geometry)return active;
+  if(stellaMesh?.isMesh&&stellaMesh.geometry)return stellaMesh;
+  return null;
 }
 function camStripClearPreview(){
   camStripPreviewMeshes.forEach(mesh=>{mesh.parent?.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();});camStripPreviewMeshes=[];
@@ -8970,7 +8982,7 @@ function camStripProjectLocalXY(target,x,y,side){
   const worldEnd=target.localToWorld(localOrigin.clone().add(localDirection));
   const direction=worldEnd.sub(origin).normalize();
   const raycaster=new THREE.Raycaster(origin,direction,0,Math.max(1,size.length()*3));
-  const hit=raycaster.intersectObject(target,false)[0];
+  const hit=raycaster.intersectObject(target,true).find(item=>item.object?.isMesh&&item.object.visible);
   if(!hit)return null;
   const normal=hit.face?.normal?.clone();
   if(normal)normal.applyMatrix3(new THREE.Matrix3().getNormalMatrix(target.matrixWorld)).normalize();
@@ -9321,7 +9333,7 @@ function camStripSetPointFromEvent(e){
   const mouse=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
   const ray=new THREE.Raycaster();ray.setFromCamera(mouse,camera);
   const target=camStripGetTarget();if(!target)return false;
-  const hits=ray.intersectObject(target,false);
+  const hits=ray.intersectObject(target,true).filter(item=>item.object?.isMesh&&item.object.visible);
   if(!hits.length)return false;
   const local=target.worldToLocal(hits[0].point.clone());
   target.geometry.computeBoundingBox();
