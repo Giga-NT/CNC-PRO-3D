@@ -6142,8 +6142,10 @@ document.getElementById('operation-history-toggle')?.addEventListener('click', (
     const panel = document.getElementById('operation-history-panel');
     const toggle = document.getElementById('operation-history-toggle');
     if (!panel || !toggle) return;
-    panel.hidden = !panel.hidden;
-    toggle.setAttribute('aria-expanded', String(!panel.hidden));
+    const opening = panel.hidden;
+    if (opening) setStellaWorkspaceExpanded(false);
+    panel.hidden = !opening;
+    toggle.setAttribute('aria-expanded', String(opening));
 });
 document.getElementById('cnc-stella-switcher')?.addEventListener('change', event => {
     const item = assemblyItems.find(entry => entry.isStella && String(entry.id) === event.target.value);
@@ -11384,7 +11386,14 @@ function setStellaWorkspaceExpanded(expanded) {
     }
 }
 stellaWorkspaceToggle?.addEventListener('click', () => {
-    setStellaWorkspaceExpanded(stellaWorkspaceToggle.getAttribute('aria-expanded') !== 'true');
+    const opening = stellaWorkspaceToggle.getAttribute('aria-expanded') !== 'true';
+    if (opening) {
+        const historyPanel = document.getElementById('operation-history-panel');
+        const historyToggle = document.getElementById('operation-history-toggle');
+        if (historyPanel) historyPanel.hidden = true;
+        historyToggle?.setAttribute('aria-expanded', 'false');
+    }
+    setStellaWorkspaceExpanded(opening);
 });
 const mobileSidebar = document.getElementById('sidebar');
 const mobileMenuButton = document.getElementById('mobile-menu-btn');
@@ -11420,6 +11429,19 @@ topbarToggle.addEventListener('click', e => {
     e.stopPropagation();
     setTopbarVisible(topbar.classList.contains('topbar-hidden'));
 });
+// Закрываем раскрытый блок при клике вне него; панели хедера работают как аккордеон.
+document.addEventListener('pointerdown', event => {
+    const target = event.target;
+    const insideStele = target.closest('#stella-workspace-controls, #stella-manager-panel');
+    const insideHistory = target.closest('#topbar-history-group, #operation-history-panel');
+    if (!insideStele && !insideHistory) {
+        if (stellaWorkspaceToggle?.getAttribute('aria-expanded') === 'true') setStellaWorkspaceExpanded(false);
+        const historyPanel = document.getElementById('operation-history-panel');
+        const historyToggle = document.getElementById('operation-history-toggle');
+        if (historyPanel && !historyPanel.hidden) historyPanel.hidden = true;
+        historyToggle?.setAttribute('aria-expanded', 'false');
+    }
+}, true);
 // Верхняя панель скрывается только своей отдельной кнопкой-бургером.
 document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
