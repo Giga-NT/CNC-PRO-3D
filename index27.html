@@ -11612,6 +11612,21 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       }).join('');
       const totalPoints=allRows.reduce((s,r)=>s+r.length,0);
       const average=(w0+w1)/2;
+      // Exact section geometry used by camStripBuild(): V has a 5% flat, U is an elliptical half-section.
+      const sectionData=(widthMm)=>{
+        const d=Math.max(0,dep),w=Math.max(0,widthMm);
+        if(profile==='v'){
+          const floor=w*0.05, flank=(w-floor)/2;
+          return {mouth:w,floor,angle: d>0?2*Math.atan(flank/d)*180/Math.PI:0,rBottom:null,rLip:null,wallAngle:d>0?Math.atan2(d,flank)*180/Math.PI:0};
+        }
+        if(profile==='u'){
+          const a=w/2,b=d;
+          return {mouth:w,floor:0,angle:null,rBottom:b>0?a*a/b:0,rLip:a>0?b*b/a:0,wallAngle:null};
+        }
+        return {mouth:w,floor:w,angle:90,rBottom:0,rLip:0,wallAngle:90};
+      };
+      const sec0=sectionData(w0),secM=sectionData(average),sec1=sectionData(w1);
+      const remaining=T-dep;
       const today=new Date().toLocaleDateString('ru-RU');
       // Drawing coordinates are fitted to a fixed drawing field; numerical dimensions remain authoritative.
       const fit=(pts,box,pad=12)=>{
@@ -11642,24 +11657,52 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       front+=line(left-9,top,right*0+left-9,bottom,'dim')+line(left,top,left-11,top,'ext')+line(left,bottom,left-11,bottom,'ext')+text(left-11,(top+bottom)/2,fmt(H)+' мм','dimtxt','end');
       front+=text(12,226,'База A — нижняя плоскость; база B — вертикальная ось симметрии. Размеры задаются координатами и размерными линиями.','note','start');
       front+=line((left+right)/2,top-5,(left+right)/2,bottom+3,'center')+text((left+right)/2+2,top-3,'B','tiny','start')+text(left+2,bottom-2,'A','tiny','start');
-      // Right panel: section profile drawing with explicit depth arrow.
-      let sec='<rect x="220" y="25" width="165" height="112" class="thin"/>'+text(225,31,'СЕЧЕНИЕ А–А · ПРОФИЛЬ КАНАВКИ','sectionTitle','start');
-      const sx=260,sy=72,sw=76,sd=42,scaleW=sw/Math.max(1,w1||w0||1),scaleD=sd/Math.max(1,dep||1);
-      const surfaceY=sy, bottomY=sy+sd;
-      sec+=line(235,surfaceY,370,surfaceY,'stock');
+      // Right panel: section geometry and calculated profile characteristics.
+      let sec='<rect x="220" y="25" width="165" height="112" class="thin"/>'+text(225,31,'СЕЧЕНИЕ А–А · ГЕОМЕТРИЯ ПОПЕРЕЧНОГО ПРОФИЛЯ','sectionTitle','start');
+      const sx=260,sy=72,sw=76,sd=42,surfaceY=sy,bottomY=sy+sd;
+      const sectionScaleW=sw/Math.max(1,w1),sectionScaleD=sd/Math.max(1,dep);
+      const shownW=w1*sectionScaleW,shownD=dep*sectionScaleD;
+      sec+=line(230,surfaceY,370,surfaceY,'stock');
       let groove='';
-      if(profile==='square')groove='M'+(sx-sw/2)+' '+surfaceY+'L'+(sx-sw/2)+' '+bottomY+'L'+(sx+sw/2)+' '+bottomY+'L'+(sx+sw/2)+' '+surfaceY;
-      else if(profile==='u')groove='M'+(sx-sw/2)+' '+surfaceY+'L'+(sx-sw/2)+' '+(surfaceY+sd*.55)+'Q'+sx+' '+(bottomY+sd*.25)+' '+(sx+sw/2)+' '+(surfaceY+sd*.55)+'L'+(sx+sw/2)+' '+surfaceY;
-      else groove='M'+(sx-sw/2)+' '+surfaceY+'L'+sx+' '+bottomY+'L'+(sx+sw/2)+' '+surfaceY;
+      if(profile==='square'){
+        groove='M'+(sx-shownW/2)+' '+surfaceY+'L'+(sx-shownW/2)+' '+bottomY+'L'+(sx+shownW/2)+' '+bottomY+'L'+(sx+shownW/2)+' '+surfaceY;
+      }else if(profile==='u'){
+        const rx=shownW/2,ry=shownD;
+        const pts=[];for(let k=0;k<=48;k++){const u=-1+2*k/48;pts.push({x:sx+u*rx,y:surfaceY+ry*Math.sqrt(Math.max(0,1-u*u))});}
+        groove='M'+n(pts[0].x)+' '+n(pts[0].y)+pts.slice(1).map(p=>'L'+n(p.x)+' '+n(p.y)).join('');
+      }else{
+        const floor=shownW*.05;
+        groove='M'+(sx-shownW/2)+' '+surfaceY+'L'+(sx-floor/2)+' '+bottomY+'L'+(sx+floor/2)+' '+bottomY+'L'+(sx+shownW/2)+' '+surfaceY;
+      }
       sec+='<path d="'+groove+'" fill="url(#hatch)" stroke="#111" stroke-width=".8"/>';
-      sec+=line(sx+sw/2+12,surfaceY,sx+sw/2+12,bottomY,'dim')+text(sx+sw/2+16,(surfaceY+bottomY)/2,fmt(dep)+' мм','dimtxt','start');
-      sec+=line(sx-sw/2,surfaceY-8,sx+sw/2,surfaceY-8,'dim')+text(sx,surfaceY-10,fmt(w1)+' мм · ширина конца','dimtxt');
-      sec+=text(225,119,'Показан тип профиля: '+(profile==='square'?'прямоугольный':profile==='u'?'U-образный':'V-образный')+'. Глубина отсчитывается от исходной лицевой поверхности.','note','start');
-      sec+=text(225,126,'Схема профиля условная; глубина и ширина — числовые параметры CAM.','note','start');
-      // Manufacturing parameters panel.
-      sec+='<rect x="220" y="143" width="165" height="88" class="thin"/>'+text(225,150,'ТЕХНОЛОГИЧЕСКИЕ ПАРАМЕТРЫ','sectionTitle','start');
-      const params=[['Ширина в начале',fmt(w0)+' мм'],['Ширина в конце',fmt(w1)+' мм'],['Глубина от поверхности',fmt(dep)+' мм'],['Профиль',profile==='square'?'Прямоугольный':profile==='u'?'U-образный':'V-образный'],['Толщина заготовки',fmt(T)+' мм'],['Зеркальное исполнение',mirror?'Да':'Нет'],['Число точек в рядах',allRows.map(r=>r.length).join(' / ')]];
-      sec+=params.map((p,i)=>text(225,158+i*9,p[0],'note','start')+text(380,158+i*9,p[1],'tableHead','end')).join('');
+      sec+=line(sx-shownW/2,surfaceY-8,sx+shownW/2,surfaceY-8,'dim')+text(sx,surfaceY-10,'B = '+fmt(w1)+' мм · ширина устья','dimtxt');
+      sec+=line(sx+shownW/2+12,surfaceY,sx+shownW/2+12,bottomY,'dim')+text(sx+shownW/2+16,(surfaceY+bottomY)/2,'h = '+fmt(dep)+' мм','dimtxt','start');
+      if(profile==='v'){
+        const floor=shownW*.05;
+        sec+=line(sx-floor/2,bottomY+5,sx+floor/2,bottomY+5,'dim')+text(sx,bottomY+9,'b = '+fmt(sec1.floor)+' мм · плоское дно','tiny');
+        sec+=text(225,119,'Угол при вершине: '+fmt(sec1.angle)+'°  |  Плоское дно: 5% ширины устья','note','start');
+        sec+=text(225,126,'Радиус дна: 0 мм (плоская площадка; острые переходы по модели).','note','start');
+      }else if(profile==='u'){
+        sec+=text(225,119,'Эллиптический профиль; круговой радиус не задан.','note','start');
+        sec+=text(225,126,'Радиус кривизны в дне: '+fmt(sec1.rBottom)+' мм; у кромки: '+fmt(sec1.rLip)+' мм.','note','start');
+      }else{
+        sec+=text(225,119,'Прямоугольный паз: стенки 90°, плоское дно.','note','start');
+        sec+=text(225,126,'Радиус углов: 0 мм в расчётной геометрии; инструментальный радиус не задан.','note','start');
+      }
+      // Manufacturing parameters panel with start / middle / end values.
+      sec+='<rect x="220" y="143" width="165" height="88" class="thin"/>'+text(225,150,'РАЗМЕРЫ И ТЕХНОЛОГИЧЕСКИЕ ПАРАМЕТРЫ','sectionTitle','start');
+      const profileName=profile==='square'?'Прямоугольный':profile==='u'?'U — эллиптический':'V — с плоской вершиной 5%';
+      const params=[
+        ['Ширина устья: начало / середина / конец',fmt(w0)+' / '+fmt(average)+' / '+fmt(w1)+' мм'],
+        ['Глубина от исходной поверхности',fmt(dep)+' мм'],
+        ['Ширина плоского дна: начало / конец',fmt(sec0.floor)+' / '+fmt(sec1.floor)+' мм'],
+        ['Угол профиля / при вершине',sec1.angle===null?'неприменимо':fmt(sec1.angle)+'°'],
+        ['Радиус кривизны дна / кромки',sec1.rBottom===null?'не круговой':fmt(sec1.rBottom)+' / '+fmt(sec1.rLip)+' мм'],
+        ['Остаточная толщина заготовки',fmt(remaining)+' мм'],
+        ['Тип профиля / зеркалирование',profileName+' / '+(mirror?'Да':'Нет')],
+        ['Контроль рядов: точек',allRows.map(r=>r.length).join(' / ')]
+      ];
+      sec+=params.map((p,i)=>text(225,157+i*8.6,p[0],'tiny','start')+text(380,157+i*8.6,p[1],'tableHead','end')).join('');
       const page1=sheetFrame('1','Рабочий вид и сечение канавки',front+sec);
       // Sheet 2: point schedule and setting-out map, no table splitting.
       const tableX=10,tableY=37,rowH=6.2,cols=[10,65,84,108,132,156,180,204,228,252,276,300,324,348,386];
