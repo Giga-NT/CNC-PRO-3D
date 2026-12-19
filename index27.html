@@ -9219,7 +9219,17 @@ document.getElementById('cam-strip-start')?.addEventListener('click',()=>{
 document.getElementById('cam-strip-finish-points')?.addEventListener('click',camStripFinishPoints);
 document.getElementById('cam-strip-grid-enabled')?.addEventListener('change',camStripRenderSurfaceGrid);
 document.getElementById('cam-strip-grid-step')?.addEventListener('change',camStripRenderSurfaceGrid);
-document.getElementById('cam-strip-bend-point')?.addEventListener('change',()=>{if(camStripEntityReady)camStripRenderPreview();});
+function camStripRefreshBendPreview(){
+  const bend=document.getElementById('cam-strip-bend');
+  const value=document.getElementById('cam-strip-bend-value');
+  if(value&&bend)value.textContent=bend.value+'%';
+  // Rebuild the preview from the original anchor points on every slider change.
+  // camStripBuild() always starts from camStripPoints, so changes never accumulate.
+  if(camStripEntityReady)camStripRenderPreview();
+}
+document.getElementById('cam-strip-bend')?.addEventListener('input',camStripRefreshBendPreview);
+document.getElementById('cam-strip-bend')?.addEventListener('change',camStripRefreshBendPreview);
+document.getElementById('cam-strip-bend-point')?.addEventListener('change',camStripRefreshBendPreview);
 const camStripCancelButton=document.getElementById('cam-strip-cancel');
 if(camStripCancelButton){
   // Handle on pointerdown as well as click so mobile taps and parent handlers
