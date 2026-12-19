@@ -1334,7 +1334,12 @@ body.mobile-menu-open{overflow:hidden}
       <h3>〰 Декоративная полоса в камне</h3>
       <div class="draw-instructions">Выбери цветной ряд, расставь минимум три точки, затем переключись на следующий ряд. Точки каждого ряда редактируются отдельно.</div>
       <label>Активный ряд точек</label>
-      <select id="cam-strip-active-row"><option value="0">🟡 Левый край</option><option value="1">🔵 Центральный</option><option value="2">🟣 Правый край</option></select>
+      <div id="cam-strip-row-tabs" class="btn-row" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
+         <button type="button" class="active-tool" data-cam-strip-row="0" style="border:2px solid #ffd43b">🟡 Левый</button>
+         <button type="button" data-cam-strip-row="1" style="border:2px solid #38bdf8">🔵 Центральный</button>
+         <button type="button" data-cam-strip-row="2" style="border:2px solid #c084fc">🟣 Правый</button>
+       </div>
+       <select id="cam-strip-active-row" aria-label="Активный ряд точек" style="display:none"><option value="0">Левый край</option><option value="1">Центральный</option><option value="2">Правый край</option></select>
       <label>Какие ряды строить</label>
       <select id="cam-strip-build-mode"><option value="single">Только активный ряд</option><option value="outer">Два крайних ряда</option><option value="all">Все три ряда</option></select>
       <div class="btn-row">
@@ -8790,7 +8795,15 @@ function camStripSwitchRow(index){
   camStripActiveRow=THREE.MathUtils.clamp(Number(index)||0,0,2);
   camStripPoints=camStripRows[camStripActiveRow].map(p=>p.clone());
   const selector=document.getElementById('cam-strip-active-row');if(selector)selector.value=String(camStripActiveRow);
+  document.querySelectorAll('[data-cam-strip-row]').forEach(button=>{
+    const active=Number(button.dataset.camStripRow)===camStripActiveRow;
+    button.classList.toggle('active-tool',active);
+    button.setAttribute('aria-pressed',String(active));
+    button.style.filter=active?'brightness(1.18)':'brightness(.78)';
+    button.style.boxShadow=active?'0 0 0 2px rgba(255,255,255,.35)':'none';
+  });
   camStripRenderPointMarkers();camStripUpdatePointControls();
+  camStripRenderSurfaceGrid();
   const status=document.getElementById('cam-strip-status');
   if(camStripPoints.length>=3&&camStripEntityReady)camStripRenderPreview();
   else{
@@ -8800,7 +8813,17 @@ function camStripSwitchRow(index){
   if(status&&camStripPoints.length>=3)status.textContent=['Левый край','Центральный ряд','Правый край'][camStripActiveRow]+': '+camStripPoints.length+' точек. Добавляй или перетаскивай точки этого ряда.';
 }
 document.getElementById('cam-strip-active-row')?.addEventListener('change',e=>camStripSwitchRow(e.target.value));
-document.getElementById('cam-strip-build-mode')?.addEventListener('change',e=>{camStripBuildMode=e.target.value;if(camStripEntityReady)camStripRenderPreview();});
+document.getElementById('cam-strip-row-tabs')?.addEventListener('click',e=>{
+  const button=e.target.closest('[data-cam-strip-row]');
+  if(!button)return;
+  camStripSwitchRow(button.dataset.camStripRow);
+});
+document.getElementById('cam-strip-build-mode')?.addEventListener('change',e=>{
+  camStripBuildMode=e.target.value;
+  if(camStripEntityReady)camStripRenderPreview();
+  const status=document.getElementById('cam-strip-status');
+  if(status)status.textContent='Режим построения: '+({single:'только активный ряд',outer:'левый и правый ряды',all:'все три ряда'}[camStripBuildMode]||camStripBuildMode)+'.';
+});
 function camStripGetTarget(){
   const item=assemblyItems.find(x=>x.root===selectedAssemblyTarget&&x.isStella);
   return item?.root || (selectedAssemblyTarget===getActiveStellaMesh() ? getActiveStellaMesh() : null);
