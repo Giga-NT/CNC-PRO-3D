@@ -2934,7 +2934,7 @@ function updateStellaSurfaceGrid(mesh) {
         old.geometry?.dispose();
         old.material?.dispose();
     }
-    if (!readCheck('chk-grid')) return;
+    if (!document.getElementById('cam-strip-grid-enabled')?.checked) return;
 
     const shape = createStellaShape();
     const contour = shape.getPoints(160).map(p => ({
@@ -4865,7 +4865,7 @@ document.getElementById('inp-smooth-iter').addEventListener('input', e => {
 ['chk-grid', 'chk-snap', 'chk-smooth', 'chk-symmetry'].forEach(id => {
     // The same grid toggle controls the 2D drawing grid and the clipped grid on the active 3D stock.
     const el = document.getElementById(id);
-    if (el) el.addEventListener('change', () => { redrawDrawCanvas(); if(id==='chk-grid') updateStellaSurfaceGrid(getActiveStellaMesh()); });
+    if (el) el.addEventListener('change', () => { redrawDrawCanvas(); });
 });
 
 /* ============================================================
@@ -9359,7 +9359,7 @@ document.getElementById('cam-strip-start')?.addEventListener('click',()=>{
   if(st)st.textContent='Построение исходной траектории: расставляй точки по ЦЕНТРАЛЬНОМУ ряду. Левый и правый ряды формируются из центральной проекции.';
 });
 document.getElementById('cam-strip-finish-points')?.addEventListener('click',camStripFinishPoints);
-document.getElementById('cam-strip-grid-enabled')?.addEventListener('change',camStripRenderSurfaceGrid);
+document.getElementById('cam-strip-grid-enabled')?.addEventListener('change',()=>{ camStripRenderSurfaceGrid(); updateStellaSurfaceGrid(getActiveStellaMesh()); });
 document.getElementById('cam-strip-grid-step')?.addEventListener('change',camStripRenderSurfaceGrid);
 function camStripRefreshBendPreview(){
   const bend=document.getElementById('cam-strip-bend');
