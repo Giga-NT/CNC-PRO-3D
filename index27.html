@@ -1584,12 +1584,15 @@ function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
    ============================================================ */
 const workspaceGroups = Array.from(document.querySelectorAll('#sidebar > .control-group:not(#project-tree)'));
 const workspaceMap = {
+    // Индексы соответствуют control-group после исключения #project-tree.
+    // 0: Проект; 1–2: Памятник; 3–4: 3D-модели;
+    // 5–9: Рисунок и декор; 10: Надписи; 11: Стоимость.
     project: [0],
-    monument: [1, 2, 3],
-    model: [4, 5],
-    decor: [6, 7, 8, 9, 10],
-    text: [11],
-    cost: [12],
+    monument: [1, 2],
+    model: [3, 4],
+    decor: [5, 6, 7, 8, 9],
+    text: [10],
+    cost: [11],
     cam: [],
     all: workspaceGroups.map((_, i) => i)
 };
