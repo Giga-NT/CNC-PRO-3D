@@ -1332,7 +1332,11 @@ body.mobile-menu-open{overflow:hidden}
         <summary><span class="cam-group-number">03</span><span class="cam-group-title">Декоративные каналы</span><span class="cam-group-hint">U- и V-образные канавки по траектории</span></summary>
         <div id="cam-strip-panel" class="cam-panel-content">
       <h3>〰 Декоративная полоса в камне</h3>
-      <div class="draw-instructions">Поставь не менее трёх точек по поверхности стелы, затем нажми «Завершить точки». Траектория будет плавно проходить через все опорные точки.</div>
+      <div class="draw-instructions">Выбери цветной ряд, расставь минимум три точки, затем переключись на следующий ряд. Точки каждого ряда редактируются отдельно.</div>
+      <label>Активный ряд точек</label>
+      <select id="cam-strip-active-row"><option value="0">🟡 Левый край</option><option value="1">🔵 Центральный</option><option value="2">🟣 Правый край</option></select>
+      <label>Какие ряды строить</label>
+      <select id="cam-strip-build-mode"><option value="single">Только активный ряд</option><option value="outer">Два крайних ряда</option><option value="all">Все три ряда</option></select>
       <div class="btn-row">
         <button type="button" id="cam-strip-start" class="primary" style="flex:1">＋ Начать построение</button>
         <button type="button" id="cam-strip-finish-points">Завершить точки</button>
@@ -8774,12 +8778,31 @@ document.getElementById('cam-end-export').addEventListener('click',()=>document.
 /* ============================================================
    CAM DECORATIVE STRIP — multi-point smooth recessed channel
    ============================================================ */
-let camStripMode=false, camStripPoints=[], camStripChaikinEnabled=false, camStripTarget=null, camStripPreview=null, camStripPreviewCutter=null, camStripPreviewMirror=null, camStripPreviewMirrorCutter=null, camStripPreviewOutline=null, camStripEntityReady=false, camStripSurfaceGrid=null, camStripPointMarkers=null;
+let camStripMode=false, camStripPoints=[], camStripRows=[[],[],[]], camStripActiveRow=0, camStripBuildMode='single', camStripPreviewMeshes=[], camStripBuiltRows=[], camStripChaikinEnabled=false, camStripTarget=null, camStripPreview=null, camStripPreviewCutter=null, camStripPreviewMirror=null, camStripPreviewMirrorCutter=null, camStripPreviewOutline=null, camStripEntityReady=false, camStripSurfaceGrid=null, camStripPointMarkers=null;
+function camStripCommitActiveRow(){camStripRows[camStripActiveRow]=camStripPoints.map(p=>p.clone());}
+function camStripSelectedRows(){
+  if(camStripBuildMode==='outer')return [0,2];
+  if(camStripBuildMode==='all')return [0,1,2];
+  return [camStripActiveRow];
+}
+function camStripSwitchRow(index){
+  camStripCommitActiveRow();
+  camStripActiveRow=THREE.MathUtils.clamp(Number(index)||0,0,2);
+  camStripPoints=camStripRows[camStripActiveRow].map(p=>p.clone());
+  const selector=document.getElementById('cam-strip-active-row');if(selector)selector.value=String(camStripActiveRow);
+  camStripRenderPointMarkers();camStripUpdatePointControls();
+  if(camStripEntityReady)camStripRenderPreview();
+  const status=document.getElementById('cam-strip-status');
+  if(status)status.textContent=['Левый край','Центральный ряд','Правый край'][camStripActiveRow]+': '+camStripPoints.length+' точек. Добавляй или перетаскивай точки этого ряда.';
+}
+document.getElementById('cam-strip-active-row')?.addEventListener('change',e=>camStripSwitchRow(e.target.value));
+document.getElementById('cam-strip-build-mode')?.addEventListener('change',e=>{camStripBuildMode=e.target.value;if(camStripEntityReady)camStripRenderPreview();});
 function camStripGetTarget(){
   const item=assemblyItems.find(x=>x.root===selectedAssemblyTarget&&x.isStella);
   return item?.root || (selectedAssemblyTarget===getActiveStellaMesh() ? getActiveStellaMesh() : null);
 }
 function camStripClearPreview(){
+  camStripPreviewMeshes.forEach(mesh=>{mesh.parent?.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();});camStripPreviewMeshes=[];
   if(camStripPreview){camStripPreview.parent?.remove(camStripPreview);camStripPreview.geometry.dispose();camStripPreview.material.dispose();camStripPreview=null;}
   if(camStripPreviewOutline){camStripPreviewOutline.parent?.remove(camStripPreviewOutline);camStripPreviewOutline.geometry.dispose();camStripPreviewOutline.material.dispose();camStripPreviewOutline=null;}
   if(camStripPreviewCutter){disposeCSGBrush(camStripPreviewCutter);camStripPreviewCutter=null;}
@@ -8816,12 +8839,13 @@ function camStripRenderPointMarkers(){
   group.name='CAM decorative strip control points';
   const radius=Math.max(0.0018,Math.min(0.0045,camStripGridStep()*0.28));
   const sphereGeometry=new THREE.SphereGeometry(radius,16,12);
-  const sphereMaterial=new THREE.MeshBasicMaterial({color:0xffd43b,depthTest:false,depthWrite:false});
+  const rowColors=[0xffd43b,0x38bdf8,0xc084fc];
+  const sphereMaterial=new THREE.MeshBasicMaterial({color:rowColors[camStripActiveRow],depthTest:false,depthWrite:false});
   camStripPoints.forEach((point,index)=>{
     const world=target.localToWorld(point.clone());
     const marker=new THREE.Mesh(sphereGeometry,sphereMaterial);
     marker.position.copy(world);
-    marker.userData.camStripPointIndex=index;
+    marker.userData.camStripPointIndex=index;marker.userData.camStripRowIndex=camStripActiveRow;
     marker.renderOrder=1001;
     group.add(marker);
     const canvas=document.createElement('canvas');
@@ -8996,7 +9020,7 @@ const camStripUndoTokens=[];
 function camStripCancel(){
   const status=document.getElementById('cam-strip-status');
   const wasDrawing=camStripMode||camStripPoints.length>0;
-  camStripMode=false;camStripPoints=[];
+  camStripMode=false;camStripPoints=[];camStripRows=[[],[],[]];
   camStripClearPointMarkers();
   camStripClearSurfaceGrid();
   camStripUpdatePointControls();
@@ -9017,20 +9041,21 @@ function camStripCancel(){
   if(status)status.textContent=wasDrawing?'Построение и превью полосы отменены.':'Полоса отменена. Можно задать её заново.';
 }
 function camStripReset(message='Полоса сброшена.'){
-  camStripMode=false;camStripPoints=[];camStripTarget=null;camStripEntityReady=false;camStripClearPreview();camStripClearPointMarkers();camStripClearSurfaceGrid();
+  camStripMode=false;camStripPoints=[];camStripRows=[[],[],[]];camStripTarget=null;camStripEntityReady=false;camStripClearPreview();camStripClearPointMarkers();camStripClearSurfaceGrid();
   document.getElementById('cam-strip-start')?.classList.remove('active-tool');
   camStripUpdatePointControls();
   const st=document.getElementById('cam-strip-status');if(st)st.textContent=message;
 }
-function camStripBuild(){
+function camStripBuild(pointsOverride=null){
+  const sourcePoints=pointsOverride||camStripPoints;
   const target=camStripGetTarget();
-  if(!target||camStripPoints.length<3)throw new Error('Выбери стелу и поставь минимум три опорные точки.');
+  if(!target||sourcePoints.length<3)throw new Error('Выбери стелу и поставь минимум три опорные точки.');
   target.updateWorldMatrix(true,false);
   target.geometry.computeBoundingBox();
   const bounds=target.geometry.boundingBox;if(!bounds||bounds.isEmpty())throw new Error('Нет активной модели.');
   const side=document.getElementById('cam-strip-side').value;
   const z=side==='front'?bounds.max.z:bounds.min.z;
-  let pts=camStripPoints.map(p=>new THREE.Vector3(p.x,p.y,z));
+  let pts=sourcePoints.map(p=>new THREE.Vector3(p.x,p.y,z));
   let length=0;
   const scalePct=Number(document.getElementById('cam-strip-scale')?.value||100);
   const uniformScale=scalePct/100;
@@ -9180,6 +9205,23 @@ function camStripBuild(){
   if(!overlaps){disposeCSGBrush(cutter);if(mirrorCutter)disposeCSGBrush(mirrorCutter);throw new Error('Резец не пересекает стелу. Проверь сторону обработки и положение точек.');}
   if(mirrorCutter&&!targetBounds.intersectsBox(new THREE.Box3().setFromObject(mirrorCutter))){disposeCSGBrush(mirrorCutter);mirrorCutter=null;}
   return {cutter,mirrorCutter,curve:curveForSweep,length,widthStart:w0,widthEnd:w1,depth,profile};
+}
+function camStripBuildAllRows(){
+  camStripCommitActiveRow();
+  const activePoints=camStripPoints;
+  const built=[];
+  try{
+    for(const rowIndex of camStripSelectedRows()){
+      const row=camStripRows[rowIndex];
+      if(!row||row.length<3)throw new Error(['Левый край','Центральный ряд','Правый край'][rowIndex]+': нужно минимум три точки.');
+      const result=camStripBuild(row);
+      built.push({rowIndex,...result});
+    }
+    return built;
+  }catch(error){
+    built.forEach(item=>{if(item.cutter)disposeCSGBrush(item.cutter);if(item.mirrorCutter)disposeCSGBrush(item.mirrorCutter);});
+    throw error;
+  }finally{camStripPoints=activePoints;}
 }
 function camStripSetPointFromEvent(e){
   const rect=renderer.domElement.getBoundingClientRect();
