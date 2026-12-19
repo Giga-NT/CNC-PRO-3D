@@ -8791,9 +8791,13 @@ function camStripSwitchRow(index){
   camStripPoints=camStripRows[camStripActiveRow].map(p=>p.clone());
   const selector=document.getElementById('cam-strip-active-row');if(selector)selector.value=String(camStripActiveRow);
   camStripRenderPointMarkers();camStripUpdatePointControls();
-  if(camStripEntityReady)camStripRenderPreview();
   const status=document.getElementById('cam-strip-status');
-  if(status)status.textContent=['Левый край','Центральный ряд','Правый край'][camStripActiveRow]+': '+camStripPoints.length+' точек. Добавляй или перетаскивай точки этого ряда.';
+  if(camStripPoints.length>=3&&camStripEntityReady)camStripRenderPreview();
+  else{
+    camStripClearPreview();
+    if(status)status.textContent=['Левый край','Центральный ряд','Правый край'][camStripActiveRow]+': '+camStripPoints.length+' точек. Для превью добавь минимум три точки.';
+  }
+  if(status&&camStripPoints.length>=3)status.textContent=['Левый край','Центральный ряд','Правый край'][camStripActiveRow]+': '+camStripPoints.length+' точек. Добавляй или перетаскивай точки этого ряда.';
 }
 document.getElementById('cam-strip-active-row')?.addEventListener('change',e=>camStripSwitchRow(e.target.value));
 document.getElementById('cam-strip-build-mode')?.addEventListener('change',e=>{camStripBuildMode=e.target.value;if(camStripEntityReady)camStripRenderPreview();});
@@ -9208,14 +9212,15 @@ function camStripBuild(pointsOverride=null){
 function camStripBuildAllRows(){
   camStripCommitActiveRow();
   const activePoints=camStripPoints;
-  const built=[];
+  const built=[],skipped=[];
   try{
     for(const rowIndex of camStripSelectedRows()){
       const row=camStripRows[rowIndex];
-      if(!row||row.length<3)throw new Error(['Левый край','Центральный ряд','Правый край'][rowIndex]+': нужно минимум три точки.');
+      if(!row||row.length<3){skipped.push(rowIndex);continue;}
       const result=camStripBuild(row);
       built.push({rowIndex,...result});
     }
+    built.skippedRows=skipped;
     return built;
   }catch(error){
     built.forEach(item=>{if(item.cutter)disposeCSGBrush(item.cutter);if(item.mirrorCutter)disposeCSGBrush(item.mirrorCutter);});
@@ -9290,7 +9295,7 @@ document.addEventListener('keydown',e=>{
   }
 },true);
 document.getElementById('cam-strip-reset')?.addEventListener('click',()=>camStripReset());
-let camStripDraggingPoint=-1;
+let camStripDraggingPoint=-1,camStripPreviewDirty=false;
 function camStripGetSurfacePointFromEvent(e){
   const rect=renderer.domElement.getBoundingClientRect();
   const mouse=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
@@ -9334,7 +9339,7 @@ renderer.domElement.addEventListener('pointermove',e=>{
   camStripPoints[camStripDraggingPoint].copy(point);
   camStripCommitActiveRow();
   camStripRenderPointMarkers();
-  if(camStripEntityReady)camStripRenderPreview();
+  camStripPreviewDirty=true;
 },true);
 function camStripEndPointDrag(e){
   if(camStripDraggingPoint<0)return;
@@ -9343,7 +9348,12 @@ function camStripEndPointDrag(e){
   if(e?.pointerId!==undefined&&renderer.domElement.hasPointerCapture?.(e.pointerId))renderer.domElement.releasePointerCapture?.(e.pointerId);
   camStripUpdatePointControls();
   const st=document.getElementById('cam-strip-status');
-  if(st)st.textContent='Точка '+moved+' перемещена. Превью обновлено; проверь траекторию перед вырезанием.';
+  if(camStripPreviewDirty){
+    camStripPreviewDirty=false;
+    if(camStripPoints.length>=3)camStripRenderPreview();
+    else camStripClearPreview();
+  }
+  if(st)st.textContent='Точка '+moved+' перемещена. Превью перестроено; проверь траекторию перед вырезанием.';
 }
 renderer.domElement.addEventListener('pointerup',camStripEndPointDrag,true);
 renderer.domElement.addEventListener('pointercancel',camStripEndPointDrag,true);
@@ -9353,6 +9363,13 @@ function camStripRenderPreview(){
     camStripClearPreview();
     if(!csgAvailable)throw new Error('CSG-модуль не загружен.');
     builtRows=camStripBuildAllRows();
+    if(!builtRows.length){
+      const rowNames=['левом','центральном','правом'];
+      const rowIndex=camStripSelectedRows()[0]??camStripActiveRow;
+      const rowName=rowNames[rowIndex]||'выбранном';
+      document.getElementById('cam-strip-status').textContent='В '+rowName+' ряду меньше трёх точек. Добавь точки — остальные ряды не затронуты.';
+      return false;
+    }
     camStripTarget=camStripGetTarget();
     const rowColors=[0xffb347,0x38bdf8,0xc084fc];
     builtRows.forEach(item=>{
@@ -9372,8 +9389,10 @@ function camStripRenderPreview(){
     camStripPreviewMirrorCutter=builtRows[0]?.mirrorCutter||null;
     camStripEntityReady=true;
     const names=builtRows.map(x=>['левый','центральный','правый'][x.rowIndex]).join(', ');
+    const skipped=builtRows.skippedRows||[];
+    const skippedText=skipped.length?' Пропущены незаполненные ряды: '+skipped.map(i=>['левый','центральный','правый'][i]).join(', ')+'.':'';
     const st=document.getElementById('cam-strip-status');
-    st.textContent='Превью построено: '+names+'. Цвета соответствуют рядам. Проверь все канавки перед вырезанием.';
+    st.textContent='Превью построено: '+names+'. Цвета соответствуют рядам.'+skippedText+' Проверь канавки перед вырезанием.';
     return true;
   }catch(e){
     builtRows.forEach(item=>{if(item.cutter)disposeCSGBrush(item.cutter);if(item.mirrorCutter)disposeCSGBrush(item.mirrorCutter);});
