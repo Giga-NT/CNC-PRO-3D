@@ -11601,6 +11601,23 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       const rowNames=['Левый','Центральный','Правый','Зеркальный левый','Зеркальный центральный','Зеркальный правый'];
       const rawPaths=(saved?.paths||[]).filter(p=>Array.isArray(p?.points)&&p.points.length>1);
       const paths=mirror?rawPaths.flatMap(p=>[p,{...p,points:p.points.map(mirrorPoint)}]):rawPaths;
+      // Minimum remaining land between the outer groove lip and near-vertical side edges.
+      const pointSegDistance=(p,a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,l2=dx*dx+dy*dy,t=l2?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/l2)):0;return Math.hypot(p.x-(a.x+t*dx),p.y-(a.y+t*dy));};
+      let sideClearanceLeft=Infinity,sideClearanceRight=Infinity;
+      const outlineEdges=outline.slice(1).map((p,i)=>({a:outline[i],b:p})).filter(e=>Math.abs(e.b.x-e.a.x)<=Math.abs(e.b.y-e.a.y)*0.35);
+      paths.forEach(item=>item.points.forEach((p,i)=>{
+        const a=item.points[Math.max(0,i-1)],b=item.points[Math.min(item.points.length-1,i+1)],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,t=i/Math.max(1,item.points.length-1);
+        const half=(Number(item.widthStart??w0)+(Number(item.widthEnd??w1)-Number(item.widthStart??w0))*t)/2;
+        const leftLip={x:p.x-dy/len*half,y:p.y+dx/len*half},rightLip={x:p.x+dy/len*half,y:p.y-dx/len*half};
+        outlineEdges.forEach(e=>{
+          const edgeX=(e.a.x+e.b.x)/2;
+          const d= Math.min(pointSegDistance(leftLip,e.a,e.b),pointSegDistance(rightLip,e.a,e.b));
+          if(edgeX<p.x)sideClearanceLeft=Math.min(sideClearanceLeft,d);
+          else sideClearanceRight=Math.min(sideClearanceRight,d);
+        });
+      }));
+      if(!Number.isFinite(sideClearanceLeft))sideClearanceLeft=null;
+      if(!Number.isFinite(sideClearanceRight))sideClearanceRight=null;
       const pathBorders=paths.map(item=>{
         const pts=item.points,L=[],R=[];
         pts.forEach((p,i)=>{
@@ -11699,6 +11716,7 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
         ['Угол профиля / при вершине',sec1.angle===null?'неприменимо':fmt(sec1.angle)+'°'],
         ['Радиус кривизны дна / кромки',sec1.rBottom===null?'не круговой':fmt(sec1.rBottom)+' / '+fmt(sec1.rLip)+' мм'],
         ['Остаточная толщина заготовки',fmt(remaining)+' мм'],
+        ['Запас до боковых граней: слева / справа',sideClearanceLeft===null?'не рассчитан':fmt(sideClearanceLeft)+' / '+fmt(sideClearanceRight)+' мм'],
         ['Тип профиля / зеркалирование',profileName+' / '+(mirror?'Да':'Нет')],
         ['Контроль рядов: точек',allRows.map(r=>r.length).join(' / ')]
       ];
