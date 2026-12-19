@@ -9524,7 +9524,7 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
   }catch(e){cutters.forEach(disposeCSGBrush);document.getElementById('cam-strip-status').textContent='Ошибка Boolean: '+e.message;log('[CAM STRIP ERROR] '+(e.stack||e.message));}
   finally{button.disabled=false;}
 });
-let camStripPreviewActive=false;let camStripPreviewActive=false;
+let camStripPreviewActive=false;
 ['cam-strip-w0','cam-strip-w1','cam-strip-depth','cam-strip-offset-x','cam-strip-offset-y','cam-strip-rotation','cam-strip-bend','cam-strip-scale'].forEach(id=>{
  const el=document.getElementById(id);
  el?.addEventListener('input',()=>{
