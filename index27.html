@@ -1584,12 +1584,12 @@ function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
    ============================================================ */
 const workspaceGroups = Array.from(document.querySelectorAll('#sidebar > .control-group:not(#project-tree)'));
 const workspaceMap = {
-    // Индексы соответствуют control-group после исключения #project-tree.
-    // 0: Проект; 1–2: Памятник; 3–4: 3D-модели;
-    // 5–9: Рисунок и декор; 10: Надписи; 11: Стоимость.
+    // Индексы control-group после исключения #project-tree:
+    // 0: Проект; 1: Профиль; 2: Стандартные формы; 3: Материал стелы;
+    // 4: Сборка из примитивов; 5–9: Рельеф/контуры/обработка; 10: Надписи; 11: Стоимость.
     project: [0],
-    monument: [1, 2],
-    model: [3, 4],
+    monument: [1, 2, 3],
+    model: [4],
     decor: [5, 6, 7, 8, 9],
     text: [10],
     cost: [11],
@@ -1599,16 +1599,13 @@ const workspaceMap = {
 // The project tree is inserted before the first legacy group and is not part of the index map.
 function setWorkspace(name) {
     const ids = workspaceMap[name] || workspaceMap.all;
-    let firstVisible = -1;
     workspaceGroups.forEach((group, index) => {
         const visible = ids.includes(index);
         group.classList.toggle('workspace-hidden', !visible);
-        group.classList.add('collapsed');
-        if (visible && firstVisible < 0) firstVisible = index;
+        // Все разделы текущей области доступны сразу; пользователь может сворачивать их независимо.
+        group.classList.toggle('collapsed', !visible);
     });
-    // В каждой рабочей области открыт только первый верхний раздел; вложенные CAM-панели закрыты.
     closeAllCamPanels();
-    if (firstVisible >= 0) workspaceGroups[firstVisible].classList.remove('collapsed');
     document.querySelectorAll('#workspace-nav [data-workspace]').forEach(btn => btn.classList.toggle('active', btn.dataset.workspace === name));
     const tree = document.getElementById('project-tree');
     // Состав проекта остаётся доступен во всех рабочих разделах.
@@ -1633,8 +1630,7 @@ camDetailsGroups.forEach(details => details.addEventListener('toggle', () => {
 }));
 camDetailsGroups.forEach(details => { details.open = false; });
 function openWorkspaceAccordion(group) {
-    workspaceGroups.forEach(other => { if (other !== group) other.classList.add('collapsed'); });
-    closeAllCamPanels();
+    // Разделы не закрывают друг друга: можно открыть форму, материал и профиль подряд.
     group.classList.remove('collapsed');
 }
 workspaceGroups.forEach(group => {
