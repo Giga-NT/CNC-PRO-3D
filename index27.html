@@ -11665,10 +11665,10 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       const tx=[12,155,177,205,235];
       tab+='<rect x="10" y="37" width="250" height="7" fill="#eee" stroke="#111" stroke-width=".3"/>'+headers.map((h,i)=>text(tx[i],42,h,'tableHead',i===0||i===4?'start':'middle')).join('');
       let tr=0;
+      const scheduleStep=Math.min(5.4,170/Math.max(1,totalPoints));
       allRows.forEach((r,ri)=>r.forEach((p,i)=>{
-        const y=44+tr*5.4;
-        if(y>216)return;
-        tab+=line(10,y+1.5,260,y+1.5,'ext')+text(12,y-1,rowNames[ri]||'Ряд '+(ri+1),'table','start')+text(155,y-1,String(i+1),'table')+text(177,y-1,fmt(p.x),'table')+text(205,y-1,fmt(p.y),'table')+text(235,y-1,mirror&&ri>=rows.length?'Зеркальная проекция':'Контрольная точка','tiny','start');
+        const y=44+tr*scheduleStep;
+        tab+=line(10,y+scheduleStep*.28,260,y+scheduleStep*.28,'ext')+text(12,y-scheduleStep*.12,rowNames[ri]||'Ряд '+(ri+1),'table','start')+text(155,y-scheduleStep*.12,String(i+1),'table')+text(177,y-scheduleStep*.12,fmt(p.x),'table')+text(205,y-scheduleStep*.12,fmt(p.y),'table')+text(235,y-scheduleStep*.12,mirror&&ri>=rows.length?'Зеркальная проекция':'Контрольная точка','tiny','start');
         tr++;
       }));
       tab+=text(12,224,'Система координат: X — от оси B; Y — от нижней базы A. Координаты в мм.','note','start');
