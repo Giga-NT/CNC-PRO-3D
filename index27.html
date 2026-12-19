@@ -1348,7 +1348,7 @@ body.mobile-menu-open{overflow:hidden}
         <button type="button" id="cam-strip-cancel" class="danger">Отмена</button>
         <button type="button" id="cam-strip-reset">Сбросить</button>
       </div>
-      <div class="checkbox-row"><label><input type="checkbox" id="cam-strip-grid-enabled" checked> Показывать сетку на стеле и привязывать точки</label></div>
+      <div class="checkbox-row"><label><input type="checkbox" id="cam-strip-grid-enabled"> Показывать ненавязчивую сетку и привязывать точки</label></div>
       <label>Шаг сетки, мм</label>
       <input id="cam-strip-grid-step" type="number" min="2" max="100" step="1" value="10">
       <div id="cam-strip-grid-status" class="draw-instructions">Сетка появится при начале построения.</div>
@@ -8871,9 +8871,10 @@ function camStripRenderPointMarkers(){
   const target=camStripGetTarget();if(!target)return;
   target.updateWorldMatrix(true,false);
   const group=new THREE.Group();group.name='CAM decorative strip control points';
-  const radius=Math.max(0.0018,Math.min(0.0045,camStripGridStep()*0.28));
+  const radius=Math.max(0.0028,Math.min(0.0055,camStripGridStep()*0.34));
   const rowColors=[0xffd43b,0x38bdf8,0xc084fc];
   camStripRows.forEach((row,rowIndex)=>{
+    if(rowIndex!==camStripActiveRow)return;
     row.forEach((point,index)=>{
       const world=target.localToWorld(point.clone());
       const marker=new THREE.Mesh(new THREE.SphereGeometry(radius*(rowIndex===camStripActiveRow?1.18:1),16,12),
@@ -8885,7 +8886,7 @@ function camStripRenderPointMarkers(){
       ctx.fillStyle='#ffffff';ctx.font='bold 48px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(index+1),48,50);
       const texture=new THREE.CanvasTexture(canvas);
       const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false,depthWrite:false}));
-      sprite.position.copy(world).add(new THREE.Vector3(0,0,radius*3.2));sprite.scale.set(radius*5.2,radius*5.2,1);sprite.renderOrder=1002;group.add(sprite);
+      sprite.position.copy(world).add(new THREE.Vector3(0,0,radius*3.2));sprite.scale.set(radius*3.4,radius*3.4,1);sprite.renderOrder=1002;group.add(sprite);
     });
   });
   scene.add(group);camStripPointMarkers=group;
@@ -8966,7 +8967,7 @@ function camStripRenderSurfaceGrid(){
   }
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-  const material=new THREE.LineBasicMaterial({color:0x42b8ff,transparent:true,opacity:0.72,depthTest:true,depthWrite:false});
+  const material=new THREE.LineBasicMaterial({color:0x42b8ff,transparent:true,opacity:0.22,depthTest:true,depthWrite:false});
   camStripSurfaceGrid=new THREE.LineSegments(geometry,material);
   camStripSurfaceGrid.renderOrder=7;
   scene.add(camStripSurfaceGrid);
