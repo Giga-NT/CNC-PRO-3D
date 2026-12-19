@@ -11568,9 +11568,8 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       const target=camStripGetTarget?.()||getActiveStellaMesh();
       if(!target)throw new Error('Сначала создай или выбери стелу.');
       target.updateWorldMatrix(true,false);
-      target.geometry.computeBoundingBox();
-      const bounds=target.geometry.boundingBox;
-      if(!bounds||bounds.isEmpty())throw new Error('Не удалось определить габариты модели.');
+      const bounds=new THREE.Box3().setFromObject(target);
+      if(bounds.isEmpty())throw new Error('Не удалось определить габариты модели.');
       const width=mm(bounds.max.x-bounds.min.x),height=mm(bounds.max.y-bounds.min.y),depth=mm(bounds.max.z-bounds.min.z);
       let outline=[];
       try{
@@ -11581,11 +11580,13 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       const minX=Math.min(...outline.map(p=>p.x)),maxX=Math.max(...outline.map(p=>p.x));
       const minY=Math.min(...outline.map(p=>p.y)),maxY=Math.max(...outline.map(p=>p.y));
       camStripCommitActiveRow?.();
-       const sourceRows=Array.isArray(camStripRows)?camStripRows:[[],[],[]];
-       const rows=sourceRows.map(row=>(Array.isArray(row)?row:[]).map(p=>({x:mm(p.x),y:mm(p.y)})));
-      // Draw clean groove boundaries from the saved CAM sweep centerline and variable width.
        const savedDrawing=target.userData?.camStripDrawingData||camStripTarget?.userData?.camStripDrawingData||null;
-       const drawingPaths=(savedDrawing?.paths||[]).map(path=>path.points||[]).filter(path=>path.length>1);
+       const sourceRows=savedDrawing?.rows?.length?savedDrawing.rows:(Array.isArray(camStripRows)?camStripRows:[[],[],[]]);
+       const rows=sourceRows.map(row=>(Array.isArray(row)?row:[]).map(p=>({x:mm(p.x),y:mm(p.y)})));
+       const w0=Number(savedDrawing?.widthStart??document.getElementById('cam-strip-w0')?.value??0);
+       const w1=Number(savedDrawing?.widthEnd??document.getElementById('cam-strip-w1')?.value??0);
+       const dep=Number(savedDrawing?.depth??document.getElementById('cam-strip-depth')?.value??0);
+       const drawingPaths=(savedDrawing?.paths||[]).filter(path=>Array.isArray(path.points)&&path.points.length>1);
        const pathSvg=drawingPaths.map((path,index)=>{
          const meta=savedDrawing.paths[index]||{},left=[],right=[];
          path.forEach((p,i)=>{
