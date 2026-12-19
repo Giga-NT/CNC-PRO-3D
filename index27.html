@@ -8821,6 +8821,7 @@ function camStripRenderPointMarkers(){
     const world=target.localToWorld(point.clone());
     const marker=new THREE.Mesh(sphereGeometry,sphereMaterial);
     marker.position.copy(world);
+    marker.userData.camStripPointIndex=index;
     marker.renderOrder=1001;
     group.add(marker);
     const canvas=document.createElement('canvas');
@@ -9243,11 +9244,58 @@ document.addEventListener('keydown',e=>{
   }
 },true);
 document.getElementById('cam-strip-reset')?.addEventListener('click',()=>camStripReset());
+let camStripDraggingPoint=-1;
+function camStripGetSurfacePointFromEvent(e){
+  const rect=renderer.domElement.getBoundingClientRect();
+  const mouse=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
+  const ray=new THREE.Raycaster();ray.setFromCamera(mouse,camera);
+  const target=camStripGetTarget();if(!target)return null;
+  const hit=ray.intersectObject(target,false)[0];if(!hit)return null;
+  const local=target.worldToLocal(hit.point.clone());
+  const step=camStripGridStep();
+  if(document.getElementById('cam-strip-grid-enabled')?.checked){
+    const projected=camStripProjectLocalXY(target,Math.round(local.x/step)*step,Math.round(local.y/step)*step,document.getElementById('cam-strip-side').value);
+    if(projected)local.copy(target.worldToLocal(projected.point));
+  }
+  return local;
+}
 renderer.domElement.addEventListener('pointerdown',e=>{
-  if(!camStripMode||e.button!==0)return;
+  if(e.button!==0)return;
+  const rect=renderer.domElement.getBoundingClientRect();
+  const mouse=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
+  const ray=new THREE.Raycaster();ray.setFromCamera(mouse,camera);
+  const markers=camStripPointMarkers?.children||[];
+  const markerHit=ray.intersectObjects(markers,false).find(hit=>Number.isInteger(hit.object.userData.camStripPointIndex));
+  if(markerHit){
+    e.preventDefault();e.stopImmediatePropagation();
+    camStripDraggingPoint=markerHit.object.userData.camStripPointIndex;
+    renderer.domElement.setPointerCapture?.(e.pointerId);
+    const st=document.getElementById('cam-strip-status');
+    if(st)st.textContent='Перетаскивай точку '+(camStripDraggingPoint+1)+' по поверхности стелы.';
+    return;
+  }
+  if(!camStripMode)return;
   e.preventDefault();e.stopImmediatePropagation();
   if(!camStripSetPointFromEvent(e))setStatus('Щёлкни по видимой поверхности стелы.');
 },true);
+renderer.domElement.addEventListener('pointermove',e=>{
+  if(camStripDraggingPoint<0)return;
+  const point=camStripGetSurfacePointFromEvent(e);
+  if(!point||!camStripPoints[camStripDraggingPoint])return;
+  camStripPoints[camStripDraggingPoint].copy(point);
+  camStripRenderPointMarkers();
+  if(camStripEntityReady)camStripRenderPreview();
+},true);
+function camStripEndPointDrag(){
+  if(camStripDraggingPoint<0)return;
+  const moved=camStripDraggingPoint+1;
+  camStripDraggingPoint=-1;
+  camStripUpdatePointControls();
+  const st=document.getElementById('cam-strip-status');
+  if(st)st.textContent='Точка '+moved+' перемещена. Превью обновлено; проверь траекторию перед вырезанием.';
+}
+renderer.domElement.addEventListener('pointerup',camStripEndPointDrag,true);
+renderer.domElement.addEventListener('pointercancel',camStripEndPointDrag,true);
 function camStripRenderPreview(){
   let built=null;
   try{
