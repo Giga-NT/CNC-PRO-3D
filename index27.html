@@ -9296,7 +9296,7 @@ function camStripGetSurfacePointFromEvent(e){
   const mouse=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
   const ray=new THREE.Raycaster();ray.setFromCamera(mouse,camera);
   const target=camStripGetTarget();if(!target)return null;
-  const hit=ray.intersectObject(target,false)[0];if(!hit)return null;
+  const hit=ray.intersectObject(target,true).find(item=>item.object.isMesh&&item.object.visible);if(!hit)return null;
   const local=target.worldToLocal(hit.point.clone());
   const step=camStripGridStep();
   if(document.getElementById('cam-strip-grid-enabled')?.checked){
@@ -9328,6 +9328,7 @@ renderer.domElement.addEventListener('pointerdown',e=>{
 },true);
 renderer.domElement.addEventListener('pointermove',e=>{
   if(camStripDraggingPoint<0)return;
+  e.preventDefault();e.stopImmediatePropagation();
   const point=camStripGetSurfacePointFromEvent(e);
   if(!point||!camStripPoints[camStripDraggingPoint])return;
   camStripPoints[camStripDraggingPoint].copy(point);
@@ -9335,10 +9336,11 @@ renderer.domElement.addEventListener('pointermove',e=>{
   camStripRenderPointMarkers();
   if(camStripEntityReady)camStripRenderPreview();
 },true);
-function camStripEndPointDrag(){
+function camStripEndPointDrag(e){
   if(camStripDraggingPoint<0)return;
   const moved=camStripDraggingPoint+1;
   camStripDraggingPoint=-1;
+  if(e?.pointerId!==undefined&&renderer.domElement.hasPointerCapture?.(e.pointerId))renderer.domElement.releasePointerCapture?.(e.pointerId);
   camStripUpdatePointControls();
   const st=document.getElementById('cam-strip-status');
   if(st)st.textContent='Точка '+moved+' перемещена. Превью обновлено; проверь траекторию перед вырезанием.';
