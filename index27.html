@@ -11565,6 +11565,31 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       camStripCommitActiveRow?.();
        const sourceRows=Array.isArray(camStripRows)?camStripRows:[[],[],[]];
        const rows=sourceRows.map(row=>(Array.isArray(row)?row:[]).map(p=>({x:mm(p.x),y:mm(p.y)})));
+      // Project sharp front-face edges from the actual Boolean result (carved channel boundaries).
+      const meshList=[];
+      if(target.isMesh&&target.geometry)meshList.push(target);
+      else target.traverse?.(node=>{if(node.isMesh&&node.geometry)meshList.push(node);});
+      const inverseTarget=target.matrixWorld.clone().invert();
+      const transforms=[];let frontZ=-Infinity;
+      meshList.forEach(mesh=>{
+        mesh.updateWorldMatrix(true,false);
+        const matrix=inverseTarget.clone().multiply(mesh.matrixWorld);
+        const pos=mesh.geometry.getAttribute('position');
+        for(let k=0;k<pos.count;k++)frontZ=Math.max(frontZ,new THREE.Vector3().fromBufferAttribute(pos,k).applyMatrix4(matrix).z);
+        transforms.push({mesh,matrix});
+      });
+      const frontTolerance=Math.max(0.00015,depth/1000*0.002),projectedEdges=[];
+      transforms.forEach(({mesh,matrix})=>{
+        const eg=new THREE.EdgesGeometry(mesh.geometry,12),attr=eg.getAttribute('position');
+        for(let k=0;k+1<attr.count;k+=2){
+          const a=new THREE.Vector3().fromBufferAttribute(attr,k).applyMatrix4(matrix);
+          const b=new THREE.Vector3().fromBufferAttribute(attr,k+1).applyMatrix4(matrix);
+          if(Math.max(a.z,b.z)<frontZ-frontTolerance)continue;
+          projectedEdges.push({a:{x:mm(a.x),y:mm(a.y)},b:{x:mm(b.x),y:mm(b.y)}});
+        }
+        eg.dispose();
+      });
+      const carvedEdgesSvg=projectedEdges.map(seg=>'<line x1="'+svgNum(seg.a.x)+'" y1="'+svgNum(seg.a.y)+'" x2="'+svgNum(seg.b.x)+'" y2="'+svgNum(seg.b.y)+'" stroke="#b3261e" stroke-width="1.25" fill="none"/>').join('');
       const colors=['#d39b00','#1686c7','#8a55c2'];
       const rowNames=['Левый ряд','Центральный ряд','Правый ряд'];
       const rowSvg=rows.map((row,i)=>svgPolyline(row,colors[i],1.5)).join('');
@@ -11578,13 +11603,13 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       const hasPoints=rows.some(row=>row.length);
       const now=new Date().toLocaleDateString('ru-RU');
       const svgFrame=(contents)=>{const vb=[minX-35,-maxY-35,(maxX-minX)+70,(maxY-minY)+70].map(v=>String(svgNum(v)).replace(',', '.')).join(' ');return '<svg viewBox="'+vb+'" role="img" aria-label="Чертёж стелы" xmlns="http://www.w3.org/2000/svg"><g transform="scale(1,-1)">'+contents+'</g></svg>';};
-      const sheet1=svgFrame(outlineSvg+rowSvg+pointSvg);
-      const sheet2=svgFrame(outlineSvg+rowSvg);
+      const sheet1=svgFrame(outlineSvg+carvedEdgesSvg+rowSvg+pointSvg);
+      const sheet2=svgFrame(outlineSvg+carvedEdgesSvg+rowSvg);
       const table='<table><thead><tr><th>Ряд</th><th>№</th><th>X, мм</th><th>Y, мм</th></tr></thead><tbody>'+(pointRows||'<tr><td colspan="4">CAM-точки ещё не заданы</td></tr>')+'</tbody></table>';
       const html='<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Производственный чертёж стелы</title><style>'+
         '@page{size:A3 landscape;margin:12mm}*{box-sizing:border-box}body{font:11px Arial,sans-serif;color:#111;margin:0}h1{font-size:20px;margin:0 0 5mm}h2{font-size:15px;margin:0 0 3mm}.meta{display:flex;gap:12mm;flex-wrap:wrap;margin:3mm 0 5mm}.sheet{page-break-after:always;min-height:265mm}.sheet:last-child{page-break-after:auto}.drawing{height:150mm;border:1px solid #777;padding:4mm;display:flex;align-items:center;justify-content:center}.drawing svg{width:100%;height:100%;overflow:visible}table{border-collapse:collapse;width:100%;margin-top:4mm;font-size:10px}th,td{border:1px solid #555;padding:2mm;text-align:center}th{background:#eee}.note{margin-top:4mm;font-size:9px;color:#444}.dimensions{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm;margin:4mm 0}.dim{border:1px solid #777;padding:3mm}.dim b{display:block;font-size:13px;margin-top:1mm}.footer{border-top:1px solid #777;margin-top:5mm;padding-top:2mm;font-size:9px;display:flex;justify-content:space-between}@media screen{body{padding:10mm;background:#ddd}.sheet{background:white;padding:10mm;margin:0 auto 10mm;max-width:400mm;box-shadow:0 2px 12px #999}}@media print{.sheet{min-height:0}}'+
         '</style></head><body>'+
-        '<section class="sheet"><h1>Производственный чертёж — декоративная полоса</h1><div class="meta"><span>Изделие: стела</span><span>Сторона: '+esc(side)+'</span><span>Дата: '+esc(now)+'</span><span>Единицы: мм</span></div><div class="drawing">'+sheet1+'</div><div class="dimensions"><div class="dim">Габарит по ширине<b>'+fmt(width)+' мм</b></div><div class="dim">Габарит по высоте<b>'+fmt(height)+' мм</b></div><div class="dim">Ширина полосы: начало / конец<b>'+fmt(w0)+' / '+fmt(w1)+' мм</b></div><div class="dim">Глубина канала<b>'+fmt(dep)+' мм</b></div><div class="dim">Средняя ширина<b>'+fmt(averageWidth)+' мм</b></div><div class="dim">Расчётное расстояние между соседними рядами<b>'+fmt(rowDistance)+' мм</b></div><div class="dim">Толщина модели по габариту<b>'+fmt(depth)+' мм</b></div><div class="dim">Точек в рядах<b>'+rows.map(r=>r.length).join(' / ')+'</b></div></div><h2>Координатная ведомость контрольных точек</h2>'+table+'<p class="note">Координаты X/Y приведены в локальной системе модели: X — от центральной вертикальной оси, Y — от нижней базовой плоскости. Межрядное расстояние показано как расчётное по средней ширине полосы; фактическое положение контролируй по координатной ведомости.</p><div class="footer"><span>Чертёж сформирован из текущей геометрии проекта</span><span>Лист 1 из 2</span></div></section>'+
+        '<section class="sheet"><h1>Производственный чертёж — декоративная полоса</h1><div class="meta"><span>Изделие: стела</span><span>Сторона: '+esc(side)+'</span><span>Дата: '+esc(now)+'</span><span>Единицы: мм</span></div><div class="drawing">'+sheet1+'</div><div class="dimensions"><div class="dim">Габарит по ширине<b>'+fmt(width)+' мм</b></div><div class="dim">Габарит по высоте<b>'+fmt(height)+' мм</b></div><div class="dim">Ширина полосы: начало / конец<b>'+fmt(w0)+' / '+fmt(w1)+' мм</b></div><div class="dim">Глубина канала<b>'+fmt(dep)+' мм</b></div><div class="dim">Средняя ширина<b>'+fmt(averageWidth)+' мм</b></div><div class="dim">Расчётное расстояние между соседними рядами<b>'+fmt(rowDistance)+' мм</b></div><div class="dim">Толщина модели по габариту<b>'+fmt(depth)+' мм</b></div><div class="dim">Точек в рядах<b>'+rows.map(r=>r.length).join(' / ')+'</b></div></div><h2>Координатная ведомость контрольных точек</h2>'+table+'<p class="note">Координаты X/Y приведены в локальной системе модели: X — от центральной вертикальной оси, Y — от нижней базовой плоскости. Межрядное расстояние показано как расчётное по средней ширине полосы; фактическое положение контролируй по координатной ведомости.</p><div class="footer"><span>Красные линии — рёбра обработанной геометрии; чертёж сформирован из текущей модели</span><span>Лист 1 из 2</span></div></section>'+
         '<section class="sheet"><h1>Карта размещения декоративной полосы на стеле</h1><div class="meta"><span>Изделие: стела</span><span>Габарит: '+fmt(width)+' × '+fmt(height)+' × '+fmt(depth)+' мм</span><span>Дата: '+esc(now)+'</span></div><div class="drawing">'+sheet2+'</div><div class="dimensions"><div class="dim">Базовая ширина<b>'+fmt(width)+' мм</b></div><div class="dim">Базовая высота<b>'+fmt(height)+' мм</b></div><div class="dim">Сторона расположения<b>'+esc(side)+'</b></div><div class="dim">Число опорных точек<b>'+rows.reduce((n,r)=>n+r.length,0)+'</b></div></div><h2>Контроль перед изготовлением</h2><table><tbody><tr><th>Проверка</th><th>Значение / действие</th></tr><tr><td>Габариты заготовки</td><td>'+fmt(width)+' × '+fmt(height)+' × '+fmt(depth)+' мм</td></tr><tr><td>Положение полосы</td><td>По координатам X/Y на листе 1</td></tr><tr><td>Ширина полосы</td><td>Начало '+fmt(w0)+' мм; конец '+fmt(w1)+' мм; средняя '+fmt(averageWidth)+' мм</td></tr><tr><td>Глубина обработки</td><td>'+fmt(dep)+' мм</td></tr><tr><td>Контрольная база</td><td>Нижняя плоскость и центральная вертикальная ось</td></tr></tbody></table><p class="note">Важно: это первая версия производственной ведомости. Масштаб вида подбирается для компоновки листа; при изготовлении руководствуйся числовыми размерами и координатами, а не измерением линейкой по распечатке. Для нестандартной или импортированной геометрии контур на этом этапе может отображаться упрощённо.</p><div class="footer"><span>Перед изготовлением проверь соответствие размеров фактической заготовке</span><span>Лист 2 из 2</span></div></section>'+
         '<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),400));<\/script></body></html>';
       const win=window.open('','_blank');
