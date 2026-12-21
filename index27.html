@@ -4307,7 +4307,19 @@ let pendingParametricShape = 'arc';
 ['inp-ellipse-width', 'inp-ellipse-height'].forEach(id => {
     const input = document.getElementById(id);
     const output = document.getElementById(id === 'inp-ellipse-width' ? 'val-ellipse-width' : 'val-ellipse-height');
-    input?.addEventListener('input', () => { if (output) output.textContent = input.value; });
+    if (!input) return;
+    input.addEventListener('pointerdown', () => { areaParamUndoTaken = false; });
+    input.addEventListener('keydown', () => { areaParamUndoTaken = false; });
+    input.addEventListener('input', () => {
+        if (output) output.textContent = input.value;
+        if (activeParametricArea && activeParametricArea.shape === 'ellipse' &&
+            activeParametricArea.index === activeContourIndex) {
+            if (!areaParamUndoTaken) { pushDrawUndo(); areaParamUndoTaken = true; }
+            updateParametricArea();
+            refreshDrawPointsRef();
+            if (drawPoints.length >= 3) schedulePreview();
+        }
+    });
 });
 
 document.querySelectorAll('.shape-btn').forEach(btn => {
@@ -4366,15 +4378,27 @@ function buildParametricAreaContour(shape, cx, cy) {
 function updateParametricArea() {
     if (!activeParametricArea) return;
     const { index, shape } = activeParametricArea;
-    if (index !== activeContourIndex || !drawContours[index] || !['arc', 'arch'].includes(shape)) return;
+    if (index !== activeContourIndex || !drawContours[index] || !['arc', 'arch', 'ellipse'].includes(shape)) return;
     const current = drawContours[index];
     if (current.length < 3) return;
     const xs = current.map(p => p.x), ys = current.map(p => p.y);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-    // Верхняя точка дуги задаёт центр окружности; так длина ножек арки не сдвигает её при настройке.
-    const cy = Math.min(...ys) + (activeParametricArea.outerRadius || (readSlider('inp-area-radius', 90) + readSlider('inp-area-band-width', 24) / 2));
-    drawContours[index] = buildParametricAreaContour(shape, cx, cy);
-    activeParametricArea.outerRadius = readSlider('inp-area-radius', 90) + readSlider('inp-area-band-width', 24) / 2;
+    if (shape === 'ellipse') {
+        const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+        const rx = Math.max(10, readSlider('inp-ellipse-width', 140) / 2);
+        const ry = Math.max(10, readSlider('inp-ellipse-height', 90) / 2);
+        const points = [];
+        for (let i = 0; i < 512; i++) {
+            const angle = i / 512 * Math.PI * 2;
+            points.push({ x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) });
+        }
+        drawContours[index] = points;
+    } else {
+        // Верхняя точка дуги задаёт центр окружности; так длина ножек арки не сдвигает её при настройке.
+        const cy = Math.min(...ys) + (activeParametricArea.outerRadius || (readSlider('inp-area-radius', 90) + readSlider('inp-area-band-width', 24) / 2));
+        drawContours[index] = buildParametricAreaContour(shape, cx, cy);
+        activeParametricArea.outerRadius = readSlider('inp-area-radius', 90) + readSlider('inp-area-band-width', 24) / 2;
+    }
     refreshDrawPointsRef();
     redrawDrawCanvas();
 }
@@ -4512,7 +4536,7 @@ function insertShape(shape) {
     pushDrawUndo();
     if (drawContours[activeContourIndex].length === 0) drawContours[activeContourIndex] = newContour;
     else { drawContours.push(newContour); activeContourIndex = drawContours.length - 1; syncActiveContour(); }
-    activeParametricArea = ['arc', 'arch'].includes(shape) ? { index: activeContourIndex, shape, outerRadius: readSlider('inp-area-radius', 90) + readSlider('inp-area-band-width', 24) / 2 } : null;
+    activeParametricArea = ['arc', 'arch', 'ellipse'].includes(shape) ? { index: activeContourIndex, shape, outerRadius: readSlider('inp-area-radius', 90) + readSlider('inp-area-band-width', 24) / 2 } : null;
     areaParamUndoTaken = false;
     refreshDrawPointsRef();
     fitAllDrawContours();
