@@ -11823,7 +11823,8 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       sec+=params.map((p,i)=>text(225,157+i*7.1,p[0],'tiny','start')+text(380,157+i*7.1,p[1],'tableHead','end')).join('');
       const page1=sheetFrame('1','Общий вид стелы и расположение резов',front);
       // Sheet 2: enlarged proportional section and manufacturing parameters.
-      const page2=sheetFrame('2'      // Sheet 3: complete geometry overview; detailed station tables continue on sheets 4+.
+      const page2=sheetFrame('2','Увеличенное сечение и параметры обработки',sec);
+      // Sheet 3: complete geometry overview; detailed station tables continue on sheets 4+.
       const stationRows=[];
       const pathStats=[];
       const samplePath=(pts,distance)=>{
