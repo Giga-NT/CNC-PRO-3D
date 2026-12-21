@@ -11848,9 +11848,22 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
         const pts=item.points||[];if(pts.length<3)return;
         const total=samplePath(pts,Infinity).total;
         const count=Math.max(1,Math.ceil(total/10));
+        const topIndex=pts.reduce((best,p,i)=>p.y>pts[best].y?i:best,0);
+        const lowIndex=pts.reduce((best,p,i)=>p.y<pts[best].y?i:best,0);
+        const landmarkDistances=[
+          {d:0,label:'НАЧАЛО'},
+          {d:samplePath(pts,total*(topIndex/Math.max(1,pts.length-1))).total?samplePath(pts,total*(topIndex/Math.max(1,pts.length-1))).total:0,label:'ВЕРХНЯЯ'},
+          {d:total/2,label:'ЦЕНТР'},
+          {d:samplePath(pts,total*(lowIndex/Math.max(1,pts.length-1))).total?samplePath(pts,total*(lowIndex/Math.max(1,pts.length-1))).total:0,label:'НИЖНЯЯ'},
+          {d:total,label:'КОНЕЦ'}
+        ];
+        const stationDistances=new Set();
+        for(let si=0;si<=count;si++)stationDistances.add(Math.min(total,si===count?total:si*10));
+        landmarkDistances.forEach(m=>stationDistances.add(Math.max(0,Math.min(total,m.d))));
         const stations=[];
-        for(let si=0;si<=count;si++){
-          const d=Math.min(total,si===count?total:si*10),q=samplePath(pts,d),curv=curvatureAt(pts,d);
+        [...stationDistances].sort((a,b)=>a-b).forEach((d,si)=>{
+          const q=samplePath(pts,d),curv=curvatureAt(pts,d);
+          const landmark=landmarkDistances.filter(m=>Math.abs(m.d-d)<0.01).map(m=>m.label).join(' / ')||'ПРОМЕЖУТОЧНАЯ';
           const before=samplePath(pts,Math.max(0,d-1)).p,after=samplePath(pts,Math.min(total,d+1)).p;
           const dx=after.x-before.x,dy=after.y-before.y,len=Math.hypot(dx,dy)||1;
           const half=(Number(item.widthStart??w0)+(Number(item.widthEnd??w1)-Number(item.widthStart??w0))*q.t)/2;
@@ -11859,7 +11872,7 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
           const deviation=( (q.p.x-pts[0].x)*(pts.at(-1).y-pts[0].y) - (q.p.y-pts[0].y)*(pts.at(-1).x-pts[0].x) )/Math.max(1e-9,Math.hypot(pts.at(-1).x-pts[0].x,pts.at(-1).y-pts[0].y));
           const width=half*2,section=sectionData(width);
           const angle=Math.atan2(dy,dx)*180/Math.PI;
-          const row={path:pi+1,station:d,t:q.t,x:q.p.x,y:q.p.y,width,depth:dep,floor:section.floor,angle:section.angle,radius:curv.radius,sign:curv.sign,deviation,left,right};
+          const row={path:pi+1,label:landmark,station:d,t:q.t,x:q.p.x,y:q.p.y,fromBottom:q.p.y-minY,fromTop:maxY-q.p.y,fromLeft:q.p.x-minX,fromRight:maxX-q.p.x,width,depth:dep,floor:section.floor,angle:section.angle,radius:curv.radius,sign:curv.sign,deviation,left,right};
           stations.push(row);stationRows.push(row);
         }
         const widths=stations.map(x=>x.width),radii=stations.map(x=>x.radius).filter(Number.isFinite);
@@ -11919,17 +11932,17 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       for(let pageIndex=0;pageIndex<totalScheduleSheets;pageIndex++){
         const slice=stationRows.slice(pageIndex*rowsPerSheet,(pageIndex+1)*rowsPerSheet);
         const sheetNo=4+pageIndex;
-        let body='<rect x="8" y="25" width="380" height="203" class="thin"/>'+text(12,32,'ПООПОРНАЯ ГЕОМЕТРИЧЕСКАЯ ВЕДОМОСТЬ · ШАГ ДО 10 ММ','sectionTitle','start');
+        let body='<rect x="8" y="25" width="380" height="203" class="thin"/>'+text(12,32,'КООРДИНАТЫ ХАРАКТЕРНЫХ ТОЧЕК И РАДИУСЫ ИЗГИБА','sectionTitle','start');
         body+='<rect x="10" y="37" width="376" height="8" fill="#eee" stroke="#111" stroke-width=".3"/>';
-        const heads=[['Тр.',12],['S',25],['X',42],['Y',57],['Шир.',72],['Глуб.',87],['Дно',102],['Угол',117],['R оси',135],['Откл.',154],['X лев.',177],['Y лев.',200],['X прав.',226],['Y прав.',249]];
+        const heads=[['Тр.',12],['Точка',25],['S',62],['X',82],['Y',100],['От низа',122],['От верха',146],['От левого',171],['От правого',197],['Шир.',222],['Глуб.',244],['R изгиба',270],['Угол',300]];
         body+=heads.map(h=>text(h[1],42,h[0],'tableHead','start')).join('');
         slice.forEach((r,i)=>{
           const y=49+i*6.7;
-          const vals=[[''+r.path,12], [fmt(r.station),25], [fmt(r.x),42], [fmt(r.y),57], [fmt(r.width),72], [fmt(r.depth),87], [fmt(r.floor),102], [r.angle===null?'—':fmt(r.angle)+'°',117], [Number.isFinite(r.radius)?fmt(r.radius):'∞',135], [(r.sign<0?'-':'+')+fmt(r.deviation),154], [fmt(r.left.x),177], [fmt(r.left.y),200], [fmt(r.right.x),226], [fmt(r.right.y),249]];
+          const vals=[[''+r.path,12], [r.label,25], [fmt(r.station),62], [fmt(r.x),82], [fmt(r.y),100], [fmt(r.fromBottom),122], [fmt(r.fromTop),146], [fmt(r.fromLeft),171], [fmt(r.fromRight),197], [fmt(r.width),222], [fmt(r.depth),244], [Number.isFinite(r.radius)?fmt(r.radius):'∞',270], [r.angle===null?'—':fmt(r.angle)+'°',300]];
           body+=line(10,y+2.3,386,y+2.3,'ext')+vals.map(v=>text(v[1],y,v[0],'table','start')).join('');
         });
-        body+=text(12,222,'R оси — локальный радиус кривизны в плане; откл. — подписанное отклонение оси от хорды между концами.','note','start');
-        body+=text(12,227,'X/Y лев. и прав. — координаты кромок полосы; глубина и профиль берутся из параметров CAM.','note','start');
+        body+=text(12,222,'Базы: низ/верх/лево/право — расстояния до габаритных базовых плоскостей заготовки; X/Y — координаты точки оси реза.','note','start');
+        body+=text(12,227,'R изгиба — локальный радиус осевой траектории в плане; ∞ означает прямой участок. Шаг промежуточных точек до 10 мм.','note','start');
         tablePages.push(sheetFrame(String(sheetNo),'Координатная ведомость траектории · лист '+(pageIndex+1)+'/'+totalScheduleSheets,body));
       }
       const pageList=[page1,page2,page3,...tablePages];
