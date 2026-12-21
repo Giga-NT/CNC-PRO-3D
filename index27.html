@@ -9390,8 +9390,21 @@ if(camStripCancelButton){
   camStripCancelButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();camStripCancel();},true);
 }
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape' && (camStripMode || camStripPoints.length)){
-    e.preventDefault();e.stopPropagation();camStripCancel();
+  if(e.key==='Escape' && (camStripMode || camStripPoints.length || camStripEntityReady)){
+    // Escape only exits the current drawing/preview tool. A committed CSG cut
+    // is a completed model operation and must only be reverted via Undo.
+    e.preventDefault();e.stopImmediatePropagation();
+    camStripMode=false;
+    camStripPoints=[];
+    camStripRows=[[],[],[]];
+    camStripClearPreview();
+    camStripEntityReady=false;
+    camStripClearPointMarkers();
+    camStripClearSurfaceGrid();
+    camStripUpdatePointControls();
+    document.getElementById('cam-strip-start')?.classList.remove('active-tool');
+    const status=document.getElementById('cam-strip-status');
+    if(status)status.textContent='Режим построения закрыт. Уже вырезанные полосы сохранены.';
   }
 },true);
 document.getElementById('cam-strip-reset')?.addEventListener('click',()=>camStripReset());
