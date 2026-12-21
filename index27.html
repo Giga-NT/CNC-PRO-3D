@@ -9654,7 +9654,7 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
            paths:camStripBuiltRows.map(item=>({
              rowIndex:item.rowIndex,widthStart:item.widthStart*1000,widthEnd:item.widthEnd*1000,
              depth:item.depth*1000,profile:item.profile,
-             points:item.curve.getPoints(160).map(p=>({x:p.x*1000,y:p.y*1000}))
+             points:item.curve.getPoints(720).map(p=>({x:p.x*1000,y:p.y*1000}))
            }))
          };
        }
@@ -11677,7 +11677,7 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
         rowIndex:item.rowIndex,
         widthStart:Number(item.widthStart||0)*1000,
         widthEnd:Number(item.widthEnd||0)*1000,
-        points:item.curve?.getPoints?.(160)?.map(p=>({x:mm(p.x),y:mm(p.y)}))||[]
+        points:item.curve?.getPoints?.(720)?.map(p=>({x:mm(p.x),y:mm(p.y)}))||[]
       })):[];
       const rawPaths=(saved?.paths?.length?saved.paths:livePaths).filter(p=>Array.isArray(p?.points)&&p.points.length>1);
       const paths=mirror?rawPaths.flatMap(p=>[p,{...p,points:p.points.map(mirrorPoint)}]):rawPaths;
@@ -11734,7 +11734,8 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
         const ox=box.x+(box.w-(x1-x0)*scale)/2-x0*scale,oy=box.y+box.h-(box.h-(y1-y0)*scale)/2+y0*scale;
         return p=>({x:ox+p.x*scale,y:oy-p.y*scale});
       };
-      const sheetFrame=(sheetNo,title,content)=>'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 396 273"><defs><marker id="arr" markerWidth="5" markerHeight="5" refX="2.5" refY="2.5" orient="auto-start-reverse"><path d="M0 0L5 2.5L0 5Z" fill="#111"/></marker><pattern id="hatch" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V3" stroke="#888" stroke-width=".35"/></pattern></defs><rect x="3" y="3" width="390" height="267" fill="white" stroke="#111" stroke-width=".45"/><text x="8" y="11" class="head">'+esc(title)+'</text><text x="8" y="17" class="small">Изделие: стела   |   Сторона: '+esc(side)+'   |   Единицы: мм   |   Дата: '+esc(today)+'</text>'+content+'<g transform="translate(250 246)"><rect x="0" y="0" width="143" height="24" fill="none" stroke="#111" stroke-width=".35"/><path d="M0 8H143M0 16H143M75 0V24M112 0V24" class="thin"/><text x="2" y="5.5" class="tiny">Наименование: Декоративная полоса на стеле</text><text x="2" y="13.5" class="tiny">Документ: CAM-STR-01</text><text x="2" y="21.5" class="tiny">Разработал: ______  Проверил: ______</text><text x="78" y="5.5" class="tiny">Формат А3</text><text x="78" y="13.5" class="tiny">Масштаб: условный</text><text x="115" y="5.5" class="tiny">Лист</text><text x="119" y="14" class="small">'+sheetNo+'/3</text></g></svg>';
+      let drawingSheetTotal=3;
+      const sheetFrame=(sheetNo,title,content)=>'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 396 273"><defs><marker id="arr" markerWidth="5" markerHeight="5" refX="2.5" refY="2.5" orient="auto-start-reverse"><path d="M0 0L5 2.5L0 5Z" fill="#111"/></marker><pattern id="hatch" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V3" stroke="#888" stroke-width=".35"/></pattern></defs><rect x="3" y="3" width="390" height="267" fill="white" stroke="#111" stroke-width=".45"/><text x="8" y="11" class="head">'+esc(title)+'</text><text x="8" y="17" class="small">Изделие: стела   |   Сторона: '+esc(side)+'   |   Единицы: мм   |   Дата: '+esc(today)+'</text>'+content+'<g transform="translate(250 246)"><rect x="0" y="0" width="143" height="24" fill="none" stroke="#111" stroke-width=".35"/><path d="M0 8H143M0 16H143M75 0V24M112 0V24" class="thin"/><text x="2" y="5.5" class="tiny">Наименование: Декоративная полоса на стеле</text><text x="2" y="13.5" class="tiny">Документ: CAM-STR-01</text><text x="2" y="21.5" class="tiny">Разработал: ______  Проверил: ______</text><text x="78" y="5.5" class="tiny">Формат А3</text><text x="78" y="13.5" class="tiny">Масштаб: условный</text><text x="115" y="5.5" class="tiny">Лист</text><text x="119" y="14" class="small">'+sheetNo+'/'+drawingSheetTotal+'</text></g></svg>';
       const css='@page{size:A3 landscape;margin:0}*{box-sizing:border-box}body{margin:0;font:10px Arial,sans-serif;color:#111}.page{width:420mm;height:297mm;padding:8mm 8mm 8mm;page-break-after:always;background:#fff}.page:last-child{page-break-after:auto}svg{width:100%;height:100%;display:block}.head{font:bold 4.2px Arial}.small{font:2.7px Arial}.tiny{font:1.9px Arial}.txt{font:3px Arial}.dimtxt{font:2.7px Arial}.sectionTitle{font:bold 3.2px Arial}.thin{stroke:#333;stroke-width:.35;fill:none}.ext{stroke:#555;stroke-width:.25;fill:none}.dim{stroke:#111;stroke-width:.3;fill:none;marker-start:url(#arr);marker-end:url(#arr)}.cut{stroke:#111;stroke-width:.65;fill:none;stroke-linejoin:round;stroke-linecap:round}.stock{stroke:#111;stroke-width:.65;fill:#fff}.center{stroke:#777;stroke-width:.25;stroke-dasharray:4 1 1 1}.hidden{stroke:#777;stroke-width:.3;stroke-dasharray:2 1;fill:none}.leader{stroke:#111;stroke-width:.3;fill:none;marker-end:url(#arr)}.table{font:2.5px Arial}.tableHead{font:bold 2.5px Arial}.note{font:2.4px Arial} @media screen{body{background:#aaa}.page{margin:8mm auto;box-shadow:0 1mm 4mm #555}}';
       // Sheet 1: front elevation, baseline dimensions and a true-to-parameter groove section.
       const mainBox={x:22,y:35,w:175,h:185},map=fit([...outline,...paths.flatMap(p=>p.points)],mainBox,8);
@@ -11822,33 +11823,114 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       sec+=params.map((p,i)=>text(225,157+i*7.1,p[0],'tiny','start')+text(380,157+i*7.1,p[1],'tableHead','end')).join('');
       const page1=sheetFrame('1','Общий вид стелы и расположение резов',front);
       // Sheet 2: enlarged proportional section and manufacturing parameters.
-      const page2=sheetFrame('2','Увеличенное сечение и параметры обработки',sec);
-      // Sheet 3: point schedule and setting-out map, no table splitting.
-      const tableX=10,tableY=37,rowH=6.2,cols=[10,65,84,108,132,156,180,204,228,252,276,300,324,348,386];
-      let tab='<rect x="8" y="25" width="380" height="203" class="thin"/>'+text(12,32,'КООРДИНАТНАЯ ВЕДОМОСТЬ И КАРТА РАЗМЕТКИ','sectionTitle','start');
-      const headers=['Ряд','№','X, мм','Y, мм','Примечание'];
-      const tx=[12,155,177,205,235];
-      tab+='<rect x="10" y="37" width="250" height="7" fill="#eee" stroke="#111" stroke-width=".3"/>'+headers.map((h,i)=>text(tx[i],42,h,'tableHead',i===0||i===4?'start':'middle')).join('');
-      let tr=0;
-      const scheduleStep=Math.min(5.4,170/Math.max(1,totalPoints));
-      allRows.forEach((r,ri)=>r.forEach((p,i)=>{
-        const y=44+tr*scheduleStep;
-        tab+=line(10,y+scheduleStep*.28,260,y+scheduleStep*.28,'ext')+text(12,y-scheduleStep*.12,rowNames[ri]||'Ряд '+(ri+1),'table','start')+text(155,y-scheduleStep*.12,String(i+1),'table')+text(177,y-scheduleStep*.12,fmt(p.x),'table')+text(205,y-scheduleStep*.12,fmt(p.y),'table')+text(235,y-scheduleStep*.12,mirror&&ri>=rows.length?'Зеркальная проекция':'Контрольная точка','tiny','start');
-        tr++;
-      }));
-      tab+=text(12,224,'Система координат: X — от оси B; Y — от нижней базы A. Координаты в мм.','note','start');
-      // Map view with two mirrored paths, plus base axes.
-      const mapBox={x:270,y:43,w:108,h:170},mapFn=fit([...outline,...paths.flatMap(p=>p.points)],mapBox,9);
-      const out2=outline.map(mapFn);
-      let mapSvg='<rect x="266" y="25" width="122" height="203" class="thin"/>'+text(271,32,'КАРТА РАЗМЕТКИ','sectionTitle','start')+'<polygon class="stock" points="'+out2.map(p=>n(p.x)+','+n(p.y)).join(' ')+'"/>';
-      mapSvg+=paths.map(item=>{
-        const L=[],R=[];item.points.forEach((p,i)=>{const a=item.points[Math.max(0,i-1)],b=item.points[Math.min(item.points.length-1,i+1)],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,t=i/Math.max(1,item.points.length-1),h=(Number(item.widthStart??w0)+(Number(item.widthEnd??w1)-Number(item.widthStart??w0))*t)/2;L.push(mapFn({x:p.x-dy/len*h,y:p.y+dx/len*h}));R.push(mapFn({x:p.x+dy/len*h,y:p.y-dx/len*h}));});
-        return poly(L,'cut')+poly(R,'cut');
+      const page2=sheetFrame('2'      // Sheet 3: complete geometry overview; detailed station tables continue on sheets 4+.
+      const stationRows=[];
+      const pathStats=[];
+      const samplePath=(pts,distance)=>{
+        const cum=[0];
+        for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y));
+        const total=cum[cum.length-1],d=Math.max(0,Math.min(total,distance));
+        let k=1;while(k<cum.length-1&&cum[k]<d)k++;
+        const span=Math.max(1e-9,cum[k]-cum[k-1]),f=(d-cum[k-1])/span;
+        const a=pts[k-1],b=pts[k],p={x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f};
+        return {p,t:(k-1+f)/Math.max(1,pts.length-1),index:k,total,cum};
+      };
+      const curvatureAt=(pts,at)=>{
+        const q=samplePath(pts,at),total=q.total,step=Math.min(8,Math.max(1,total/100));
+        const a=samplePath(pts,Math.max(0,at-step)).p,b=q.p,c=samplePath(pts,Math.min(total,at+step)).p;
+        const ab=Math.hypot(b.x-a.x,b.y-a.y),bc=Math.hypot(c.x-b.x,c.y-b.y),ca=Math.hypot(a.x-c.x,a.y-c.y);
+        const cross=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+        const area2=Math.abs(cross);
+        return {radius:area2>1e-8?(ab*bc*ca)/(2*area2):Infinity,sign:Math.sign(cross)};
+      };
+      paths.forEach((item,pi)=>{
+        const pts=item.points||[];if(pts.length<3)return;
+        const total=samplePath(pts,Infinity).total;
+        const count=Math.max(1,Math.ceil(total/10));
+        const stations=[];
+        for(let si=0;si<=count;si++){
+          const d=Math.min(total,si===count?total:si*10),q=samplePath(pts,d),curv=curvatureAt(pts,d);
+          const before=samplePath(pts,Math.max(0,d-1)).p,after=samplePath(pts,Math.min(total,d+1)).p;
+          const dx=after.x-before.x,dy=after.y-before.y,len=Math.hypot(dx,dy)||1;
+          const half=(Number(item.widthStart??w0)+(Number(item.widthEnd??w1)-Number(item.widthStart??w0))*q.t)/2;
+          const nx=-dy/len,ny=dx/len;
+          const left={x:q.p.x+nx*half,y:q.p.y+ny*half},right={x:q.p.x-nx*half,y:q.p.y-ny*half};
+          const deviation=( (q.p.x-pts[0].x)*(pts.at(-1).y-pts[0].y) - (q.p.y-pts[0].y)*(pts.at(-1).x-pts[0].x) )/Math.max(1e-9,Math.hypot(pts.at(-1).x-pts[0].x,pts.at(-1).y-pts[0].y));
+          const width=half*2,section=sectionData(width);
+          const angle=Math.atan2(dy,dx)*180/Math.PI;
+          const row={path:pi+1,station:d,t:q.t,x:q.p.x,y:q.p.y,width,depth:dep,floor:section.floor,angle:section.angle,radius:curv.radius,sign:curv.sign,deviation,left,right};
+          stations.push(row);stationRows.push(row);
+        }
+        const widths=stations.map(x=>x.width),radii=stations.map(x=>x.radius).filter(Number.isFinite);
+        pathStats.push({path:pi+1,length:total,start:stations[0],end:stations.at(-1),minWidth:Math.min(...widths),maxWidth:Math.max(...widths),minRadius:radii.length?Math.min(...radii):null,maxDeviation:Math.max(...stations.map(x=>Math.abs(x.deviation)))});
+      });
+      const tablePages=[];
+      const rowsPerSheet=25;
+      const totalScheduleSheets=Math.max(1,Math.ceil(stationRows.length/rowsPerSheet));
+      drawingSheetTotal=3+totalScheduleSheets;
+      const mapBox={x:15,y:43,w:205,h:170},mapFn=fit([...outline,...paths.flatMap(p=>p.points)],mapBox,8);
+      const out3=outline.map(mapFn);
+      let overview='<rect x="8" y="25" width="216" height="203" class="thin"/>'+text(12,32,'КАРТА ГЕОМЕТРИИ · ГРАНИЦЫ, ОСИ И УЧАСТКИ ПЕРЕМЕННОЙ ШИРИНЫ','sectionTitle','start');
+      overview+='<polygon class="stock" points="'+out3.map(p=>n(p.x)+','+n(p.y)).join(' ')+'"/>';
+      overview+=paths.map((item,pi)=>{
+        const pts=item.points||[],L=[],R=[],C=[];
+        pts.forEach((p,i)=>{
+          const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,t=i/Math.max(1,pts.length-1),half=(Number(item.widthStart??w0)+(Number(item.widthEnd??w1)-Number(item.widthStart??w0))*t)/2;
+          L.push(mapFn({x:p.x-dy/len*half,y:p.y+dx/len*half}));
+          R.push(mapFn({x:p.x+dy/len*half,y:p.y-dx/len*half}));
+          C.push(mapFn(p));
+        });
+        return poly(L,'cut')+poly(R,'cut')+poly(C,'center')+text(C[0].x+2,C[0].y-3,'НАЧАЛО '+(pi+1),'tiny','start')+text(C.at(-1).x+2,C.at(-1).y-2,'КОНЕЦ '+(pi+1),'tiny','start');
       }).join('');
-      mapSvg+=line(322,39,322,217,'center')+text(324,42,'B','tiny','start')+text(271,220,'A — нижняя база','tiny','start');
-      const notes='<rect x="8" y="233" width="235" height="10" class="thin"/>'+text(11,239,'Контроль: проверить заготовку  '+fmt(W)+' × '+fmt(H)+' × '+fmt(T)+' мм; базировать от A и B.','note','start');
-      const page3=sheetFrame('3','Координатная ведомость и карта размещения',tab+mapSvg+notes);
-      const html='<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Рабочий чертёж CAM-STR-01</title><style>'+css+'</style></head><body><section class="page">'+page1+'</section><section class="page">'+page2+'</section><section class="page">'+page3+'</section><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),500));<\/script></body></html>';
+      overview+=line(117,39,117,218,'center')+text(119,42,'B','tiny','start')+text(12,224,'A — нижняя база; B — ось симметрии. Контур показан по расчётной форме модели.','note','start');
+      let stats='<rect x="230" y="25" width="158" height="203" class="thin"/>'+text(235,32,'СВОДКА ГЕОМЕТРИИ И ДОПУСКОВ','sectionTitle','start');
+      const summary=[
+        ['Габарит заготовки',fmt(W)+' × '+fmt(H)+' × '+fmt(T)+' мм'],
+        ['Сторона обработки',side],
+        ['Тип профиля',profile==='v'?'V, плоская вершина 5%':profile==='u'?'U, эллиптический':'Прямоугольный'],
+        ['Глубина реза',fmt(dep)+' мм (постоянная по модели)'],
+        ['Глубина до дна / остаток',fmt(dep)+' / '+fmt(remaining)+' мм'],
+        ['Плоское дно на концах',fmt(sec0.floor)+' / '+fmt(sec1.floor)+' мм'],
+        ['Угол профиля на конце',sec1.angle===null?'не применяется':fmt(sec1.angle)+'°'],
+        ['Ширина на входе / выходе',fmt(w0)+' / '+fmt(w1)+' мм'],
+        ['Изменение ширины',fmt(w1-w0)+' мм; линейно по параметру траектории'],
+        ['Количество траекторий',String(paths.length)],
+        ['Шаг ведомости','10 мм по длине каждой траектории'],
+        ['Точек в ведомости',String(stationRows.length)],
+        ['Инструмент / диаметр', 'НЕ ЗАДАНО'],
+        ['Радиус инструмента', 'НЕ ЗАДАНО'],
+        ['Подача / обороты / проходы', 'НЕ ЗАДАНО'],
+        ['Допуск / чистота поверхности', 'НЕ ЗАДАНО']
+      ];
+      summary.forEach((p,i)=>{const y=41+i*7.0;stats+=text(235,y,p[0],'tiny','start')+text(383,y,p[1],'tableHead','end');});
+      pathStats.forEach((p,i)=>{
+        const y=166+i*20;
+        stats+=text(235,y,'ТРАЕКТОРИЯ '+p.path,'tableHead','start')
+          +text(235,y+4,'Длина: '+fmt(p.length)+' мм; ширина min/max: '+fmt(p.minWidth)+' / '+fmt(p.maxWidth)+' мм','tiny','start')
+          +text(235,y+8,'Минимальный R оси: '+(p.minRadius===null?'не определён':fmt(p.minRadius)+' мм')+'; max отклонение от хорды: '+fmt(p.maxDeviation)+' мм','tiny','start')
+          +text(235,y+12,'Начало: X '+fmt(p.start.x)+'; Y '+fmt(p.start.y)+' · конец: X '+fmt(p.end.x)+'; Y '+fmt(p.end.y),'tiny','start');
+      });
+      stats+=text(235,222,'Параметры без исходных данных не назначены.','note','start');
+      const page3=sheetFrame('3','Карта геометрии и сводка параметров',overview+stats);
+      for(let pageIndex=0;pageIndex<totalScheduleSheets;pageIndex++){
+        const slice=stationRows.slice(pageIndex*rowsPerSheet,(pageIndex+1)*rowsPerSheet);
+        const sheetNo=4+pageIndex;
+        let body='<rect x="8" y="25" width="380" height="203" class="thin"/>'+text(12,32,'ПООПОРНАЯ ГЕОМЕТРИЧЕСКАЯ ВЕДОМОСТЬ · ШАГ ДО 10 ММ','sectionTitle','start');
+        body+='<rect x="10" y="37" width="376" height="8" fill="#eee" stroke="#111" stroke-width=".3"/>';
+        const heads=[['Тр.',12],['S',25],['X',42],['Y',57],['Шир.',72],['Глуб.',87],['Дно',102],['Угол',117],['R оси',135],['Откл.',154],['X лев.',177],['Y лев.',200],['X прав.',226],['Y прав.',249]];
+        body+=heads.map(h=>text(h[1],42,h[0],'tableHead','start')).join('');
+        slice.forEach((r,i)=>{
+          const y=49+i*6.7;
+          const vals=[[''+r.path,12], [fmt(r.station),25], [fmt(r.x),42], [fmt(r.y),57], [fmt(r.width),72], [fmt(r.depth),87], [fmt(r.floor),102], [r.angle===null?'—':fmt(r.angle)+'°',117], [Number.isFinite(r.radius)?fmt(r.radius):'∞',135], [(r.sign<0?'-':'+')+fmt(r.deviation),154], [fmt(r.left.x),177], [fmt(r.left.y),200], [fmt(r.right.x),226], [fmt(r.right.y),249]];
+          body+=line(10,y+2.3,386,y+2.3,'ext')+vals.map(v=>text(v[1],y,v[0],'table','start')).join('');
+        });
+        body+=text(12,222,'R оси — локальный радиус кривизны в плане; откл. — подписанное отклонение оси от хорды между концами.','note','start');
+        body+=text(12,227,'X/Y лев. и прав. — координаты кромок полосы; глубина и профиль берутся из параметров CAM.','note','start');
+        tablePages.push(sheetFrame(String(sheetNo),'Координатная ведомость траектории · лист '+(pageIndex+1)+'/'+totalScheduleSheets,body));
+      }
+      const pageList=[page1,page2,page3,...tablePages];
+я ведомость и карта размещения',tab+mapSvg+notes);
+      const html='<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Рабочий чертёж CAM-STR-01</title><style>'+css+'</style></head><body>'+pageList.map(p=>'<section class="page">'+p+'</section>').join('')+'<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),500));<\/script></body></html>';
       const win=window.open('','_blank');if(!win)throw new Error('Разреши всплывающие окна для печати чертежа.');
       win.document.open();win.document.write(html);win.document.close();
       const status=document.getElementById('cam-strip-status');if(status)status.textContent='Подготовлен комплект из 3 листов: общий вид, пропорциональное сечение с параметрами обработки, карта разметки и координатная ведомость.';
