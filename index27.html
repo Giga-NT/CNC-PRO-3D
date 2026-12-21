@@ -11850,11 +11850,12 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
         const count=Math.max(1,Math.ceil(total/10));
         const topIndex=pts.reduce((best,p,i)=>p.y>pts[best].y?i:best,0);
         const lowIndex=pts.reduce((best,p,i)=>p.y<pts[best].y?i:best,0);
+        const pathCum=samplePath(pts,total).cum;
         const landmarkDistances=[
           {d:0,label:'НАЧАЛО'},
-          {d:samplePath(pts,total*(topIndex/Math.max(1,pts.length-1))).total?samplePath(pts,total*(topIndex/Math.max(1,pts.length-1))).total:0,label:'ВЕРХНЯЯ'},
+          {d:pathCum[topIndex],label:'ВЕРХНЯЯ'},
           {d:total/2,label:'ЦЕНТР'},
-          {d:samplePath(pts,total*(lowIndex/Math.max(1,pts.length-1))).total?samplePath(pts,total*(lowIndex/Math.max(1,pts.length-1))).total:0,label:'НИЖНЯЯ'},
+          {d:pathCum[lowIndex],label:'НИЖНЯЯ'},
           {d:total,label:'КОНЕЦ'}
         ];
         const stationDistances=new Set();
