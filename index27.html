@@ -11929,7 +11929,7 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
         tablePages.push(sheetFrame(String(sheetNo),'Координатная ведомость траектории · лист '+(pageIndex+1)+'/'+totalScheduleSheets,body));
       }
       const pageList=[page1,page2,page3,...tablePages];
-я ведомость и карта размещения',tab+mapSvg+notes);
+
       const html='<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Рабочий чертёж CAM-STR-01</title><style>'+css+'</style></head><body>'+pageList.map(p=>'<section class="page">'+p+'</section>').join('')+'<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),500));<\/script></body></html>';
       const win=window.open('','_blank');if(!win)throw new Error('Разреши всплывающие окна для печати чертежа.');
       win.document.open();win.document.write(html);win.document.close();
