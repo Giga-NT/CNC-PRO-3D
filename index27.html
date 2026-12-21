@@ -11898,23 +11898,23 @@ document.addEventListener('DOMContentLoaded', function(){
 </script>
 
 <style>
-/* Точный ввод для всех параметров блока вырезания */
-#csg-tools .csg-exact-control{display:flex;align-items:center;gap:8px;width:100%;margin:2px 0 7px}
-#csg-tools .csg-exact-control input[type=range]{flex:1;min-width:0;width:auto;margin:2px 0 5px}
-#csg-tools .csg-exact-control input[type=number]{flex:0 0 92px;width:92px;margin:0;padding:6px 4px;text-align:center;font-variant-numeric:tabular-nums}
-@media(max-width:768px){#csg-tools .csg-exact-control input[type=number]{flex-basis:88px;width:88px;min-height:36px;font-size:14px}}
+/* Точный ввод для всех видимых числовых ползунков приложения */
+<style>
+.exact-range-control{display:flex;align-items:center;gap:8px;width:100%;margin:2px 0 7px;min-width:0}
+.exact-range-control input[type=range]{flex:1 1 auto;min-width:0;margin:2px 0 5px}
+.exact-range-control input[type=number]{flex:0 0 92px;width:92px;min-width:0;margin:0;padding:6px 4px;text-align:center;font-variant-numeric:tabular-nums;box-sizing:border-box}
+@media(max-width:768px){.exact-range-control input[type=number]{flex-basis:88px;width:88px;min-height:36px;font-size:14px}}
 </style>
 <script>
-// Для каждого ползунка блока вырезания добавляем поле точного ввода.
-// Нативный input[type=number] предоставляет стрелки изменения значения.
-(function initCutExactInputs(){
-  const root=document.getElementById('csg-tools');
-  if(!root)return;
-  root.querySelectorAll('input[type="range"]').forEach(slider=>{
-    if(slider.id==='inp-cut-width'||slider.dataset.exactInputReady==='1')return;
+// Добавляем точный числовой ввод со стрелками ко всем видимым ползункам.
+// Уже имеющиеся пары (например, ширина шва) сохраняются без дублирования.
+(function initAllExactRangeInputs(){
+  document.querySelectorAll('input[type="range"]').forEach(slider=>{
+    if(slider.dataset.exactInputReady==='1'||slider.id==='inp-cut-width')return;
+    if(slider.hidden||slider.style.display==='none')return;
     slider.dataset.exactInputReady='1';
     const wrap=document.createElement('div');
-    wrap.className='csg-exact-control';
+    wrap.className='exact-range-control';
     slider.parentNode.insertBefore(wrap,slider);
     wrap.appendChild(slider);
     const exact=document.createElement('input');
@@ -11926,29 +11926,27 @@ document.addEventListener('DOMContentLoaded', function(){
     exact.setAttribute('aria-label','Точное значение: '+(slider.id||'параметр'));
     exact.title='Введите точное значение или используйте стрелки';
     wrap.appendChild(exact);
-    const syncFromSlider=()=>{exact.value=slider.value;};
-    slider.addEventListener('input',syncFromSlider);
+    slider.addEventListener('input',()=>{exact.value=slider.value;});
+    const applyExact=()=>{
+      if(exact.value===''||!Number.isFinite(Number(exact.value))){exact.value=slider.value;return;}
+      const min=slider.min===''?-Infinity:Number(slider.min);
+      const max=slider.max===''?Infinity:Number(slider.max);
+      slider.value=String(Math.min(max,Math.max(min,Number(exact.value))));
+      exact.value=slider.value;
+      slider.dispatchEvent(new Event('input',{bubbles:true}));
+      slider.dispatchEvent(new Event('change',{bubbles:true}));
+    };
     exact.addEventListener('input',()=>{
       if(exact.value===''||!Number.isFinite(Number(exact.value)))return;
       const min=slider.min===''?-Infinity:Number(slider.min);
       const max=slider.max===''?Infinity:Number(slider.max);
-      const value=Math.min(max,Math.max(min,Number(exact.value)));
-      slider.value=String(value);
+      slider.value=String(Math.min(max,Math.max(min,Number(exact.value))));
       slider.dispatchEvent(new Event('input',{bubbles:true}));
     });
-    const finalize=()=>{
-      if(exact.value===''||!Number.isFinite(Number(exact.value)))exact.value=slider.value;
-      else{
-        const min=slider.min===''?-Infinity:Number(slider.min);
-        const max=slider.max===''?Infinity:Number(slider.max);
-        slider.value=String(Math.min(max,Math.max(min,Number(exact.value))));
-        exact.value=slider.value;
-        slider.dispatchEvent(new Event('input',{bubbles:true}));
-        slider.dispatchEvent(new Event('change',{bubbles:true}));
-      }
-    };
-    exact.addEventListener('change',finalize);
-    exact.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();finalize();exact.blur();}});
+    exact.addEventListener('change',applyExact);
+    exact.addEventListener('keydown',event=>{
+      if(event.key==='Enter'){event.preventDefault();applyExact();exact.blur();}
+    });
   });
 })();
 </script>
