@@ -894,7 +894,8 @@ body.mobile-menu-open{overflow:hidden}
 
         <div class="btn-row" style="margin-top: 4px;">
             <span style="font-size: 10px; color: var(--text-main); opacity: 0.7;">Фигуры:</span>
-            <button class="shape-btn" data-shape="circle">⭕</button>
+            <button class="shape-btn" data-shape="circle">⭕ Круг</button>
+            <button class="shape-btn" data-shape="ellipse" title="Овал по ширине и высоте">⬭ Овал</button>
             <button class="shape-btn" data-shape="square">⬜</button>
             <button class="shape-btn" data-shape="triangle">🔺</button>
             <button class="shape-btn" data-shape="star">⭐</button>
@@ -902,6 +903,14 @@ body.mobile-menu-open{overflow:hidden}
             <button class="shape-btn" data-shape="cross">✝️</button>
             <button class="shape-btn active-tool" data-shape="arc" title="Изогнутая полоса">〰️ Дуга</button>
             <button class="shape-btn" data-shape="arch" title="Полукруглая полоса с ножками">∩ Арка</button>
+        </div>
+        <div class="profile-section" id="ellipse-size-controls" style="margin-top:6px;">
+            <h4>⬭ Размер овала</h4>
+            <label>Ширина: <span class="val" id="val-ellipse-width">140</span> px</label>
+            <input type="range" id="inp-ellipse-width" min="20" max="280" step="1" value="140">
+            <label>Высота: <span class="val" id="val-ellipse-height">90</span> px</label>
+            <input type="range" id="inp-ellipse-height" min="20" max="180" step="1" value="90">
+            <div class="draw-instructions">Выберите ширину и высоту, затем нажмите «Овал». Он добавится в центр поля как замкнутый контур.</div>
         </div>
         <div class="profile-section" style="margin-top:6px;">
             <h4>🌿 Библиотека орнаментов</h4>
@@ -4295,6 +4304,12 @@ document.getElementById('btn-draw-clear').addEventListener('click', () => {
 });
 
 let pendingParametricShape = 'arc';
+['inp-ellipse-width', 'inp-ellipse-height'].forEach(id => {
+    const input = document.getElementById(id);
+    const output = document.getElementById(id === 'inp-ellipse-width' ? 'val-ellipse-width' : 'val-ellipse-height');
+    input?.addEventListener('input', () => { if (output) output.textContent = input.value; });
+});
+
 document.querySelectorAll('.shape-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         const shape = btn.dataset.shape;
@@ -4460,6 +4475,15 @@ function insertShape(shape) {
         case 'circle':
             for (let i = 0; i < 512; i++) { const t = (i / 512) * Math.PI * 2; newContour.push({ x: cx + r * Math.cos(t), y: cy + r * Math.sin(t) }); }
             break;
+        case 'ellipse': {
+            const rx = Math.max(10, readSlider('inp-ellipse-width', 140) / 2);
+            const ry = Math.max(10, readSlider('inp-ellipse-height', 90) / 2);
+            for (let i = 0; i < 512; i++) {
+                const angle = (i / 512) * Math.PI * 2;
+                newContour.push({ x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) });
+            }
+            break;
+        }
         case 'square':
             newContour.push({ x: cx-r, y: cy-r }, { x: cx+r, y: cy-r }, { x: cx+r, y: cy+r }, { x: cx-r, y: cy+r });
             break;
