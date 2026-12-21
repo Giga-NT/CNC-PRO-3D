@@ -11873,7 +11873,8 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
           const deviation=( (q.p.x-pts[0].x)*(pts.at(-1).y-pts[0].y) - (q.p.y-pts[0].y)*(pts.at(-1).x-pts[0].x) )/Math.max(1e-9,Math.hypot(pts.at(-1).x-pts[0].x,pts.at(-1).y-pts[0].y));
           const width=half*2,section=sectionData(width);
           const angle=Math.atan2(dy,dx)*180/Math.PI;
-          const row={path:pi+1,label:landmark,station:d,t:q.t,x:q.p.x,y:q.p.y,fromBottom:q.p.y-minY,fromTop:maxY-q.p.y,fromLeft:q.p.x-minX,fromRight:maxX-q.p.x,width,depth:dep,floor:section.floor,angle:section.angle,radius:curv.radius,sign:curv.sign,deviation,left,right};
+          const edgeDistance=Math.min(...outline.slice(1).map((edge,i)=>pointSegDistance(q.p,outline[i],edge)));
+          const row={path:pi+1,label:landmark,station:d,t:q.t,x:q.p.x,y:q.p.y,fromBottom:q.p.y-minY,fromTop:maxY-q.p.y,fromLeft:q.p.x-minX,fromRight:maxX-q.p.x,edgeDistance,width,depth:dep,floor:section.floor,angle:section.angle,radius:curv.radius,sign:curv.sign,deviation,left,right};
           stations.push(row);stationRows.push(row);
         }
         const widths=stations.map(x=>x.width),radii=stations.map(x=>x.radius).filter(Number.isFinite);
@@ -11935,14 +11936,14 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
         const sheetNo=4+pageIndex;
         let body='<rect x="8" y="25" width="380" height="203" class="thin"/>'+text(12,32,'КООРДИНАТЫ ХАРАКТЕРНЫХ ТОЧЕК И РАДИУСЫ ИЗГИБА','sectionTitle','start');
         body+='<rect x="10" y="37" width="376" height="8" fill="#eee" stroke="#111" stroke-width=".3"/>';
-        const heads=[['Тр.',12],['Точка',25],['S',62],['X',82],['Y',100],['От низа',122],['От верха',146],['От левого',171],['От правого',197],['Шир.',222],['Глуб.',244],['R изгиба',270],['Угол',300]];
+        const heads=[['Тр.',12],['Точка',25],['S',62],['X',82],['Y',100],['От низа',122],['От верха',146],['От левого',171],['От правого',197],['Шир.',222],['Глуб.',244],['R изгиба',270],['Угол',300],['До края',326]];
         body+=heads.map(h=>text(h[1],42,h[0],'tableHead','start')).join('');
         slice.forEach((r,i)=>{
           const y=49+i*6.7;
-          const vals=[[''+r.path,12], [r.label,25], [fmt(r.station),62], [fmt(r.x),82], [fmt(r.y),100], [fmt(r.fromBottom),122], [fmt(r.fromTop),146], [fmt(r.fromLeft),171], [fmt(r.fromRight),197], [fmt(r.width),222], [fmt(r.depth),244], [Number.isFinite(r.radius)?fmt(r.radius):'∞',270], [r.angle===null?'—':fmt(r.angle)+'°',300]];
+          const vals=[[''+r.path,12], [r.label,25], [fmt(r.station),62], [fmt(r.x),82], [fmt(r.y),100], [fmt(r.fromBottom),122], [fmt(r.fromTop),146], [fmt(r.fromLeft),171], [fmt(r.fromRight),197], [fmt(r.width),222], [fmt(r.depth),244], [Number.isFinite(r.radius)?fmt(r.radius):'∞',270], [r.angle===null?'—':fmt(r.angle)+'°',300], [fmt(r.edgeDistance),326]];
           body+=line(10,y+2.3,386,y+2.3,'ext')+vals.map(v=>text(v[1],y,v[0],'table','start')).join('');
         });
-        body+=text(12,222,'Базы: низ/верх/лево/право — расстояния до габаритных базовых плоскостей заготовки; X/Y — координаты точки оси реза.','note','start');
+        body+=text(12,222,'Базы: низ/верх/лево/право — расстояния до габаритных базовых плоскостей; «до края» — кратчайшее расстояние до контура заготовки.','note','start');
         body+=text(12,227,'R изгиба — локальный радиус осевой траектории в плане; ∞ означает прямой участок. Шаг промежуточных точек до 10 мм.','note','start');
         tablePages.push(sheetFrame(String(sheetNo),'Координатная ведомость траектории · лист '+(pageIndex+1)+'/'+totalScheduleSheets,body));
       }
