@@ -11756,8 +11756,10 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       // Right panel: section geometry and calculated profile characteristics.
       let sec='<rect x="220" y="25" width="165" height="112" class="thin"/>'+text(225,31,'СЕЧЕНИЕ А–А · ГЕОМЕТРИЯ ПОПЕРЕЧНОГО ПРОФИЛЯ','sectionTitle','start');
       const sx=260,sy=72,sw=76,sd=42,surfaceY=sy,bottomY=sy+sd;
-      const sectionScaleW=sw/Math.max(1,w1),sectionScaleD=sd/Math.max(1,dep);
-      const shownW=w1*sectionScaleW,shownD=dep*sectionScaleD;
+      // Keep one scale on both axes so the drawn wall angle matches the calculated angle.
+      const sectionScale=Math.min(sw/Math.max(1,w1),sd/Math.max(1,dep));
+      const sectionScaleW=sectionScale,sectionScaleD=sectionScale;
+      const shownW=w1*sectionScale,shownD=dep*sectionScale;
       sec+=line(230,surfaceY,370,surfaceY,'stock');
       let groove='';
       if(profile==='square'){
@@ -11810,8 +11812,10 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
         ['Число точек в рядах',allRows.map(r=>r.length).join(' / ')+' (по рядам)']
       ];
       sec+=params.map((p,i)=>text(225,157+i*7.1,p[0],'tiny','start')+text(380,157+i*7.1,p[1],'tableHead','end')).join('');
-      const page1=sheetFrame('1','Рабочий вид и сечение канавки',front+sec);
-      // Sheet 2: point schedule and setting-out map, no table splitting.
+      const page1=sheetFrame('1','Общий вид стелы и расположение резов',front);
+      // Sheet 2: enlarged proportional section and manufacturing parameters.
+      const page2=sheetFrame('2','Увеличенное сечение и параметры обработки',sec);
+      // Sheet 3: point schedule and setting-out map, no table splitting.
       const tableX=10,tableY=37,rowH=6.2,cols=[10,65,84,108,132,156,180,204,228,252,276,300,324,348,386];
       let tab='<rect x="8" y="25" width="380" height="203" class="thin"/>'+text(12,32,'КООРДИНАТНАЯ ВЕДОМОСТЬ И КАРТА РАЗМЕТКИ','sectionTitle','start');
       const headers=['Ряд','№','X, мм','Y, мм','Примечание'];
@@ -11835,11 +11839,11 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
       }).join('');
       mapSvg+=line(322,39,322,217,'center')+text(324,42,'B','tiny','start')+text(271,220,'A — нижняя база','tiny','start');
       const notes='<rect x="8" y="233" width="235" height="10" class="thin"/>'+text(11,239,'Контроль: проверить заготовку  '+fmt(W)+' × '+fmt(H)+' × '+fmt(T)+' мм; базировать от A и B.','note','start');
-      const page2=sheetFrame('2','Координатная ведомость и карта размещения',tab+mapSvg+notes);
-      const html='<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Рабочий чертёж CAM-STR-01</title><style>'+css+'</style></head><body><section class="page">'+page1+'</section><section class="page">'+page2+'</section><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),500));<\/script></body></html>';
+      const page3=sheetFrame('3','Координатная ведомость и карта размещения',tab+mapSvg+notes);
+      const html='<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Рабочий чертёж CAM-STR-01</title><style>'+css+'</style></head><body><section class="page">'+page1+'</section><section class="page">'+page2+'</section><section class="page">'+page3+'</section><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),500));<\/script></body></html>';
       const win=window.open('','_blank');if(!win)throw new Error('Разреши всплывающие окна для печати чертежа.');
       win.document.open();win.document.write(html);win.document.close();
-      const status=document.getElementById('cam-strip-status');if(status)status.textContent='Подготовлен комплект чертежей: общий вид, сечение канавки с глубиной, карта разметки и координатная ведомость.';
+      const status=document.getElementById('cam-strip-status');if(status)status.textContent='Подготовлен комплект из 3 листов: общий вид, пропорциональное сечение с параметрами обработки, карта разметки и координатная ведомость.';
     }catch(error){const status=document.getElementById('cam-strip-status');if(status)status.textContent='Не удалось построить чертёж: '+error.message;}
   });
 })();
