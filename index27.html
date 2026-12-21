@@ -544,7 +544,8 @@ body.mobile-menu-open{overflow:hidden}
     padding-bottom:calc(18px + env(safe-area-inset-bottom));
     overscroll-behavior-y:contain;
   }
-  #workspace-nav { position:relative; top:auto; }
+  /* Keep workspace section navigation pinned while the mobile sidebar scrolls. */
+  #workspace-nav { position:sticky; top:0; z-index:30; }
   #workspace-nav button { min-height:44px; }
   .control-group, .cam-subpanel { min-width:0; }
   .control-group > h3, .cam-subpanel > h3 {
