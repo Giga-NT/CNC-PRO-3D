@@ -11876,7 +11876,7 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
           const edgeDistance=Math.min(...outline.slice(1).map((edge,i)=>pointSegDistance(q.p,outline[i],edge)));
           const row={path:pi+1,label:landmark,station:d,t:q.t,x:q.p.x,y:q.p.y,fromBottom:q.p.y-minY,fromTop:maxY-q.p.y,fromLeft:q.p.x-minX,fromRight:maxX-q.p.x,edgeDistance,width,depth:dep,floor:section.floor,angle:section.angle,radius:curv.radius,sign:curv.sign,deviation,left,right};
           stations.push(row);stationRows.push(row);
-        }
+        });
         const widths=stations.map(x=>x.width),radii=stations.map(x=>x.radius).filter(Number.isFinite);
         pathStats.push({path:pi+1,length:total,start:stations[0],end:stations.at(-1),minWidth:Math.min(...widths),maxWidth:Math.max(...widths),minRadius:radii.length?Math.min(...radii):null,maxDeviation:Math.max(...stations.map(x=>Math.abs(x.deviation)))});
       });
