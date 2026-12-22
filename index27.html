@@ -7801,6 +7801,151 @@ function restoreProjectState(project) {
     updateProjectTree();
 }
 
+
+/* Browser autosave: keep the complete CAD state and current visible 3D geometry in IndexedDB. */
+const CNC_AUTOSAVE_DB = 'cnc-pro-autosave';
+const CNC_AUTOSAVE_STORE = 'projects';
+let autosaveTimer = null;
+let autosaveBusy = false;
+let autosaveRestoring = false;
+let autosavePending = false;
+
+function openAutosaveDB() {
+    return new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) return reject(new Error('IndexedDB недоступен'));
+        const request = indexedDB.open(CNC_AUTOSAVE_DB, 1);
+        request.onupgradeneeded = () => {
+            if (!request.result.objectStoreNames.contains(CNC_AUTOSAVE_STORE)) {
+                request.result.createObjectStore(CNC_AUTOSAVE_STORE);
+            }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error('Не удалось открыть хранилище'));
+    });
+}
+async function writeAutosave(record) {
+    const db = await openAutosaveDB();
+    try {
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction(CNC_AUTOSAVE_STORE, 'readwrite');
+            tx.objectStore(CNC_AUTOSAVE_STORE).put(record, 'latest');
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error || new Error('Ошибка записи автосохранения'));
+            tx.onabort = () => reject(tx.error || new Error('Автосохранение отменено'));
+        });
+    } finally { db.close(); }
+}
+async function readAutosave() {
+    const db = await openAutosaveDB();
+    try {
+        return await new Promise((resolve, reject) => {
+            const request = db.transaction(CNC_AUTOSAVE_STORE, 'readonly').objectStore(CNC_AUTOSAVE_STORE).get('latest');
+            request.onsuccess = () => resolve(request.result || null);
+            request.onerror = () => reject(request.error || new Error('Ошибка чтения автосохранения'));
+        });
+    } finally { db.close(); }
+}
+async function buildAutosaveGeometry() {
+    const target = getAssemblyExportTarget() || importedGroup || stellaMesh;
+    if (!target || !GLTFExporter) return null;
+    const exportRoot = new THREE.Group();
+    exportRoot.name = 'CNC_PRO_Autosave_Geometry';
+    const assembly = getAssemblyExportTarget();
+    if (assembly) exportRoot.add(assembly);
+    else exportRoot.add(target.clone(true));
+    textLineMeshes.forEach(item => {
+        if (item?.mesh) exportRoot.add(item.mesh.clone(true));
+    });
+    const exporter = new GLTFExporter();
+    return await new Promise((resolve, reject) => {
+        exporter.parse(exportRoot, resolve, reject, { binary: true, onlyVisible: true, trs: true });
+    });
+}
+function scheduleProjectAutosave() {
+    if (autosaveRestoring) return;
+    autosavePending = true;
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(runProjectAutosave, 2200);
+}
+async function runProjectAutosave() {
+    if (autosaveBusy || !autosavePending || autosaveRestoring) return;
+    autosaveBusy = true;
+    autosavePending = false;
+    try {
+        const geometry = await buildAutosaveGeometry();
+        const record = {
+            format: 'CNC-PRO-AUTOSAVE',
+            schemaVersion: 1,
+            savedAt: new Date().toISOString(),
+            cad: JSON.parse(JSON.stringify(captureProjectState())),
+            geometry: geometry ? geometry : null
+        };
+        await writeAutosave(record);
+        setStatus('Автосохранено · ' + new Date(record.savedAt).toLocaleTimeString());
+    } catch (error) {
+        console.error('CNC PRO autosave:', error);
+        setStatus('⚠️ Автосохранение не удалось: ' + (error?.message || error));
+    } finally {
+        autosaveBusy = false;
+        if (autosavePending) scheduleProjectAutosave();
+    }
+}
+async function restoreAutosavedProject() {
+    autosaveRestoring = true;
+    try {
+        const record = await readAutosave();
+        if (!record || record.format !== 'CNC-PRO-AUTOSAVE' || !record.cad) return false;
+        restoreProjectState(record.cad);
+        if (record.geometry && GLTFLoader) {
+            const loader = new GLTFLoader();
+            const gltf = await new Promise((resolve, reject) => {
+                loader.parse(record.geometry, '', resolve, reject);
+            });
+            removeCurrentModel();
+            importedGroup = gltf.scene;
+            scene.add(importedGroup);
+            stellaMesh = null;
+            importedGroup.traverse(child => {
+                if (child.isMesh && !stellaMesh) stellaMesh = child;
+            });
+            isImportedModel = !!stellaMesh;
+            updateProjectTree();
+            updatePriceDisplay();
+        } else if (isCustomProfile && (profilePointsFront.length >= 3 || profilePointsBack.length >= 3)) {
+            const front = profilePointsFront.length >= 3 ? profilePointsFront.map(p => ({x:p.x,y:p.y})) : null;
+            const back = profilePointsBack.length >= 3 ? profilePointsBack.map(p => ({x:p.x,y:p.y})) : null;
+            createStellaFromProfile(front || back, front ? back : null);
+        } else {
+            isImportedModel = false;
+            importedGroup = null;
+            createStella();
+        }
+        setStatus('✅ Автосохранённый проект восстановлен (' + new Date(record.savedAt).toLocaleString() + ')');
+        return true;
+    } catch (error) {
+        console.error('CNC PRO autosave restore:', error);
+        setStatus('⚠️ Не удалось восстановить автосохранение: ' + (error?.message || error));
+        return false;
+    } finally {
+        autosaveRestoring = false;
+    }
+}
+document.addEventListener('input', event => {
+    if (event.target.closest('#sidebar, #cnc-topbar')) scheduleProjectAutosave();
+}, true);
+document.addEventListener('change', event => {
+    if (event.target.closest('#sidebar, #cnc-topbar')) scheduleProjectAutosave();
+}, true);
+document.addEventListener('click', event => {
+    if (event.target.closest('#sidebar, #cnc-topbar, #canvas-container')) scheduleProjectAutosave();
+}, true);
+document.addEventListener('pointerup', event => {
+    if (event.target.closest('#draw-canvas, #profile-canvas, #canvas-container')) scheduleProjectAutosave();
+}, true);
+window.addEventListener('beforeunload', () => {
+    if (autosavePending) runProjectAutosave();
+});
+
 document.getElementById('btn-save-project').addEventListener('click', async () => {
     const target = getAssemblyExportTarget() || importedGroup || stellaMesh;
     if (!GLTFExporter) return setStatus('❌ GLTFExporter не загрузился — проектный контейнер недоступен');
@@ -12000,6 +12145,7 @@ animate();
 
 log('Приложение готово (v26, CAD foundation)');
 setStatus('✅ Готово к работе');
+restoreAutosavedProject().then(restored => { if (!restored) scheduleProjectAutosave(); });
 
 window.CNC = {
     get THREE() { return THREE; },
