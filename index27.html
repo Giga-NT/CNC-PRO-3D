@@ -9382,6 +9382,33 @@ function camEndBuildFacePerimeterProfile(bounds,work,axis,sign,profileId,width,f
   geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();geo.clearGroups();geo.addGroup(0,attr.count,0);
   const brush=createCutterBrush(geo,new THREE.Vector3(),new THREE.Vector3(1,1,1),0);geo.dispose();brush.updateMatrixWorld(true);return brush;
 }
+function camEndCombineCuttersForSingleBoolean(cutters){
+  if(!Array.isArray(cutters)||cutters.length<2)return cutters;
+  const started=performance.now();
+  let merged=null;
+  try{
+    // CAM End's base cutter and perimeter-profile cutter overlap by design.
+    // Union them first so the increasingly complex stone target is subtracted
+    // only once instead of rebuilding its BVH for every cutter.
+    merged=evaluator.evaluate(cutters[0],cutters[1],ADDITION);
+    if(!merged?.geometry?.getAttribute('position'))throw new Error('CSG union вернул пустую геометрию резцов.');
+    const raw=merged.geometry;
+    merged.geometry=normalizeForCSG(raw,0,true);
+    if(merged.geometry!==raw)raw.dispose();
+    merged.geometry.computeBoundingBox();
+    merged.geometry.computeBoundingSphere();
+    merged.material=cutters[0].material;
+    merged.updateMatrixWorld(true);
+    cutters.forEach(disposeCSGBrush);
+    log('[CAM END PERF] cutter union: '+(performance.now()-started).toFixed(1)+' ms; vertices='+(merged.geometry.getAttribute('position')?.count||0));
+    return [merged];
+  }catch(error){
+    if(merged)disposeCSGBrush(merged);
+    log('[CAM END PERF] cutter union fallback: '+error.message+'; выполняются отдельные вычитания.');
+    return cutters;
+  }
+}
+
 async function camEndApplyCut(){
   const status=document.getElementById('cam-end-path-status');
   if(!csgAvailable){status.textContent='CSG-модуль не загружен.';return;}
@@ -9392,7 +9419,7 @@ async function camEndApplyCut(){
   const diameter=readSlider('cam-end-diameter',6)*0.001;
   if(!(depth>0)||(axis!=='t'&&!(axis==='y'&&sign>0&&camEndIsArchModel()&&camEndArchMode==='curved')&&depth>=size[axis])){status.textContent='Глубина должна быть больше нуля и меньше толщины заготовки по выбранной оси.';return;}
   if(axis==='t'&&!camEndFaceFrame){status.textContent='Потеряна ориентация наклонной грани. Выбери её повторно.';return;}
-  if(axis==='y'&&sign>0&&camEndIsArchModel()&&camEndArchMode==='curved'){if(!camEndArchFrame){status.textContent='Потеряна аналитическая дуга. Выбери верх арки повторно.';return;}if(camEndArchFrame.minRadius>0&&depth>=camEndArchFrame.minRadius*.8){status.textContent='Глубина слишком велика для радиуса арки. Уменьши глубину, чтобы внутренний контур резца не схлопнулся.';return;}let range;try{range=camEndGetArchRange(camEndArchFrame);}catch(error){status.textContent=error.message;return;}const cutters=[];try{cutters.push(camEndBuildArchCutter(camEndArchFrame,range,depth));if(document.getElementById('cam-end-with-bevel').checked){const edgeSize=readSlider('cam-end-bevel-size',4)*.001;if(!(edgeSize>0)||edgeSize*1.05>=Math.min(size.x,size.z)){throw new Error('Размер профильной фаски слишком велик для ширины/глубины арки.');}cutters.push(camEndBuildArchPerimeterProfile(camEndArchFrame,range,document.getElementById('cam-end-profile')?.value||'chamfer',edgeSize));}}catch(error){cutters.forEach(disposeCSGBrush);status.textContent='Не удалось построить дуговой резец/фаску: '+error.message;log('[CAM END ARCH] '+(error.stack||error.message));return;}const cb=new THREE.Box3().setFromObject(cutters[0]),tb=new THREE.Box3().setFromObject(getActiveStellaMesh());if(!cb.intersectsBox(tb)){cutters.forEach(disposeCSGBrush);status.textContent='Дуговой резец не пересекает модель. Геометрия не изменена.';return;}const cutBtn=document.getElementById('cam-end-cut');cutBtn.disabled=true;status.textContent='Обрабатывается верхняя дуга арки'+(cutters.length>1?' с профильной фаской':'')+'…';try{const ok=await runCSG(cutters,'CAM — обработка дуги арки',()=>{camEndClearVisuals();camEndSelectedFace=null;camEndArchFrame=null;document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.remove('active-tool'));document.getElementById('cam-end-face-status').textContent='Дуга обработана. Можно выбрать следующую сторону.';status.textContent='Готово: дуговая поверхность обработана на глубину '+(depth*1000).toFixed(2)+' мм.';},SUBTRACTION,null,true);if(ok){const token=undoStack[undoStack.length-1]||assemblyUndoStack[assemblyUndoStack.length-1];if(token)camEndUndoTokens.push(token);}if(!ok)status.textContent='Boolean-операция не выполнена. Исходная геометрия сохранена.';}finally{cutBtn.disabled=false;}return;}
+  if(axis==='y'&&sign>0&&camEndIsArchModel()&&camEndArchMode==='curved'){if(!camEndArchFrame){status.textContent='Потеряна аналитическая дуга. Выбери верх арки повторно.';return;}if(camEndArchFrame.minRadius>0&&depth>=camEndArchFrame.minRadius*.8){status.textContent='Глубина слишком велика для радиуса арки. Уменьши глубину, чтобы внутренний контур резца не схлопнулся.';return;}let range;try{range=camEndGetArchRange(camEndArchFrame);}catch(error){status.textContent=error.message;return;}const cutters=[];try{cutters.push(camEndBuildArchCutter(camEndArchFrame,range,depth));if(document.getElementById('cam-end-with-bevel').checked){const edgeSize=readSlider('cam-end-bevel-size',4)*.001;if(!(edgeSize>0)||edgeSize*1.05>=Math.min(size.x,size.z)){throw new Error('Размер профильной фаски слишком велик для ширины/глубины арки.');}cutters.push(camEndBuildArchPerimeterProfile(camEndArchFrame,range,document.getElementById('cam-end-profile')?.value||'chamfer',edgeSize));}}catch(error){cutters.forEach(disposeCSGBrush);status.textContent='Не удалось построить дуговой резец/фаску: '+error.message;log('[CAM END ARCH] '+(error.stack||error.message));return;}const cb=new THREE.Box3().setFromObject(cutters[0]),tb=new THREE.Box3().setFromObject(getActiveStellaMesh());if(!cb.intersectsBox(tb)){cutters.forEach(disposeCSGBrush);status.textContent='Дуговой резец не пересекает модель. Геометрия не изменена.';return;}const cutBtn=document.getElementById('cam-end-cut');cutBtn.disabled=true;status.textContent='Обрабатывается верхняя дуга арки'+(cutters.length>1?' с профильной фаской':'')+'…';try{const ok=await runCSG(camEndCombineCuttersForSingleBoolean(cutters),'CAM — обработка дуги арки',()=>{camEndClearVisuals();camEndSelectedFace=null;camEndArchFrame=null;document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.remove('active-tool'));document.getElementById('cam-end-face-status').textContent='Дуга обработана. Можно выбрать следующую сторону.';status.textContent='Готово: дуговая поверхность обработана на глубину '+(depth*1000).toFixed(2)+' мм.';},SUBTRACTION,null,true);if(ok){const token=undoStack[undoStack.length-1]||assemblyUndoStack[assemblyUndoStack.length-1];if(token)camEndUndoTokens.push(token);}if(!ok)status.textContent='Boolean-операция не выполнена. Исходная геометрия сохранена.';}finally{cutBtn.disabled=false;}return;}
   let work;try{work=camEndGetWorkArea(axis,b,camEndFaceFrame?.contour);}catch(error){status.textContent=error.message;return;}
   let cutter,faceContour=null,contourSource='mesh-boundary';
   let selected;
@@ -9448,7 +9475,7 @@ async function camEndApplyCut(){
   const button=document.getElementById('cam-end-cut');button.disabled=true;
   status.textContent='Снимается слой с '+(camEndFaceNames[camEndSelectedFace]||'наклонной боковой грани')+(cutters.length>1?' вместе с профилем четырёх кромок…':'…');
   try{
-    const ok=await runCSG(cutters,'CAM — плоскость и кромки',count=>{
+    const ok=await runCSG(camEndCombineCuttersForSingleBoolean(cutters),'CAM — плоскость и кромки',count=>{
       camEndClearVisuals();camEndSelectedFace=null;
       document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.remove('active-tool'));
       document.getElementById('cam-end-face-status').textContent='Торец обработан. Выбери следующий торец или экспортируй модель.';
