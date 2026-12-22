@@ -8961,21 +8961,13 @@ function camEndSelectFace(id){
     document.getElementById('cam-end-face-status').textContent='На этой стороне не найдена однозначная плоская обрабатываемая поверхность. Выбери другую сторону.';
     return;
   }
+  const uAxis=new THREE.Vector3(),vAxis=new THREE.Vector3(),normalAxis=new THREE.Vector3();
+  uAxis[u]=1;vAxis[v]=1;normalAxis.crossVectors(uAxis,vAxis).normalize();
+  geometry.applyMatrix4(new THREE.Matrix4().makeBasis(uAxis,vAxis,normalAxis));
   const material=new THREE.MeshBasicMaterial({color:0xffa500,transparent:true,opacity:0.42,depthTest:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2});
   camEndFaceOverlay=new THREE.Mesh(geometry,material);
-  if(!contourMatched){
-    if(axis==='x')camEndFaceOverlay.rotation.y=sign*Math.PI/2;
-    else if(axis==='y')camEndFaceOverlay.rotation.x=-sign*Math.PI/2;
-  }
-  if(contourMatched){
-    // Analytic contour coordinates already include geometryOffset and are in
-    // getActiveStellaMesh()-local space. Do not add the bounding-box center a second time.
-    camEndFaceOverlay.position.set(0,0,0);
-    camEndFaceOverlay.position[axis]=sign>0?b.max[axis]+0.00015:b.min[axis]-0.00015;
-  }else{
-    camEndFaceOverlay.position.copy(center);
-    camEndFaceOverlay.position[axis]=sign>0?b.max[axis]+0.00015:b.min[axis]-0.00015;
-  }
+  camEndFaceOverlay.position.set(0,0,0);
+  camEndFaceOverlay.position[axis]=sign>0?b.max[axis]+0.00015:b.min[axis]-0.00015;
   camEndFaceOverlay.renderOrder=20;getActiveStellaMesh().add(camEndFaceOverlay);
   document.getElementById('cam-end-face-status').textContent='Выбрана поверхность: '+camEndFaceNames[id]+'. '+(contourMatched?'Подсветка повторяет фактический контур модели.':'Контур построен по фактической границе поверхности.');
   document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.toggle('active-tool',btn.dataset.camEnd===id));
