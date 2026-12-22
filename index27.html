@@ -2579,9 +2579,12 @@ function createCutterBrush(geometry, position, scale, rotationZ, rotationY = 0, 
         selectedAssemblyTarget !== stellaMesh && !(selectedItem && selectedItem.isPrimary);
 
     if (!isImportedTarget) {
-        geometry = normalizeForCSG(geometry, 2);
+        // A cutter must use one dedicated, untextured material slot.
+        // Reusing the target's three material slots lets CSG carry textured
+        // cutter groups into the result, especially on repeated cuts.
+        geometry = normalizeForCSG(geometry, 0);
         const brush = new Brush(geometry);
-        brush.material = getCSGMaterials();
+        brush.material = [csgCutterMaterial];
         brush.scale.copy(scale);
         // Primary CAD cutters now use the same world-frame placement as the
         // target brush. Local contour coordinates are transformed exactly once.
