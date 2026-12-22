@@ -8981,7 +8981,7 @@ function camEndSelectFace(id){
   const mesh=getActiveStellaMesh();
   if(!mesh){status.textContent='Сначала выбери стелу в списке моделей.';log('[CAM END] Выбор '+id+' отменён: активная стела не найдена.');return;}
   const b=camEndGetBounds(); if(!b){status.textContent='Не удалось определить габариты выбранной стелы.';return;}
-  camEndClearVisuals(); camEndSelectedFace=null;camEndFaceFrame=null;
+  camEndClearVisuals(); camEndSelectedFace=null;if(id[0]!=='t')camEndFaceFrame=null;
   camEndUpdateAreaControls();
   const axis=id[0], sign=id[1]==='+'?1:-1;
   const u=axis==='x'?'y':'x', v=axis==='z'?'y':'z';
@@ -9004,7 +9004,7 @@ function camEndSelectFace(id){
     return;
   }
   if(!geometry){
-    status.textContent='На стороне '+camEndFaceNames[id]+' не найдена однозначная плоская поверхность. Проверь выбранную сторону.';
+    status.textContent='На стороне '+(camEndFaceNames[id]||'наклонная грань')+' не найдена однозначная плоская поверхность. Проверь выбранную сторону.';
     log('[CAM END] Поверхность '+id+' не выбрана: источник контура '+contourSource+'.');
     return;
   }
