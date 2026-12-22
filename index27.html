@@ -3281,8 +3281,18 @@ function createStella() {
         newStella.position.copy(old.position); newStella.rotation.copy(old.rotation); newStella.scale.copy(old.scale);
         replaceObjectPreservingParent(old, newStella);
         if (old.geometry) old.geometry.dispose();
-        if (editingItem) editingItem.root = newStella;
-        else stellaMesh = newStella;
+        if (editingItem) {
+            editingItem.root = newStella;
+        } else {
+            stellaMesh = newStella;
+            // Keep the primary assembly record attached to the replacement mesh.
+            // CAM resolves its active stock through assemblyItems; leaving the
+            // old root here makes getActiveStellaMesh() return null after a
+            // native shape change (for example flat -> trapezoid).
+            const primaryItem = assemblyItems.find(item => item.isPrimary && item.root === old)
+                || assemblyItems.find(item => item.isPrimary);
+            if (primaryItem) primaryItem.root = newStella;
+        }
         selectedAssemblyTarget = newStella; syncTransformControlTarget(newStella); renderAssemblyList();
     } else if (creatingAdditionalStella) {
         geometry.computeBoundingBox();
