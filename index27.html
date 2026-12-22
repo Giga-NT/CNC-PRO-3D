@@ -8843,7 +8843,7 @@ document.getElementById('chk-raycast').addEventListener('change', e => {
    ============================================================ */
 const camZoneState = { mode:'disabled', faces:new Set(), history:[], overlay:null, drawing:false, points:[], pointerId:null, controlsWasEnabled:true };
 
-let camEndSelectedFace=null, camEndFaceOverlay=null, camEndPathObject=null, camEndFacePickMode=false;
+let camEndSelectedFace=null, camEndFaceOverlay=null, camEndPathObject=null, camEndFacePickMode=false, camEndFaceFrame=null;
 const camEndUndoTokens=[], camEdgeUndoTokens=[];
 function camProfileUndo(tokens,statusId,label){
   const status=document.getElementById(statusId), latest=tokens[tokens.length-1];
@@ -8878,6 +8878,26 @@ const camEndFaceNames={'x-':'−X · левый торец','x+':'+X · прав
 function camEndClearVisuals(){
   if(camEndFaceOverlay){camEndFaceOverlay.parent?.remove(camEndFaceOverlay);camEndFaceOverlay.geometry.dispose();camEndFaceOverlay.material.dispose();camEndFaceOverlay=null;}
   if(camEndPathObject){camEndPathObject.parent?.remove(camEndPathObject);camEndPathObject.geometry.dispose();camEndPathObject.material.dispose();camEndPathObject=null;}
+}
+function camEndBuildArbitraryFaceFrame(hit,mesh){
+ const geometry=mesh?.geometry,pos=geometry?.getAttribute('position');if(!pos||!hit?.face||!hit.point)throw new Error('Нет данных выбранной плоской грани.');
+ mesh.updateMatrixWorld(true);const origin=mesh.worldToLocal(hit.point.clone()),normal=hit.face.normal.clone().normalize();
+ const ref=Math.abs(normal.z)<0.85?new THREE.Vector3(0,0,1):new THREE.Vector3(0,1,0),u=new THREE.Vector3().crossVectors(ref,normal).normalize(),v=new THREE.Vector3().crossVectors(normal,u).normalize();
+ const index=geometry.index,triCount=Math.floor((index?index.count:pos.count)/3);geometry.computeBoundingBox();const tol=Math.max(2e-6,geometry.boundingBox.getSize(new THREE.Vector3()).length()*2e-5);
+ const pointAt=i=>new THREE.Vector3().fromBufferAttribute(pos,i),keyOf=p=>[p.x,p.y,p.z].map(n=>Math.round(n/1e-6)).join(','),edges=new Map();let matched=0;
+ for(let t=0;t<triCount;t++){const ids=index?[index.getX(t*3),index.getX(t*3+1),index.getX(t*3+2)]:[t*3,t*3+1,t*3+2],p=ids.map(pointAt);
+  if(p.some(q=>Math.abs(q.clone().sub(origin).dot(normal))>tol))continue;const tn=new THREE.Vector3().crossVectors(p[1].clone().sub(p[0]),p[2].clone().sub(p[0]));
+  if(tn.lengthSq()<1e-18||Math.abs(tn.normalize().dot(normal))<0.9995)continue;matched++;
+  for(let e=0;e<3;e++){const a=p[e],b=p[(e+1)%3],ka=keyOf(a),kb=keyOf(b),key=ka<kb?ka+'|'+kb:kb+'|'+ka;if(!edges.has(key))edges.set(key,{a:ka,b:kb,pa:a.clone(),pb:b.clone(),count:0});edges.get(key).count++;}
+ }
+ const boundary=[...edges.values()].filter(e=>e.count===1),adj=new Map();boundary.forEach((e,i)=>{if(!adj.has(e.a))adj.set(e.a,[]);if(!adj.has(e.b))adj.set(e.b,[]);adj.get(e.a).push(i);adj.get(e.b).push(i);});
+ if(!matched||!boundary.length||[...adj.values()].some(a=>a.length!==2))throw new Error('Не удалось выделить замкнутый контур выбранной плоской грани. Возможно, грань содержит отверстия или несвязанные участки.');
+ const used=new Set(),loops=[];for(let seed=0;seed<boundary.length;seed++){if(used.has(seed))continue;const start=boundary[seed].a;let key=start,prev=-1,loop=[],guard=0;
+  while(guard++<=boundary.length+1){const choices=(adj.get(key)||[]).filter(id=>id!==prev&&!used.has(id));if(!choices.length)break;const id=choices[0],edge=boundary[id],p=edge.a===key?edge.pa:edge.pb,d=p.clone().sub(origin);loop.push({x:d.dot(u),y:d.dot(v)});key=edge.a===key?edge.b:edge.a;prev=id;if(key===start)break;}
+  if(key===start&&loop.length>=3)loops.push(cleanClosedPath(loop,1e-7));
+ }
+ const valid=loops.filter(a=>a.length>=3&&Math.abs(contourSignedArea(a))>1e-10);if(valid.length!==1)throw new Error(valid.length>1?'На грани найдены отдельные контуры/отверстия. Резание остановлено.':'Контур грани не замкнут.');
+ return {origin,u,v,normal,contour:valid[0],source:'наклонная грань сетки'};
 }
 function camEndGetBounds(){
   if(!getActiveStellaMesh())return null;
@@ -8935,6 +8955,7 @@ function camEndGetMeshPlanarFaceContour(axis,sign,bounds){
   return valid[0];
 }
 function camEndGetSelectedFaceContour(axis,sign,bounds,work){
+  if(axis==='t'&&camEndFaceFrame)return {contour:camEndFaceFrame.contour,source:camEndFaceFrame.source};
   if(axis==='z'){
     const analytic=camEndGetScaledAnalyticContour(axis,sign,work);
     if(analytic.contour&&analytic.contour.length>=3)return {contour:analytic.contour,source:'CAD-контур'};
@@ -8960,13 +8981,13 @@ function camEndSelectFace(id){
   const mesh=getActiveStellaMesh();
   if(!mesh){status.textContent='Сначала выбери стелу в списке моделей.';log('[CAM END] Выбор '+id+' отменён: активная стела не найдена.');return;}
   const b=camEndGetBounds(); if(!b){status.textContent='Не удалось определить габариты выбранной стелы.';return;}
-  camEndClearVisuals(); camEndSelectedFace=null;
+  camEndClearVisuals(); camEndSelectedFace=null;camEndFaceFrame=null;
   camEndUpdateAreaControls();
   const axis=id[0], sign=id[1]==='+'?1:-1;
   const u=axis==='x'?'y':'x', v=axis==='z'?'y':'z';
   let geometry=null,contourMatched=false,contourSource='не определён';
   try{
-    const work=camEndGetWorkRect(b,axis);
+    const work=axis==='t'?{u:'x',v:'y'}:camEndGetWorkRect(b,axis);
     const selected=camEndGetSelectedFaceContour(axis,sign,b,work);
     contourSource=selected.source;
     if(selected.contour&&selected.contour.length>=3){
@@ -8987,13 +9008,11 @@ function camEndSelectFace(id){
     log('[CAM END] Поверхность '+id+' не выбрана: источник контура '+contourSource+'.');
     return;
   }
-  const uAxis=new THREE.Vector3(),vAxis=new THREE.Vector3(),normalAxis=new THREE.Vector3();
-  uAxis[u]=1;vAxis[v]=1;normalAxis.crossVectors(uAxis,vAxis).normalize();
-  geometry.applyMatrix4(new THREE.Matrix4().makeBasis(uAxis,vAxis,normalAxis));
+  const uAxis=axis==='t'?camEndFaceFrame.u.clone():new THREE.Vector3(),vAxis=axis==='t'?camEndFaceFrame.v.clone():new THREE.Vector3(),normalAxis=axis==='t'?camEndFaceFrame.normal.clone():new THREE.Vector3();
+  if(axis!=='t'){uAxis[u]=1;vAxis[v]=1;normalAxis.crossVectors(uAxis,vAxis).normalize();}geometry.applyMatrix4(new THREE.Matrix4().makeBasis(uAxis,vAxis,normalAxis));
   const material=new THREE.MeshBasicMaterial({color:0xffa500,transparent:true,opacity:0.42,depthTest:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2});
   camEndFaceOverlay=new THREE.Mesh(geometry,material);
-  camEndFaceOverlay.position.set(0,0,0);
-  camEndFaceOverlay.position[axis]=sign>0?b.max[axis]+0.00015:b.min[axis]-0.00015;
+  if(axis==='t')camEndFaceOverlay.position.copy(camEndFaceFrame.origin.clone().addScaledVector(camEndFaceFrame.normal,0.00015));else{camEndFaceOverlay.position.set(0,0,0);camEndFaceOverlay.position[axis]=sign>0?b.max[axis]+0.00015:b.min[axis]-0.00015;}
   camEndFaceOverlay.renderOrder=20;mesh.add(camEndFaceOverlay);
   camEndSelectedFace=id;
   status.textContent='Выбрана поверхность: '+camEndFaceNames[id]+'. Подсветка повторяет фактический контур модели ('+contourSource+').';
@@ -9018,16 +9037,10 @@ function camEndPickSurfaceAtEvent(event){
     log('[CAM END PICK] Луч не пересёк геометрию активной стелы.');
     return;
   }
-  const normal=hit.face.normal.clone().normalize();
-  const axis=['x','y','z'].sort((a,b)=>Math.abs(normal[b])-Math.abs(normal[a]))[0];
-  if(Math.abs(normal[axis])<0.999){
-    document.getElementById('cam-end-face-status').textContent='Найдена наклонная боковая грань. Сейчас CAM «Плоскости и торцы» поддерживает только грани, параллельные X, Y или Z; обработка наклонной стороны требует отдельной ориентации резца.';
-    log('[CAM END PICK] Наклонная грань отклонена; normal='+JSON.stringify(normal.toArray())+'.');
-    return;
-  }
-  const id=axis+(normal[axis]>=0?'+':'-');
-  log('[CAM END PICK] Щелчок по грани; face='+id+'; normal='+JSON.stringify(normal.toArray())+'.');
-  camEndSelectFace(id);
+  const normal=hit.face.normal.clone().normalize(),axis=['x','y','z'].sort((a,b)=>Math.abs(normal[b])-Math.abs(normal[a]))[0];
+  if(Math.abs(normal[axis])<0.999){try{camEndFaceFrame=camEndBuildArbitraryFaceFrame(hit,mesh);}catch(error){document.getElementById('cam-end-face-status').textContent=error.message;log('[CAM END PICK] Наклонная грань не выбрана: '+error.message);return;}
+   log('[CAM END PICK] Выбрана наклонная грань; normal='+JSON.stringify(normal.toArray())+'; contourPoints='+camEndFaceFrame.contour.length+'.');camEndSelectFace('t+');return;}
+  const id=axis+(normal[axis]>=0?'+':'-');log('[CAM END PICK] Щелчок по грани; face='+id+'; normal='+JSON.stringify(normal.toArray())+'.');camEndSelectFace(id);
 }
 document.getElementById('cam-end-pick-face').addEventListener('click',()=>camEndSetFacePickMode(!camEndFacePickMode));
 renderer.domElement.addEventListener('pointerdown',camEndPickSurfaceAtEvent,true);
@@ -9058,7 +9071,7 @@ function camEndBuildPath(){
   const overlap=readSlider('cam-end-overlap',40)/100;
   const pitch=Math.max(diameter*(1-overlap),0.0001);
   const coords=[];
-  let work;try{work=camEndGetWorkRect(b,axis);}catch(error){status.textContent=error.message;return;}
+  let work;try{work=axis==='t'?{u:'x',v:'y'}:camEndGetWorkRect(b,axis);}catch(error){status.textContent=error.message;return;}
   const {u,v,u0,u1,v0,v1}=work;
   let selected;
   try{selected=camEndGetSelectedFaceContour(axis,sign,b,work);}catch(error){status.textContent=error.message;return;}
@@ -9069,9 +9082,8 @@ function camEndBuildPath(){
   const n=Math.max(1,Math.ceil((scanMax-scanMin)/pitch));
   const plane=sign>0?b.max[axis]+0.00008:b.min[axis]-0.00008;
   const addSegment=(a,z,vv)=>{
-    const p1={x:0,y:0,z:0},p2={x:0,y:0,z:0};
-    p1[axis]=plane;p2[axis]=plane;p1[u]=a;p2[u]=z;p1[v]=vv;p2[v]=vv;
-    coords.push(p1.x,p1.y,p1.z,p2.x,p2.y,p2.z);
+    if(axis==='t'){const p1=camEndFaceFrame.origin.clone().addScaledVector(camEndFaceFrame.u,a).addScaledVector(camEndFaceFrame.v,vv).addScaledVector(camEndFaceFrame.normal,0.00008),p2=camEndFaceFrame.origin.clone().addScaledVector(camEndFaceFrame.u,z).addScaledVector(camEndFaceFrame.v,vv).addScaledVector(camEndFaceFrame.normal,0.00008);coords.push(...p1.toArray(),...p2.toArray());return;}
+    const p1={x:0,y:0,z:0},p2={x:0,y:0,z:0};p1[axis]=plane;p2[axis]=plane;p1[u]=a;p2[u]=z;p1[v]=vv;p2[v]=vv;coords.push(p1.x,p1.y,p1.z,p2.x,p2.y,p2.z);
   };
   for(let i=0;i<=n;i++){
     const vv=scanMin+(scanMax-scanMin)*i/n,hits=[];
@@ -9194,8 +9206,9 @@ async function camEndApplyCut(){
   const axis=camEndSelectedFace[0], sign=camEndSelectedFace[1]==='+'?1:-1;
   const depth=readSlider('cam-end-depth',1)*0.001;
   const diameter=readSlider('cam-end-diameter',6)*0.001;
-  if(!(depth>0)||depth>=size[axis]){status.textContent='Глубина должна быть больше нуля и меньше толщины заготовки по выбранной оси.';return;}
-  let work;try{work=camEndGetWorkRect(b,axis);}catch(error){status.textContent=error.message;return;}
+  if(!(depth>0)||(axis!=='t'&&depth>=size[axis])){status.textContent='Глубина должна быть больше нуля и меньше толщины заготовки по выбранной оси.';return;}
+  if(axis==='t'&&!camEndFaceFrame){status.textContent='Потеряна ориентация наклонной грани. Выбери её повторно.';return;}
+  let work;try{work=axis==='t'?{u:'x',v:'y'}:camEndGetWorkRect(b,axis);}catch(error){status.textContent=error.message;return;}
   let cutter,faceContour=null,contourSource='mesh-boundary';
   let selected;
   try{selected=camEndGetSelectedFaceContour(axis,sign,b,work);faceContour=selected.contour;contourSource=selected.source;}
@@ -9210,13 +9223,10 @@ async function camEndApplyCut(){
   for(let i=1;i<faceContour.length;i++)shape.lineTo(faceContour[i].x-cx,faceContour[i].y-cy);
   shape.closePath();
   const geometry=new THREE.ExtrudeGeometry(shape,{steps:1,depth:depth+0.0004,bevelEnabled:false,curveSegments:12});
-  const uAxis=new THREE.Vector3(),vAxis=new THREE.Vector3(),depthAxis=new THREE.Vector3();
-  uAxis[work.u]=1;vAxis[work.v]=1;depthAxis[axis]=sign>0?-1:1;
-  const basis=new THREE.Matrix4().makeBasis(uAxis,vAxis,depthAxis);
-  geometry.applyMatrix4(basis);
-  const position=new THREE.Vector3();
-  position[work.u]=cx;position[work.v]=cy;
-  position[axis]=sign>0?b.max[axis]-depth-0.0002:b.min[axis]-0.0002;
+  const uAxis=axis==='t'?camEndFaceFrame.u.clone():new THREE.Vector3(),vAxis=axis==='t'?camEndFaceFrame.v.clone():new THREE.Vector3(),depthAxis=axis==='t'?camEndFaceFrame.normal.clone().negate():new THREE.Vector3();
+  if(axis!=='t'){uAxis[work.u]=1;vAxis[work.v]=1;depthAxis[axis]=sign>0?-1:1;}const basis=new THREE.Matrix4().makeBasis(uAxis,vAxis,depthAxis);geometry.applyMatrix4(basis);
+  const position=axis==='t'?camEndFaceFrame.origin.clone().addScaledVector(camEndFaceFrame.normal,0.0002):new THREE.Vector3();
+  if(axis==='t')position.addScaledVector(camEndFaceFrame.u,cx).addScaledVector(camEndFaceFrame.v,cy);else{position[work.u]=cx;position[work.v]=cy;position[axis]=sign>0?b.max[axis]-depth-0.0002:b.min[axis]-0.0002;}
   geometry.translate(position.x,position.y,position.z);
   if(basis.determinant()<0){
     const idx=geometry.getIndex();
@@ -9244,7 +9254,7 @@ async function camEndApplyCut(){
     return;
   }
   const cutters=[cutter];
-  if(document.getElementById('cam-end-with-bevel').checked){
+  if(document.getElementById('cam-end-with-bevel').checked&&axis!=='t'){
     const edgeSize=readSlider('cam-end-bevel-size',4)*0.001;
     if(!(edgeSize>0)||edgeSize*1.05>=Math.min(size.x,size.y,size.z)){disposeCSGBrush(cutter);status.textContent='Размер профиля кромки слишком велик для заготовки.';return;}
     try{const profile=document.getElementById('cam-end-profile')?.value||'chamfer';cutters.push(camEndBuildFacePerimeterProfile(b,work,axis,sign,profile,edgeSize));}
