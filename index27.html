@@ -2570,8 +2570,8 @@ function applyActiveTargetTransform(object, localPosition, localEuler) {
 }
 
 function createCutterBrush(geometry, position, scale, rotationZ, rotationY = 0, rotationX = 0) {
-    // Keep the primary CAD material slots, but place cutters in the selected
-    // target's world frame so target and cutter always share one CSG space.
+    // Place cutters in the selected target's world frame; primary cutters
+    // use a dedicated untextured material so new cut faces cannot inherit stone UVs.
     const selectedItem = selectedAssemblyTarget
         ? assemblyItems.find(item => item.root === selectedAssemblyTarget)
         : null;
