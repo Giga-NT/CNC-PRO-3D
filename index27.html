@@ -8880,24 +8880,76 @@ function camEndClearVisuals(){
   if(camEndPathObject){camEndPathObject.parent?.remove(camEndPathObject);camEndPathObject.geometry.dispose();camEndPathObject.material.dispose();camEndPathObject=null;}
 }
 function camEndBuildArbitraryFaceFrame(hit,mesh){
- const geometry=mesh?.geometry,pos=geometry?.getAttribute('position');if(!pos||!hit?.face||!hit.point)throw new Error('Нет данных выбранной плоской грани.');
- mesh.updateMatrixWorld(true);const origin=mesh.worldToLocal(hit.point.clone()),normal=hit.face.normal.clone().normalize();
+ const geometry=mesh?.geometry,pos=geometry?.getAttribute('position');
+ if(!pos||!hit?.face||!hit.point)throw new Error('Нет данных выбранной плоской грани.');
+ mesh.updateMatrixWorld(true);
+ const originHit=mesh.worldToLocal(hit.point.clone());
+ const normal=hit.face.normal.clone().normalize();
+ const analytic=mesh.userData?.cadAnalytic;
+ // Native extruded CAD profiles provide an exact side-face definition.
+ // Use the source profile segment and extrusion limits instead of rebuilding
+ // the same rectangular face from disconnected, non-indexed triangles.
+ if(analytic?.schema==='cnc-analytic-edge-v1'&&Array.isArray(analytic.segments)&&Number.isFinite(analytic.zMin)&&Number.isFinite(analytic.zMax)){
+  const scale=geometry.boundingBox?.getSize(new THREE.Vector3()).length()||1;
+  const tolerance=Math.max(2e-5,scale*1e-4);
+  const candidates=[];
+  for(const segment of analytic.segments){
+   const type=String(segment.type||segment.curve?.type||segment.curve?.constructor?.name||'');
+   if(type!=='LineCurve'&&type!=='LineCurve3')continue;
+   const a=segment.pointAt(0),b=segment.pointAt(1),tangent=segment.tangentAt(0.5).clone().normalize();
+   const dx=b.x-a.x,dy=b.y-a.y,lenSq=dx*dx+dy*dy;
+   if(lenSq<1e-12)continue;
+   const t=((originHit.x-a.x)*dx+(originHit.y-a.y)*dy)/lenSq;
+   const closestX=a.x+dx*t,closestY=a.y+dy*t;
+   const distance=Math.hypot(originHit.x-closestX,originHit.y-closestY);
+   const outward=new THREE.Vector3(-tangent.y,tangent.x,0).normalize();
+   if(t>=-1e-4&&t<=1.0001&&distance<=tolerance&&Math.abs(originHit.z-Math.max(analytic.zMin,Math.min(analytic.zMax,originHit.z)))<=tolerance&&outward.dot(normal)>0.98){
+    candidates.push({segment,a,b,tangent,outward,length:Math.sqrt(lenSq)});
+   }
+  }
+  if(candidates.length===1){
+   const candidate=candidates[0],u=candidate.tangent.clone().negate(),v=new THREE.Vector3(0,0,1);
+   const faceOrigin=candidate.b.clone();faceOrigin.z=analytic.zMin;
+   const frameNormal=new THREE.Vector3().crossVectors(u,v).normalize();
+   const depth=analytic.zMax-analytic.zMin;
+   if(depth<=1e-8)throw new Error('Некорректная глубина аналитического профиля CAD.');
+   const contour=[{x:0,y:0},{x:candidate.length,y:0},{x:candidate.length,y:depth},{x:0,y:depth}];
+   log('[CAM END CAD FACE] segment='+candidate.segment.id+'; lengthMm='+(candidate.length*1000).toFixed(3)+'; depthMm='+(depth*1000).toFixed(3)+'; normal='+JSON.stringify(frameNormal.toArray()));
+   return {origin:faceOrigin,u,v,normal:frameNormal,contour,source:'аналитический CAD-сегмент'};
+  }
+  if(candidates.length>1)throw new Error('Аналитический профиль CAD содержит несколько совпадающих наклонных сегментов. Выбери середину нужной грани.');
+ }
+ // Fallback for meshes without a native analytic extrusion profile.
  const ref=Math.abs(normal.z)<0.85?new THREE.Vector3(0,0,1):new THREE.Vector3(0,1,0),u=new THREE.Vector3().crossVectors(ref,normal).normalize(),v=new THREE.Vector3().crossVectors(normal,u).normalize();
- const index=geometry.index,triCount=Math.floor((index?index.count:pos.count)/3);geometry.computeBoundingBox();const tol=Math.max(2e-6,geometry.boundingBox.getSize(new THREE.Vector3()).length()*2e-5);
+ geometry.computeBoundingBox();
+ const tol=Math.max(2e-6,geometry.boundingBox.getSize(new THREE.Vector3()).length()*2e-5);
+ const index=geometry.index,triCount=Math.floor((index?index.count:pos.count)/3);
  const pointAt=i=>new THREE.Vector3().fromBufferAttribute(pos,i),keyOf=p=>[p.x,p.y,p.z].map(n=>Math.round(n/1e-6)).join(','),edges=new Map();let matched=0;
- for(let t=0;t<triCount;t++){const ids=index?[index.getX(t*3),index.getX(t*3+1),index.getX(t*3+2)]:[t*3,t*3+1,t*3+2],p=ids.map(pointAt);
-  if(p.some(q=>Math.abs(q.clone().sub(origin).dot(normal))>tol))continue;const tn=new THREE.Vector3().crossVectors(p[1].clone().sub(p[0]),p[2].clone().sub(p[0]));
-  if(tn.lengthSq()<1e-18||Math.abs(tn.normalize().dot(normal))<0.9995)continue;matched++;
+ for(let t=0;t<triCount;t++){
+  const ids=index?[index.getX(t*3),index.getX(t*3+1),index.getX(t*3+2)]:[t*3,t*3+1,t*3+2],p=ids.map(pointAt);
+  if(p.some(q=>Math.abs(q.clone().sub(originHit).dot(normal))>tol))continue;
+  const tn=new THREE.Vector3().crossVectors(p[1].clone().sub(p[0]),p[2].clone().sub(p[0]));
+  if(tn.lengthSq()<1e-18||Math.abs(tn.normalize().dot(normal))<0.9995)continue;
+  matched++;
   for(let e=0;e<3;e++){const a=p[e],b=p[(e+1)%3],ka=keyOf(a),kb=keyOf(b),key=ka<kb?ka+'|'+kb:kb+'|'+ka;if(!edges.has(key))edges.set(key,{a:ka,b:kb,pa:a.clone(),pb:b.clone(),count:0});edges.get(key).count++;}
  }
- const boundary=[...edges.values()].filter(e=>e.count===1),adj=new Map();boundary.forEach((e,i)=>{if(!adj.has(e.a))adj.set(e.a,[]);if(!adj.has(e.b))adj.set(e.b,[]);adj.get(e.a).push(i);adj.get(e.b).push(i);});
+ const boundary=[...edges.values()].filter(e=>e.count===1),adj=new Map();
+ boundary.forEach((e,i)=>{if(!adj.has(e.a))adj.set(e.a,[]);if(!adj.has(e.b))adj.set(e.b,[]);adj.get(e.a).push(i);adj.get(e.b).push(i);});
  if(!matched||!boundary.length||[...adj.values()].some(a=>a.length!==2))throw new Error('Не удалось выделить замкнутый контур выбранной плоской грани. Возможно, грань содержит отверстия или несвязанные участки.');
- const used=new Set(),loops=[];for(let seed=0;seed<boundary.length;seed++){if(used.has(seed))continue;const start=boundary[seed].a;let key=start,prev=-1,loop=[],guard=0;
-  while(guard++<=boundary.length+1){const choices=(adj.get(key)||[]).filter(id=>id!==prev&&!used.has(id));if(!choices.length)break;const id=choices[0],edge=boundary[id],p=edge.a===key?edge.pa:edge.pb,d=p.clone().sub(origin);loop.push({x:d.dot(u),y:d.dot(v)});key=edge.a===key?edge.b:edge.a;prev=id;if(key===start)break;}
+ const used=new Set(),loops=[];
+ for(let seed=0;seed<boundary.length;seed++){
+  if(used.has(seed))continue;
+  const start=boundary[seed].a;let key=start,prev=-1,loop=[],guard=0;
+  while(guard++<=boundary.length+1){
+   const choices=(adj.get(key)||[]).filter(id=>id!==prev&&!used.has(id));if(!choices.length)break;
+   const id=choices[0],edge=boundary[id],p=edge.a===key?edge.pa:edge.pb,d=p.clone().sub(originHit);
+   loop.push({x:d.dot(u),y:d.dot(v)});used.add(id);key=edge.a===key?edge.b:edge.a;prev=id;if(key===start)break;
+  }
   if(key===start&&loop.length>=3)loops.push(cleanClosedPath(loop,1e-7));
  }
- const valid=loops.filter(a=>a.length>=3&&Math.abs(contourSignedArea(a))>1e-10);if(valid.length!==1)throw new Error(valid.length>1?'На грани найдены отдельные контуры/отверстия. Резание остановлено.':'Контур грани не замкнут.');
- return {origin,u,v,normal,contour:valid[0],source:'наклонная грань сетки'};
+ const valid=loops.filter(a=>a.length>=3&&Math.abs(contourSignedArea(a))>1e-10);
+ if(valid.length!==1)throw new Error(valid.length>1?'На грани найдены отдельные контуры/отверстия. Резание остановлено.':'Контур грани не замкнут.');
+ return {origin:originHit,u,v,normal,contour:valid[0],source:'наклонная грань сетки'};
 }
 function camEndGetBounds(){
   if(!getActiveStellaMesh())return null;
