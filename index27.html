@@ -8873,6 +8873,68 @@ function camEndGetBounds(){
   getActiveStellaMesh().geometry.computeBoundingBox();
   return getActiveStellaMesh().geometry.boundingBox.clone();
 }
+
+function camEndGetMeshPlanarFaceContour(axis,sign,bounds){
+  const mesh=getActiveStellaMesh(),geometry=mesh?.geometry,pos=geometry?.getAttribute('position');
+  if(!pos||!bounds)return null;
+  const index=geometry.index,triCount=Math.floor((index?index.count:pos.count)/3);
+  const plane=sign>0?bounds.max[axis]:bounds.min[axis];
+  const span=bounds.max[axis]-bounds.min[axis],tol=Math.max(0.00002,span*0.00002);
+  const axes={x:['y','z'],y:['x','z'],z:['x','y']},[u,v]=axes[axis];
+  const pointAt=i=>new THREE.Vector3().fromBufferAttribute(pos,i);
+  const keyOf=p=>[p.x,p.y,p.z].map(n=>Math.round(n/1e-6)).join(',');
+  const edges=new Map();
+  for(let t=0;t<triCount;t++){
+    const ids=index?[index.getX(t*3),index.getX(t*3+1),index.getX(t*3+2)]:[t*3,t*3+1,t*3+2];
+    const p=ids.map(pointAt);
+    if(p.some(q=>Math.abs(q[axis]-plane)>tol))continue;
+    const normal=new THREE.Vector3().crossVectors(p[1].clone().sub(p[0]),p[2].clone().sub(p[0]));
+    if(normal.lengthSq()<1e-18)continue;
+    normal.normalize();
+    if(Math.abs(normal[axis])<0.995)continue;
+    for(let e=0;e<3;e++){
+      const a=p[e],b=p[(e+1)%3],ka=keyOf(a),kb=keyOf(b),key=ka<kb?ka+'|'+kb:kb+'|'+ka;
+      if(!edges.has(key))edges.set(key,{a:ka,b:kb,pa:a.clone(),pb:b.clone(),count:0});
+      edges.get(key).count++;
+    }
+  }
+  const boundary=[...edges.values()].filter(e=>e.count===1),adj=new Map();
+  boundary.forEach((e,i)=>{if(!adj.has(e.a))adj.set(e.a,[]);if(!adj.has(e.b))adj.set(e.b,[]);adj.get(e.a).push(i);adj.get(e.b).push(i);});
+  if(!boundary.length||[...adj.values()].some(list=>list.length!==2))return null;
+  const used=new Set(),loops=[];
+  for(let seed=0;seed<boundary.length;seed++){
+    if(used.has(seed))continue;
+    const first=boundary[seed],start=first.a;let key=start,previous=-1,loop=[],guard=0;
+    while(guard++<=boundary.length+1){
+      const choices=(adj.get(key)||[]).filter(id=>id!==previous&&!used.has(id));
+      if(!choices.length)break;
+      const id=choices[0],edge=boundary[id];used.add(id);
+      const p=edge.a===key?edge.pa:edge.pb;
+      loop.push({x:p[u],y:p[v]});
+      key=edge.a===key?edge.b:edge.a;previous=id;
+      if(key===start)break;
+    }
+    if(key===start&&loop.length>=3)loops.push(cleanClosedPath(loop,1e-7));
+  }
+  const valid=loops.filter(loop=>loop.length>=3&&Math.abs(contourSignedArea(loop))>1e-10);
+  if(valid.length!==1){
+    if(valid.length>1)throw new Error('На выбранной плоскости найдено несколько отдельных контуров или отверстий. Автоматическая обработка остановлена во избежание лишнего съёма материала.');
+    return null;
+  }
+  return valid[0];
+}
+function camEndGetSelectedFaceContour(axis,sign,bounds,work){
+  if(axis==='z'){
+    const analytic=camEndGetScaledAnalyticContour(axis,sign,work);
+    if(analytic.contour&&analytic.contour.length>=3)return {contour:analytic.contour,source:'CAD-контур'};
+  }
+  const raw=camEndGetMeshPlanarFaceContour(axis,sign,bounds);
+  if(!raw)return {contour:null,source:'нет плоского контура'};
+  const clipped=camEndClipContourToWorkRect(raw,work);
+  if(!clipped||clipped.length<3||Math.abs(contourSignedArea(clipped))<1e-10)throw new Error('После применения отступов рабочая область поверхности пуста.');
+  return {contour:clipped,source:'контур сетки'};
+}
+
 function camEndSelectFace(id){
   if(!getActiveStellaMesh())return;
   const b=camEndGetBounds(); if(!b)return;
@@ -8883,23 +8945,21 @@ function camEndSelectFace(id){
   const axis=id[0], sign=id[1]==='+'?1:-1;
   const u=axis==='x'?'y':'x', v=axis==='z'?'y':'z';
   let geometry=null,contourMatched=false;
-  // Front/back faces of native profile monuments use the actual analytic outline,
-  // not the rectangular bounding box. This keeps the selection overlay honest.
-  if(axis==='z'){
-    try{
-      const outline=camEndGetAnalyticFaceContour(axis,sign);
-      if(outline&&outline.length>=3){
-        const shape=new THREE.Shape();
-        shape.moveTo(outline[0].x,outline[0].y);
-        for(let i=1;i<outline.length;i++)shape.lineTo(outline[i].x,outline[i].y);
-        shape.closePath();
-        geometry=new THREE.ShapeGeometry(shape,1);
-        contourMatched=true;
-      }
-    }catch(error){log('[CAM END] Не удалось построить контур подсветки: '+error.message);}
-  }
+  try{
+    const work=camEndGetWorkRect(b,axis);
+    const selected=camEndGetSelectedFaceContour(axis,sign,b,work);
+    if(selected.contour&&selected.contour.length>=3){
+      const shape=new THREE.Shape();
+      shape.moveTo(selected.contour[0].x,selected.contour[0].y);
+      for(let i=1;i<selected.contour.length;i++)shape.lineTo(selected.contour[i].x,selected.contour[i].y);
+      shape.closePath();
+      geometry=new THREE.ShapeGeometry(shape,1);
+      contourMatched=true;
+    }
+  }catch(error){log('[CAM END] Контур поверхности: '+error.message);document.getElementById('cam-end-face-status').textContent=error.message;return;}
   if(!geometry){
-    geometry=axis==='x'?new THREE.PlaneGeometry(size[v],size[u]):new THREE.PlaneGeometry(size[u],size[v]);
+    document.getElementById('cam-end-face-status').textContent='На этой стороне не найдена однозначная плоская обрабатываемая поверхность. Выбери другую сторону.';
+    return;
   }
   const material=new THREE.MeshBasicMaterial({color:0xffa500,transparent:true,opacity:0.42,depthTest:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2});
   camEndFaceOverlay=new THREE.Mesh(geometry,material);
@@ -8917,7 +8977,7 @@ function camEndSelectFace(id){
     camEndFaceOverlay.position[axis]=sign>0?b.max[axis]+0.00015:b.min[axis]-0.00015;
   }
   camEndFaceOverlay.renderOrder=20;getActiveStellaMesh().add(camEndFaceOverlay);
-  document.getElementById('cam-end-face-status').textContent='Выбрана поверхность: '+camEndFaceNames[id]+'. '+(contourMatched?'Подсветка повторяет фактический контур модели.':'Полный размер: '+(size[u]*1000).toFixed(1)+' × '+(size[v]*1000).toFixed(1)+' мм.');
+  document.getElementById('cam-end-face-status').textContent='Выбрана поверхность: '+camEndFaceNames[id]+'. '+(contourMatched?'Подсветка повторяет фактический контур модели.':'Контур построен по фактической границе поверхности.');
   document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.toggle('active-tool',btn.dataset.camEnd===id));
   document.getElementById('cam-end-path-status').textContent='Траектория сброшена — построй её заново.';
 }
@@ -8944,10 +9004,12 @@ function camEndBuildPath(){
   const coords=[];
   let work;try{work=camEndGetWorkRect(b,axis);}catch(error){status.textContent=error.message;return;}
   const {u,v,u0,u1,v0,v1}=work;
-  const analytic=axis==='z'?camEndGetScaledAnalyticContour(axis,sign,work):{contour:null,curved:false};
-  const contour=analytic.contour;
-  const scanMin=analytic.curved?Math.min(...contour.map(p=>p.y)):v0;
-  const scanMax=analytic.curved?Math.max(...contour.map(p=>p.y)):v1;
+  let selected;
+  try{selected=camEndGetSelectedFaceContour(axis,sign,b,work);}catch(error){status.textContent=error.message;return;}
+  const contour=selected.contour;
+  if(!contour||contour.length<3){status.textContent='Не удалось определить фактический контур выбранной поверхности. Траектория не построена.';return;}
+  const scanMin=Math.min(...contour.map(p=>p.y));
+  const scanMax=Math.max(...contour.map(p=>p.y));
   const n=Math.max(1,Math.ceil((scanMax-scanMin)/pitch));
   const plane=sign>0?b.max[axis]+0.00008:b.min[axis]-0.00008;
   const addSegment=(a,z,vv)=>{
@@ -8956,31 +9018,23 @@ function camEndBuildPath(){
     coords.push(p1.x,p1.y,p1.z,p2.x,p2.y,p2.z);
   };
   for(let i=0;i<=n;i++){
-    const vv=scanMin+(scanMax-scanMin)*i/n;
+    const vv=scanMin+(scanMax-scanMin)*i/n,hits=[];
+    for(let k=0;k<contour.length;k++){
+      const a=contour[k],z=contour[(k+1)%contour.length];
+      if((a.y<=vv&&z.y>vv)||(z.y<=vv&&a.y>vv)){
+        const t=(vv-a.y)/(z.y-a.y);hits.push(a.x+(z.x-a.x)*t);
+      }
+    }
+    hits.sort((a,z)=>a-z);
     let intervals=[];
-    if(contour&&contour.length>=3){
-      const hits=[];
-      for(let k=0;k<contour.length;k++){
-        const a=contour[k],z=contour[(k+1)%contour.length];
-        if((a.y<=vv&&z.y>vv)||(z.y<=vv&&a.y>vv)){
-          const t=(vv-a.y)/(z.y-a.y);
-          hits.push(a.x+(z.x-a.x)*t);
-        }
-      }
-      hits.sort((a,z)=>a-z);
-      for(let k=0;k+1<hits.length;k+=2){
-        const lo=analytic.curved?hits[k]:Math.max(u0,hits[k]);
-        const hi=analytic.curved?hits[k+1]:Math.min(u1,hits[k+1]);
-        if(hi-lo>1e-6)intervals.push([lo,hi]);
-      }
-    }else intervals=[[u0,u1]];
+    for(let k=0;k+1<hits.length;k+=2)if(hits[k+1]-hits[k]>1e-6)intervals.push([hits[k],hits[k+1]]);
     if(i%2)intervals.reverse();
     for(const [lo,hi] of intervals)addSegment(i%2?hi:lo,i%2?lo:hi,vv);
   }
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
   const mat=new THREE.LineBasicMaterial({color:0x00e5ff,transparent:true,opacity:1,depthTest:false});
   camEndPathObject=new THREE.LineSegments(geo,mat);camEndPathObject.renderOrder=21;getActiveStellaMesh().add(camEndPathObject);
-  status.textContent=analytic.curved?'Показаны проходы по масштабированному контуру стелы ('+(n+1)+' линий).':'Показаны проходы внутри площадки с отступами U−/U+/V−/V+ ('+(n+1)+' линий).';
+  status.textContent='Показаны проходы внутри фактического контура поверхности ('+(n+1)+' линий).';
 }
 function camEndClipContourToWorkRect(path,work){
   let out=path.map(p=>({x:p.x,y:p.y}));
@@ -9085,42 +9139,36 @@ async function camEndApplyCut(){
   const depth=readSlider('cam-end-depth',1)*0.001;
   const diameter=readSlider('cam-end-diameter',6)*0.001;
   if(!(depth>0)||depth>=size[axis]){status.textContent='Глубина должна быть больше нуля и меньше толщины заготовки по выбранной оси.';return;}
-  // A single closed box is a watertight Boolean cutter for face-skim milling.
-  // It removes one uniform layer from the selected rectangular end face.
   let work;try{work=camEndGetWorkRect(b,axis);}catch(error){status.textContent=error.message;return;}
-  let cutter,faceContour=null,contourSource='rectangular-fallback';
-  // For front/back native profile faces, the stock-removal volume must follow
-  // the actual closed outline. A BoxGeometry here silently machines the AABB.
-  if(axis==='z'){
-    const analytic=camEndGetScaledAnalyticContour(axis,sign,work);
-    faceContour=analytic.contour;
-    if(analytic.curved)log('[CAM END MILL] curved profile scaled about centroid; scale='+JSON.stringify(analytic.scale));
+  let cutter,faceContour=null,contourSource='mesh-boundary';
+  let selected;
+  try{selected=camEndGetSelectedFaceContour(axis,sign,b,work);faceContour=selected.contour;contourSource=selected.source;}
+  catch(error){status.textContent=error.message;return;}
+  if(!faceContour||faceContour.length<3){status.textContent='Не найден однозначный контур поверхности. Резание отменено.';return;}
+  const area=Math.abs(contourSignedArea(faceContour));
+  if(area<1e-10){status.textContent='Контур обрабатываемой поверхности имеет нулевую площадь.';return;}
+  const cx=faceContour.reduce((v,p)=>v+p.x,0)/faceContour.length;
+  const cy=faceContour.reduce((v,p)=>v+p.y,0)/faceContour.length;
+  const shape=new THREE.Shape();
+  shape.moveTo(faceContour[0].x-cx,faceContour[0].y-cy);
+  for(let i=1;i<faceContour.length;i++)shape.lineTo(faceContour[i].x-cx,faceContour[i].y-cy);
+  shape.closePath();
+  const geometry=new THREE.ExtrudeGeometry(shape,{steps:1,depth:depth+0.0004,bevelEnabled:false,curveSegments:12});
+  const uAxis=new THREE.Vector3(),vAxis=new THREE.Vector3(),depthAxis=new THREE.Vector3();
+  uAxis[work.u]=1;vAxis[work.v]=1;depthAxis[axis]=sign>0?-1:1;
+  const basis=new THREE.Matrix4().makeBasis(uAxis,vAxis,depthAxis);
+  geometry.applyMatrix4(basis);
+  const position=new THREE.Vector3();
+  position[work.u]=cx;position[work.v]=cy;
+  position[axis]=sign>0?b.max[axis]-depth-0.0002:b.min[axis]-0.0002;
+  geometry.translate(position.x,position.y,position.z);
+  if(basis.determinant()<0){
+    const idx=geometry.getIndex();
+    if(idx)for(let i=0;i+2<idx.count;i+=3){const q=idx.getX(i+1);idx.setX(i+1,idx.getX(i+2));idx.setX(i+2,q);}
+    else{const p=geometry.getAttribute('position');for(let i=0;i+2<p.count;i+=3){const x=p.getX(i+1),y=p.getY(i+1),z=p.getZ(i+1);p.setXYZ(i+1,p.getX(i+2),p.getY(i+2),p.getZ(i+2));p.setXYZ(i+2,x,y,z);}}
   }
-  if(faceContour&&faceContour.length>=3){
-    const area=Math.abs(contourSignedArea(faceContour));
-    if(area<1e-10)throw new Error('Контур обрабатываемой поверхности имеет нулевую площадь.');
-    const cx=faceContour.reduce((v,p)=>v+p.x,0)/faceContour.length;
-    const cy=faceContour.reduce((v,p)=>v+p.y,0)/faceContour.length;
-    const shape=new THREE.Shape();
-    shape.moveTo(faceContour[0].x-cx,faceContour[0].y-cy);
-    for(let i=1;i<faceContour.length;i++)shape.lineTo(faceContour[i].x-cx,faceContour[i].y-cy);
-    shape.closePath();
-    // Extend 0.2 mm beyond the selected face so the cutter has a real
-    // volumetric intersection instead of merely touching the stock boundary.
-    const geometry=new THREE.ExtrudeGeometry(shape,{steps:1,depth:depth+0.0004,bevelEnabled:false,curveSegments:12});
-    const position=new THREE.Vector3(cx,cy,sign>0?b.max.z-depth-0.0002:b.min.z-0.0002);
-    cutter=createCutterBrush(geometry,position,new THREE.Vector3(1,1,1),0);
-    geometry.dispose();contourSource='analytic-outline';
-  }else{
-    const dims=size.clone();dims[axis]=depth+0.0002;
-    dims.x+=0.0002;dims.y+=0.0002;dims.z+=0.0002;
-    dims[work.u]=work.u1-work.u0;dims[work.v]=work.v1-work.v0;
-    const center=b.getCenter(new THREE.Vector3());
-    center[axis]=sign>0?b.max[axis]-(depth-0.0002)/2:b.min[axis]+(depth-0.0002)/2;
-    center[work.u]=(work.u0+work.u1)/2;center[work.v]=(work.v0+work.v1)/2;
-    const geometry=new THREE.BoxGeometry(dims.x,dims.y,dims.z);
-    cutter=createCutterBrush(geometry,center,new THREE.Vector3(1,1,1),0);geometry.dispose();
-  }
+  cutter=createCutterBrush(geometry,new THREE.Vector3(),new THREE.Vector3(1,1,1),0);
+  geometry.dispose();
   cutter.updateMatrixWorld(true);
   log('[CAM END MILL] face cutter source='+contourSource+'; contourPoints='+(faceContour?.length||0));
   const cutterBounds=new THREE.Box3().setFromObject(cutter);
