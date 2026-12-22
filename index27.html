@@ -1431,6 +1431,7 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
         <button type="button" data-cam-end="z+" class="cam-end-face">+Z · передний</button>
       </div>
       <div id="cam-end-face-status" class="draw-instructions">Торец не выбран.</div>
+      <button type="button" id="cam-end-pick-face" class="primary" style="width:100%;margin:5px 0">Указать плоскость щелчком по модели</button>
       <div style="font-weight:600;font-size:12px;margin:8px 0 4px">Размер обрабатываемой площадки</div>
       <label>Масштаб площадки, % <span class="val" id="cam-end-scale-val">100</span></label>
       <input type="range" id="cam-end-scale" min="50" max="100" step="1" value="100">
@@ -8832,7 +8833,7 @@ document.getElementById('chk-raycast').addEventListener('change', e => {
    ============================================================ */
 const camZoneState = { mode:'disabled', faces:new Set(), history:[], overlay:null, drawing:false, points:[], pointerId:null, controlsWasEnabled:true };
 
-let camEndSelectedFace=null, camEndFaceOverlay=null, camEndPathObject=null;
+let camEndSelectedFace=null, camEndFaceOverlay=null, camEndPathObject=null, camEndFacePickMode=false;
 const camEndUndoTokens=[], camEdgeUndoTokens=[];
 function camProfileUndo(tokens,statusId,label){
   const status=document.getElementById(statusId), latest=tokens[tokens.length-1];
@@ -8935,19 +8936,29 @@ function camEndGetSelectedFaceContour(axis,sign,bounds,work){
   return {contour:clipped,source:'контур сетки'};
 }
 
+function camEndSetFacePickMode(enabled){
+  camEndFacePickMode=!!enabled;
+  const button=document.getElementById('cam-end-pick-face');
+  if(button)button.classList.toggle('active-tool',camEndFacePickMode);
+  if(camEndFacePickMode){
+    document.getElementById('cam-end-face-status').textContent='Режим выбора поверхности включён: щёлкни по середине плоской грани модели. Esc — отмена.';
+  }
+}
 function camEndSelectFace(id){
-  if(!getActiveStellaMesh())return;
-  const b=camEndGetBounds(); if(!b)return;
-  camEndClearVisuals(); camEndSelectedFace=id;
+  camEndSetFacePickMode(false);
+  const status=document.getElementById('cam-end-face-status');
+  const mesh=getActiveStellaMesh();
+  if(!mesh){status.textContent='Сначала выбери стелу в списке моделей.';log('[CAM END] Выбор '+id+' отменён: активная стела не найдена.');return;}
+  const b=camEndGetBounds(); if(!b){status.textContent='Не удалось определить габариты выбранной стелы.';return;}
+  camEndClearVisuals(); camEndSelectedFace=null;
   camEndUpdateAreaControls();
-  const size=new THREE.Vector3();b.getSize(size);
-  const center=b.getCenter(new THREE.Vector3());
   const axis=id[0], sign=id[1]==='+'?1:-1;
   const u=axis==='x'?'y':'x', v=axis==='z'?'y':'z';
-  let geometry=null,contourMatched=false;
+  let geometry=null,contourMatched=false,contourSource='не определён';
   try{
     const work=camEndGetWorkRect(b,axis);
     const selected=camEndGetSelectedFaceContour(axis,sign,b,work);
+    contourSource=selected.source;
     if(selected.contour&&selected.contour.length>=3){
       const shape=new THREE.Shape();
       shape.moveTo(selected.contour[0].x,selected.contour[0].y);
@@ -8956,9 +8967,14 @@ function camEndSelectFace(id){
       geometry=new THREE.ShapeGeometry(shape,1);
       contourMatched=true;
     }
-  }catch(error){log('[CAM END] Контур поверхности: '+error.message);document.getElementById('cam-end-face-status').textContent=error.message;return;}
+  }catch(error){
+    status.textContent=error.message;
+    log('[CAM END] Контур поверхности '+id+': '+error.message);
+    return;
+  }
   if(!geometry){
-    document.getElementById('cam-end-face-status').textContent='На этой стороне не найдена однозначная плоская обрабатываемая поверхность. Выбери другую сторону.';
+    status.textContent='На стороне '+camEndFaceNames[id]+' не найдена однозначная плоская поверхность. Проверь выбранную сторону.';
+    log('[CAM END] Поверхность '+id+' не выбрана: источник контура '+contourSource+'.');
     return;
   }
   const uAxis=new THREE.Vector3(),vAxis=new THREE.Vector3(),normalAxis=new THREE.Vector3();
@@ -8968,11 +8984,49 @@ function camEndSelectFace(id){
   camEndFaceOverlay=new THREE.Mesh(geometry,material);
   camEndFaceOverlay.position.set(0,0,0);
   camEndFaceOverlay.position[axis]=sign>0?b.max[axis]+0.00015:b.min[axis]-0.00015;
-  camEndFaceOverlay.renderOrder=20;getActiveStellaMesh().add(camEndFaceOverlay);
-  document.getElementById('cam-end-face-status').textContent='Выбрана поверхность: '+camEndFaceNames[id]+'. '+(contourMatched?'Подсветка повторяет фактический контур модели.':'Контур построен по фактической границе поверхности.');
+  camEndFaceOverlay.renderOrder=20;mesh.add(camEndFaceOverlay);
+  camEndSelectedFace=id;
+  status.textContent='Выбрана поверхность: '+camEndFaceNames[id]+'. Подсветка повторяет фактический контур модели ('+contourSource+').';
   document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.toggle('active-tool',btn.dataset.camEnd===id));
   document.getElementById('cam-end-path-status').textContent='Траектория сброшена — построй её заново.';
+  log('[CAM END] Поверхность '+id+' выбрана; источник='+contourSource+'; точек='+selected.contour.length+'.');
 }
+function camEndPickSurfaceAtEvent(event){
+  if(!camEndFacePickMode||event.button!==0)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  const mesh=getActiveStellaMesh();
+  if(!mesh){document.getElementById('cam-end-face-status').textContent='Сначала выбери стелу в списке моделей.';return;}
+  const rect=renderer.domElement.getBoundingClientRect();
+  if(!rect.width||!rect.height)return;
+  pointerNDC.set(((event.clientX-rect.left)/rect.width)*2-1,-((event.clientY-rect.top)/rect.height)*2+1);
+  mesh.updateMatrixWorld(true);
+  raycaster.setFromCamera(pointerNDC,camera);
+  const hits=raycaster.intersectObject(mesh,false);
+  const hit=hits.find(item=>item.face);
+  if(!hit){
+    document.getElementById('cam-end-face-status').textContent='Поверхность не найдена. Щёлкни по видимой части самой стелы.';
+    log('[CAM END PICK] Луч не пересёк геометрию активной стелы.');
+    return;
+  }
+  const normal=hit.face.normal.clone().normalize();
+  const axis=['x','y','z'].sort((a,b)=>Math.abs(normal[b])-Math.abs(normal[a]))[0];
+  if(Math.abs(normal[axis])<0.92){
+    document.getElementById('cam-end-face-status').textContent='Это наклонная боковая грань. Для этой операции выбери плоскую сторону, параллельную одной из осей X, Y или Z.';
+    log('[CAM END PICK] Наклонная грань отклонена; normal='+JSON.stringify(normal.toArray())+'.');
+    return;
+  }
+  const id=axis+(normal[axis]>=0?'+':'-');
+  log('[CAM END PICK] Щелчок по грани; face='+id+'; normal='+JSON.stringify(normal.toArray())+'.');
+  camEndSelectFace(id);
+}
+document.getElementById('cam-end-pick-face').addEventListener('click',()=>camEndSetFacePickMode(!camEndFacePickMode));
+renderer.domElement.addEventListener('pointerdown',camEndPickSurfaceAtEvent,true);
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&camEndFacePickMode){
+    camEndSetFacePickMode(false);
+    document.getElementById('cam-end-face-status').textContent='Выбор поверхности отменён.';
+  }
+});
 function camEndGetMargins(){
   const read=id=>Math.max(0,(Number(document.getElementById(id)?.value)||0)/1000);
   return {u0:read('cam-end-margin-u0'),u1:read('cam-end-margin-u1'),v0:read('cam-end-margin-v0'),v1:read('cam-end-margin-v1')};
