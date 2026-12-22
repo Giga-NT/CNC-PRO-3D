@@ -9034,7 +9034,7 @@ function camEndGetSelectedFaceContour(axis,sign,bounds,work){
   if(!raw)return {contour:null,source:'нет плоского контура'};
   const clipped=camEndClipContourToWorkRect(raw,work);
   if(!clipped||clipped.length<3||Math.abs(contourSignedArea(clipped))<1e-10)throw new Error('После применения отступов рабочая область поверхности пуста.');
-  return {contour:clipped,source:'контур сетки'};
+  return {contour:camEndScaleContour(clipped),source:'контур сетки + масштаб'};
 }
 
 function camEndSetFacePickMode(enabled){
