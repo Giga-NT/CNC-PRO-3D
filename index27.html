@@ -8999,7 +8999,7 @@ function camEndSelectFace(id){
   status.textContent='Выбрана поверхность: '+camEndFaceNames[id]+'. Подсветка повторяет фактический контур модели ('+contourSource+').';
   document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.toggle('active-tool',btn.dataset.camEnd===id));
   document.getElementById('cam-end-path-status').textContent='Траектория сброшена — построй её заново.';
-  log('[CAM END] Поверхность '+id+' выбрана; источник='+contourSource+'; точек='+selected.contour.length+'.');
+  log('[CAM END] Поверхность '+id+' выбрана; источник='+contourSource+'; вершин подсветки='+geometry.getAttribute('position').count+'.');
 }
 function camEndPickSurfaceAtEvent(event){
   if(!camEndFacePickMode||event.button!==0)return;
@@ -9020,8 +9020,8 @@ function camEndPickSurfaceAtEvent(event){
   }
   const normal=hit.face.normal.clone().normalize();
   const axis=['x','y','z'].sort((a,b)=>Math.abs(normal[b])-Math.abs(normal[a]))[0];
-  if(Math.abs(normal[axis])<0.92){
-    document.getElementById('cam-end-face-status').textContent='Это наклонная боковая грань. Для этой операции выбери плоскую сторону, параллельную одной из осей X, Y или Z.';
+  if(Math.abs(normal[axis])<0.999){
+    document.getElementById('cam-end-face-status').textContent='Найдена наклонная боковая грань. Сейчас CAM «Плоскости и торцы» поддерживает только грани, параллельные X, Y или Z; обработка наклонной стороны требует отдельной ориентации резца.';
     log('[CAM END PICK] Наклонная грань отклонена; normal='+JSON.stringify(normal.toArray())+'.');
     return;
   }
