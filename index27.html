@@ -1431,6 +1431,11 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
         <button type="button" data-cam-end="z+" class="cam-end-face">+Z · передний</button>
       </div>
       <div id="cam-end-face-status" class="draw-instructions">Торец не выбран.</div>
+       <div id="cam-end-arch-mode-wrap" style="display:none;margin:7px 0;padding:8px;border:1px solid var(--border);border-radius:6px">
+         <label for="cam-end-arch-mode">Обработка верхней дуги арки</label>
+         <select id="cam-end-arch-mode"><option value="curved">По дуге — сохранять кривизну</option><option value="tangent">Касательная плоскость — срезать вершину</option></select>
+         <div class="draw-instructions">Режим применяется только к верхней стороне Y+ арочной модели. Нижняя сторона остаётся плоской.</div>
+       </div>
       <button type="button" id="cam-end-pick-face" class="primary" style="width:100%;margin:5px 0">Указать плоскость щелчком по модели</button>
       <div style="font-weight:600;font-size:12px;margin:8px 0 4px">Размер обрабатываемой площадки</div>
       <label>Масштаб площадки, % <span class="val" id="cam-end-scale-val">100</span></label>
@@ -8843,7 +8848,7 @@ document.getElementById('chk-raycast').addEventListener('change', e => {
    ============================================================ */
 const camZoneState = { mode:'disabled', faces:new Set(), history:[], overlay:null, drawing:false, points:[], pointerId:null, controlsWasEnabled:true };
 
-let camEndSelectedFace=null, camEndFaceOverlay=null, camEndPathObject=null, camEndFacePickMode=false, camEndFaceFrame=null;
+let camEndSelectedFace=null, camEndFaceOverlay=null, camEndPathObject=null, camEndFacePickMode=false, camEndFaceFrame=null, camEndArchFrame=null, camEndArchMode='curved';
 const camEndUndoTokens=[], camEdgeUndoTokens=[];
 function camProfileUndo(tokens,statusId,label){
   const status=document.getElementById(statusId), latest=tokens[tokens.length-1];
@@ -8857,7 +8862,7 @@ function camProfileUndo(tokens,statusId,label){
   if(status)status.textContent='Нет последней операции этого инструмента для отмены.';
 }
 function camEndReset(){
-  camEndClearVisuals();camEndSelectedFace=null;camEndFaceFrame=null;
+  camEndClearVisuals();camEndSelectedFace=null;camEndFaceFrame=null;camEndArchFrame=null;
   document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.remove('active-tool'));
   const defaults={'cam-end-scale':'100','cam-end-margin-u0':'0','cam-end-margin-u1':'0','cam-end-margin-v0':'0','cam-end-margin-v1':'0','cam-end-profile':'chamfer','cam-end-bevel-size':'4','cam-end-diameter':'6','cam-end-depth':'1','cam-end-overlap':'40'};
   Object.entries(defaults).forEach(([id,value])=>{const el=document.getElementById(id);if(el)el.value=value;});
@@ -9025,6 +9030,10 @@ function camEndGetMeshPlanarFaceContour(axis,sign,bounds){
   return hull;
 }
 function camEndGetSelectedFaceContour(axis,sign,bounds,work){
+  if(axis==='y'&&sign>0&&camEndIsArchModel()&&camEndArchMode==='tangent'){
+    const raw=[{x:work.u0,y:work.v0},{x:work.u1,y:work.v0},{x:work.u1,y:work.v1},{x:work.u0,y:work.v1}];
+    return {contour:camEndScaleContour(raw),source:'касательная плоскость вершины арки'};
+  }
   if(axis==='t'&&camEndFaceFrame){const clipped=camEndClipContourToWorkRect(camEndFaceFrame.contour,work);if(!clipped||clipped.length<3||Math.abs(contourSignedArea(clipped))<1e-10)throw new Error('После применения отступов рабочая область наклонной поверхности пуста.');return {contour:camEndScaleContour(clipped),source:camEndFaceFrame.source+' + отступы/масштаб'};}
   if(axis==='z'){
     const analytic=camEndGetScaledAnalyticContour(axis,sign,work);
@@ -9047,6 +9056,30 @@ function camEndSetFacePickMode(enabled){
 }
 function camEndSelectFace(id){
   camEndSetFacePickMode(false);
+
+function camEndIsArchModel(){const mesh=getActiveStellaMesh();return mesh?.userData?.stellaParams?.topShape==='arch'||params?.topShape==='arch';}
+function camEndBuildArchFrame(mesh){
+ const a=mesh?.userData?.cadAnalytic;if(a?.schema!=='cnc-analytic-edge-v1'||!Array.isArray(a.segments))throw new Error('Для обработки дуги нужен аналитический профиль арочной модели. Пересоздай модель арки.');
+ const candidates=a.segments.filter(seg=>{const c=seg.curve;if(!c||typeof c.getPoint!=='function'||typeof c.getTangent!=='function')return false;const ys=[0,.25,.5,.75,1].map(t=>seg.pointAt(t).y),hi=Math.max(...ys),lo=Math.min(...ys);return hi-lo>1e-4&&ys[2]>=hi-Math.max(1e-4,(hi-lo)*.15);});
+ if(candidates.length!==1)throw new Error('Не удалось однозначно определить верхнюю дугу арки в CAD-профиле.');
+ const segment=candidates[0],samples=[],steps=400,clockwise=!!a.contourClockwise;let length=0,prev=null;
+ for(let i=0;i<=steps;i++){const t=i/steps,p=segment.pointAt(t),tan=segment.tangentAt(t).clone().normalize();if(prev)length+=p.distanceTo(prev);const out=clockwise?new THREE.Vector3(-tan.y,tan.x,0):new THREE.Vector3(tan.y,-tan.x,0);samples.push({s:length,point:p.clone(),tangent:tan,outward:out.normalize()});prev=p;}
+ const pad=a.bevelEnabled?Math.max(0,a.bevelThickness||0):0,z0=a.zMin+pad,z1=a.zMax-pad;if(length<=1e-5||z1-z0<=1e-5)throw new Error('Рабочая ширина дуговой поверхности слишком мала.');
+ return {samples,length,z0,z1,mesh};
+}
+function camEndArchPointAt(f,d){const a=f.samples,t=THREE.MathUtils.clamp(d,0,f.length);let lo=0,hi=a.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(a[m].s<t)lo=m;else hi=m;}const p=a[lo],q=a[hi],k=(t-p.s)/Math.max(1e-12,q.s-p.s);return{point:p.point.clone().lerp(q.point,k),tangent:p.tangent.clone().lerp(q.tangent,k).normalize(),outward:p.outward.clone().lerp(q.outward,k).normalize()};}
+function camEndGetArchRange(f){const m=camEndGetMargins(),scale=Math.max(.01,Math.min(1,readSlider('cam-end-scale',100)/100)),us=f.length-m.u0-m.u1,uz=f.z1-f.z0-m.v0-m.v1;if(us<=.001||uz<=.001)throw new Error('Отступы оставляют слишком маленькую область обработки дуги.');const zc=(f.z0+m.v0+f.z1-m.v1)/2,zh=uz*scale/2;return{s0:m.u0+us*(1-scale)/2,s1:f.length-m.u1-us*(1-scale)/2,z0:zc-zh,z1:zc+zh};}
+function camEndBuildArchOverlay(f,r){const v=[],n=Math.max(48,Math.ceil((r.s1-r.s0)/.002));for(let i=0;i<n;i++){const a=camEndArchPointAt(f,r.s0+(r.s1-r.s0)*i/n),b=camEndArchPointAt(f,r.s0+(r.s1-r.s0)*(i+1)/n),p=a.point.addScaledVector(a.outward,.00015),q=b.point.addScaledVector(b.outward,.00015),a0=p.clone().setZ(r.z0),a1=p.clone().setZ(r.z1),b0=q.clone().setZ(r.z0),b1=q.clone().setZ(r.z1);v.push(...a0.toArray(),...b0.toArray(),...b1.toArray(),...a0.toArray(),...b1.toArray(),...a1.toArray());}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();camEndFaceOverlay=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xffa500,transparent:true,opacity:.38,depthTest:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2}));camEndFaceOverlay.renderOrder=20;f.mesh.add(camEndFaceOverlay);}
+function camEndBuildArchCutter(f,r,depth){
+ const n=Math.max(64,Math.ceil((r.s1-r.s0)/.0015)),v=[],eps=.0002;
+ const p=(i,inside,z)=>{const a=camEndArchPointAt(f,r.s0+(r.s1-r.s0)*i/n);return a.point.addScaledVector(a.outward,eps-(inside?depth+eps:0)).setZ(z?r.z1:r.z0);};
+ const tri=(a,b,c,norm)=>{const nn=new THREE.Vector3().crossVectors(b.clone().sub(a),c.clone().sub(a));if(nn.dot(norm)>=0)v.push(...a.toArray(),...b.toArray(),...c.toArray());else v.push(...a.toArray(),...c.toArray(),...b.toArray());},quad=(a,b,c,d,norm)=>{tri(a,b,c,norm);tri(a,c,d,norm);};
+ for(let i=0;i<n;i++){const s0=r.s0+(r.s1-r.s0)*i/n,s1=r.s0+(r.s1-r.s0)*(i+1)/n,out=camEndArchPointAt(f,s0).outward.add(camEndArchPointAt(f,s1).outward).normalize();for(let inside=0;inside<2;inside++)quad(p(i,inside,0),p(i+1,inside,0),p(i+1,inside,1),p(i,inside,1),inside?out.clone().negate():out);quad(p(i,0,0),p(i,0,1),p(i,1,1),p(i,1,0),new THREE.Vector3(0,0,-1));quad(p(i+1,0,0),p(i+1,1,0),p(i+1,1,1),p(i+1,0,1),new THREE.Vector3(0,0,1));}
+ const st=camEndArchPointAt(f,r.s0),en=camEndArchPointAt(f,r.s1);quad(p(0,0,0),p(0,1,0),p(0,1,1),p(0,0,1),st.tangent.clone().negate());quad(p(n,0,0),p(n,0,1),p(n,1,1),p(n,1,0),en.tangent);
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();const b=createCutterBrush(g,new THREE.Vector3(),new THREE.Vector3(1,1,1),0);g.dispose();b.updateMatrixWorld(true);return b;
+}
+function camEndBuildArchPath(f,r,diameter,overlap){const pitch=Math.max(diameter*(1-overlap),.0001),rows=Math.max(1,Math.ceil((r.z1-r.z0)/pitch)),n=Math.max(48,Math.ceil((r.s1-r.s0)/.002)),v=[];for(let row=0;row<=rows;row++){const z=r.z0+(r.z1-r.z0)*row/rows,rev=row%2===1;for(let i=0;i<n;i++){const a=camEndArchPointAt(f,r.s0+(r.s1-r.s0)*(rev?n-i:i)/n),b=camEndArchPointAt(f,r.s0+(r.s1-r.s0)*(rev?n-i-1:i+1)/n);v.push(...a.point.addScaledVector(a.outward,.00012).setZ(z).toArray(),...b.point.addScaledVector(b.outward,.00012).setZ(z).toArray());}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));camEndPathObject=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x00e5ff,depthTest:false}));camEndPathObject.renderOrder=21;f.mesh.add(camEndPathObject);document.getElementById('cam-end-path-status').textContent='Показаны проходы вдоль дуги ('+(rows+1)+' рядов).';}
+
   const status=document.getElementById('cam-end-face-status');
   const mesh=getActiveStellaMesh();
   if(!mesh){status.textContent='Сначала выбери стелу в списке моделей.';log('[CAM END] Выбор '+id+' отменён: активная стела не найдена.');return;}
@@ -9055,6 +9088,8 @@ function camEndSelectFace(id){
   camEndUpdateAreaControls();
   const axis=id[0], sign=id[1]==='+'?1:-1;
   const u=axis==='x'?'y':'x', v=axis==='z'?'y':'z';
+  const modeWrap=document.getElementById('cam-end-arch-mode-wrap');if(modeWrap)modeWrap.style.display=(camEndIsArchModel()&&id==='y+')?'block':'none';camEndArchFrame=null;
+  if(camEndIsArchModel()&&id==='y+'&&camEndArchMode==='curved'){try{camEndArchFrame=camEndBuildArchFrame(mesh);camEndBuildArchOverlay(camEndArchFrame,camEndGetArchRange(camEndArchFrame));camEndSelectedFace=id;document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.toggle('active-tool',btn.dataset.camEnd===id));status.textContent='Выбрана верхняя дуга арки. Режим: обработка по криволинейной поверхности.';document.getElementById('cam-end-path-status').textContent='Дуговая поверхность выбрана. Построй проходы фрезы.';log('[CAM END ARCH] Выбрана аналитическая дуга; lengthMm='+(camEndArchFrame.length*1000).toFixed(2));return;}catch(error){status.textContent=error.message;log('[CAM END ARCH] '+error.message);return;}}
   let geometry=null,contourMatched=false,contourSource='не определён';
   try{
     const work=camEndGetWorkArea(axis,b,camEndFaceFrame?.contour);
@@ -9151,7 +9186,8 @@ function camEndGetWorkRect(bounds,axis){
 function camEndBuildPath(){
   const status=document.getElementById('cam-end-path-status');
   if(!camEndSelectedFace||!getActiveStellaMesh()){status.textContent='Сначала выбери торец.';return;}
-  if(camEndPathObject){getActiveStellaMesh().remove(camEndPathObject);camEndPathObject.geometry.dispose();camEndPathObject.material.dispose();camEndPathObject=null;}
+  if(camEndPathObject){camEndPathObject.parent?.remove(camEndPathObject);camEndPathObject.geometry.dispose();camEndPathObject.material.dispose();camEndPathObject=null;}
+  if(camEndSelectedFace==='y+'&&camEndArchFrame&&camEndArchMode==='curved'){try{camEndBuildArchPath(camEndArchFrame,camEndGetArchRange(camEndArchFrame),readSlider('cam-end-diameter',6)*.001,readSlider('cam-end-overlap',40)/100);}catch(error){status.textContent=error.message;}return;}
   const b=camEndGetBounds(), size=new THREE.Vector3();b.getSize(size);
   const axis=camEndSelectedFace[0], sign=camEndSelectedFace[1]==='+'?1:-1;
   const diameter=readSlider('cam-end-diameter',6)*0.001;
@@ -9293,8 +9329,9 @@ async function camEndApplyCut(){
   const axis=camEndSelectedFace[0], sign=camEndSelectedFace[1]==='+'?1:-1;
   const depth=readSlider('cam-end-depth',1)*0.001;
   const diameter=readSlider('cam-end-diameter',6)*0.001;
-  if(!(depth>0)||(axis!=='t'&&depth>=size[axis])){status.textContent='Глубина должна быть больше нуля и меньше толщины заготовки по выбранной оси.';return;}
+  if(!(depth>0)||(axis!=='t'&&!(axis==='y'&&sign>0&&camEndIsArchModel()&&camEndArchMode==='curved')&&depth>=size[axis])){status.textContent='Глубина должна быть больше нуля и меньше толщины заготовки по выбранной оси.';return;}
   if(axis==='t'&&!camEndFaceFrame){status.textContent='Потеряна ориентация наклонной грани. Выбери её повторно.';return;}
+  if(axis==='y'&&sign>0&&camEndIsArchModel()&&camEndArchMode==='curved'){if(!camEndArchFrame){status.textContent='Потеряна аналитическая дуга. Выбери верх арки повторно.';return;}let range;try{range=camEndGetArchRange(camEndArchFrame);}catch(error){status.textContent=error.message;return;}let cutter;try{cutter=camEndBuildArchCutter(camEndArchFrame,range,depth);}catch(error){status.textContent='Не удалось построить дуговой резец: '+error.message;log('[CAM END ARCH] '+(error.stack||error.message));return;}const cb=new THREE.Box3().setFromObject(cutter),tb=new THREE.Box3().setFromObject(getActiveStellaMesh());if(!cb.intersectsBox(tb)){disposeCSGBrush(cutter);status.textContent='Дуговой резец не пересекает модель. Геометрия не изменена.';return;}const cutBtn=document.getElementById('cam-end-cut');cutBtn.disabled=true;status.textContent='Обрабатывается верхняя дуга арки…';try{const ok=await runCSG([cutter],'CAM — обработка дуги арки',()=>{camEndClearVisuals();camEndSelectedFace=null;camEndArchFrame=null;document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.remove('active-tool'));document.getElementById('cam-end-face-status').textContent='Дуга обработана. Можно выбрать следующую сторону.';status.textContent='Готово: дуговая поверхность обработана на глубину '+(depth*1000).toFixed(2)+' мм.';},SUBTRACTION,null,true);if(ok){const token=undoStack[undoStack.length-1]||assemblyUndoStack[assemblyUndoStack.length-1];if(token)camEndUndoTokens.push(token);}if(!ok)status.textContent='Boolean-операция не выполнена. Исходная геометрия сохранена.';}finally{cutBtn.disabled=false;}return;}
   let work;try{work=camEndGetWorkArea(axis,b,camEndFaceFrame?.contour);}catch(error){status.textContent=error.message;return;}
   let cutter,faceContour=null,contourSource='mesh-boundary';
   let selected;
@@ -9368,6 +9405,7 @@ async function camEndApplyCut(){
   }finally{button.disabled=false;}
 }
 document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.addEventListener('click',()=>camEndSelectFace(btn.dataset.camEnd)));
+document.getElementById('cam-end-arch-mode')?.addEventListener('change',event=>{camEndArchMode=event.target.value==='tangent'?'tangent':'curved';if(camEndSelectedFace==='y+'&&camEndIsArchModel())camEndSelectFace('y+');});
 [['cam-end-diameter','cam-end-diameter-val'],['cam-end-depth','cam-end-depth-val'],['cam-end-overlap','cam-end-overlap-val']].forEach(([id,out])=>document.getElementById(id).addEventListener('input',e=>{document.getElementById(out).textContent=e.target.value;if(camEndPathObject){getActiveStellaMesh()?.remove(camEndPathObject);camEndPathObject.geometry.dispose();camEndPathObject.material.dispose();camEndPathObject=null;}}));
 document.getElementById('cam-end-preview').addEventListener('click',camEndBuildPath);
 document.getElementById('cam-end-scale').addEventListener('input',e=>{
