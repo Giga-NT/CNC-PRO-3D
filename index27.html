@@ -9054,9 +9054,6 @@ function camEndSetFacePickMode(enabled){
     document.getElementById('cam-end-face-status').textContent='Режим выбора поверхности включён: щёлкни по середине плоской грани модели. Esc — отмена.';
   }
 }
-function camEndSelectFace(id){
-  camEndSetFacePickMode(false);
-
 function camEndIsArchModel(){const mesh=getActiveStellaMesh();return mesh?.userData?.stellaParams?.topShape==='arch'||params?.topShape==='arch';}
 function camEndBuildArchFrame(mesh){
  const a=mesh?.userData?.cadAnalytic;if(a?.schema!=='cnc-analytic-edge-v1'||!Array.isArray(a.segments))throw new Error('Для обработки дуги нужен аналитический профиль арочной модели. Пересоздай модель арки.');
@@ -9079,6 +9076,9 @@ function camEndBuildArchCutter(f,r,depth){
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();const b=createCutterBrush(g,new THREE.Vector3(),new THREE.Vector3(1,1,1),0);g.dispose();b.updateMatrixWorld(true);return b;
 }
 function camEndBuildArchPath(f,r,diameter,overlap){const pitch=Math.max(diameter*(1-overlap),.0001),rows=Math.max(1,Math.ceil((r.z1-r.z0)/pitch)),n=Math.max(48,Math.ceil((r.s1-r.s0)/.002)),v=[];for(let row=0;row<=rows;row++){const z=r.z0+(r.z1-r.z0)*row/rows,rev=row%2===1;for(let i=0;i<n;i++){const a=camEndArchPointAt(f,r.s0+(r.s1-r.s0)*(rev?n-i:i)/n),b=camEndArchPointAt(f,r.s0+(r.s1-r.s0)*(rev?n-i-1:i+1)/n);v.push(...a.point.addScaledVector(a.outward,.00012).setZ(z).toArray(),...b.point.addScaledVector(b.outward,.00012).setZ(z).toArray());}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));camEndPathObject=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x00e5ff,depthTest:false}));camEndPathObject.renderOrder=21;f.mesh.add(camEndPathObject);document.getElementById('cam-end-path-status').textContent='Показаны проходы вдоль дуги ('+(rows+1)+' рядов).';}
+
+function camEndSelectFace(id){
+  camEndSetFacePickMode(false);
 
   const status=document.getElementById('cam-end-face-status');
   const mesh=getActiveStellaMesh();
