@@ -9226,7 +9226,7 @@ async function camEndApplyCut(){
   const uAxis=axis==='t'?camEndFaceFrame.u.clone():new THREE.Vector3(),vAxis=axis==='t'?camEndFaceFrame.v.clone():new THREE.Vector3(),depthAxis=axis==='t'?camEndFaceFrame.normal.clone().negate():new THREE.Vector3();
   if(axis!=='t'){uAxis[work.u]=1;vAxis[work.v]=1;depthAxis[axis]=sign>0?-1:1;}const basis=new THREE.Matrix4().makeBasis(uAxis,vAxis,depthAxis);geometry.applyMatrix4(basis);
   const position=axis==='t'?camEndFaceFrame.origin.clone().addScaledVector(camEndFaceFrame.normal,0.0002):new THREE.Vector3();
-  if(axis==='t')position.addScaledVector(camEndFaceFrame.u,cx).addScaledVector(camEndFaceFrame.v,cy);else{position[work.u]=cx;position[work.v]=cy;position[axis]=sign>0?b.max[axis]-depth-0.0002:b.min[axis]-0.0002;}
+  if(axis==='t')position.addScaledVector(camEndFaceFrame.u,cx).addScaledVector(camEndFaceFrame.v,cy);else{position[work.u]=cx;position[work.v]=cy;position[axis]=sign>0?b.max[axis]+0.0002:b.min[axis]-0.0002;}
   geometry.translate(position.x,position.y,position.z);
   if(basis.determinant()<0){
     const idx=geometry.getIndex();
