@@ -9015,7 +9015,7 @@ function camEndSelectFace(id){
   if(axis==='t')camEndFaceOverlay.position.copy(camEndFaceFrame.origin.clone().addScaledVector(camEndFaceFrame.normal,0.00015));else{camEndFaceOverlay.position.set(0,0,0);camEndFaceOverlay.position[axis]=sign>0?b.max[axis]+0.00015:b.min[axis]-0.00015;}
   camEndFaceOverlay.renderOrder=20;mesh.add(camEndFaceOverlay);
   camEndSelectedFace=id;
-  status.textContent='Выбрана поверхность: '+camEndFaceNames[id]+'. Подсветка повторяет фактический контур модели ('+contourSource+').';
+  status.textContent='Выбрана поверхность: '+(camEndFaceNames[id]||'наклонная боковая грань')+'. Подсветка повторяет фактический контур модели ('+contourSource+').';
   document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.toggle('active-tool',btn.dataset.camEnd===id));
   document.getElementById('cam-end-path-status').textContent='Траектория сброшена — построй её заново.';
   log('[CAM END] Поверхность '+id+' выбрана; источник='+contourSource+'; вершин подсветки='+geometry.getAttribute('position').count+'.');
@@ -9261,7 +9261,7 @@ async function camEndApplyCut(){
     catch(error){cutters.forEach(disposeCSGBrush);status.textContent='Не удалось построить профиль периметра площадки: '+error.message;return;}
   }
   const button=document.getElementById('cam-end-cut');button.disabled=true;
-  status.textContent='Снимается слой с '+camEndFaceNames[camEndSelectedFace]+(cutters.length>1?' вместе с профилем четырёх кромок…':'…');
+  status.textContent='Снимается слой с '+(camEndFaceNames[camEndSelectedFace]||'наклонной боковой грани')+(cutters.length>1?' вместе с профилем четырёх кромок…':'…');
   try{
     const ok=await runCSG(cutters,'CAM — плоскость и кромки',count=>{
       camEndClearVisuals();camEndSelectedFace=null;
