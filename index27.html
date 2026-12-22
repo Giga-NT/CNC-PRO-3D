@@ -9025,7 +9025,7 @@ function camEndGetMeshPlanarFaceContour(axis,sign,bounds){
   return hull;
 }
 function camEndGetSelectedFaceContour(axis,sign,bounds,work){
-  if(axis==='t'&&camEndFaceFrame)return {contour:camEndFaceFrame.contour,source:camEndFaceFrame.source};
+  if(axis==='t'&&camEndFaceFrame){const clipped=camEndClipContourToWorkRect(camEndFaceFrame.contour,work);if(!clipped||clipped.length<3||Math.abs(contourSignedArea(clipped))<1e-10)throw new Error('После применения отступов рабочая область наклонной поверхности пуста.');return {contour:camEndScaleContour(clipped),source:camEndFaceFrame.source+' + отступы/масштаб'};}
   if(axis==='z'){
     const analytic=camEndGetScaledAnalyticContour(axis,sign,work);
     if(analytic.contour&&analytic.contour.length>=3)return {contour:analytic.contour,source:'CAD-контур'};
@@ -9057,7 +9057,7 @@ function camEndSelectFace(id){
   const u=axis==='x'?'y':'x', v=axis==='z'?'y':'z';
   let geometry=null,contourMatched=false,contourSource='не определён';
   try{
-    const work=axis==='t'?{u:'x',v:'y'}:camEndGetWorkRect(b,axis);
+    const work=camEndGetWorkArea(axis,b,camEndFaceFrame?.contour);
     const selected=camEndGetSelectedFaceContour(axis,sign,b,work);
     contourSource=selected.source;
     if(selected.contour&&selected.contour.length>=3){
@@ -9124,6 +9124,23 @@ function camEndGetMargins(){
   const read=id=>Math.max(0,(Number(document.getElementById(id)?.value)||0)/1000);
   return {u0:read('cam-end-margin-u0'),u1:read('cam-end-margin-u1'),v0:read('cam-end-margin-v0'),v1:read('cam-end-margin-v1')};
 }
+function camEndGetWorkArea(axis,bounds,contour){
+  if(axis!=='t')return camEndGetWorkRect(bounds,axis);
+  if(!camEndFaceFrame||!Array.isArray(contour)||contour.length<3)throw new Error('Нет локального контура наклонной поверхности.');
+  const m=camEndGetMargins(),xs=contour.map(p=>p.x),ys=contour.map(p=>p.y);
+  const u0=Math.min(...xs)+m.u0,u1=Math.max(...xs)-m.u1,v0=Math.min(...ys)+m.v0,v1=Math.max(...ys)-m.v1;
+  if(u1-u0<=0.001||v1-v0<=0.001)throw new Error('Сумма отступов должна оставлять положительную площадь обработки.');
+  return {u:'x',v:'y',u0,u1,v0,v1,m};
+}
+function camEndScaleContour(contour){
+  if(!contour||contour.length<3)return contour;
+  let twiceArea=0,cx=0,cy=0;
+  for(let i=0;i<contour.length;i++){const a=contour[i],b=contour[(i+1)%contour.length],cross=a.x*b.y-b.x*a.y;twiceArea+=cross;cx+=(a.x+b.x)*cross;cy+=(a.y+b.y)*cross;}
+  if(Math.abs(twiceArea)<1e-12)return contour;
+  cx/=3*twiceArea;cy/=3*twiceArea;
+  const factor=Math.max(0.01,Math.min(1,readSlider('cam-end-scale',100)/100));
+  return contour.map(p=>({x:cx+(p.x-cx)*factor,y:cy+(p.y-cy)*factor}));
+}
 function camEndGetWorkRect(bounds,axis){
   const u=axis==='x'?'y':'x',v=axis==='z'?'y':'z',m=camEndGetMargins();
   const u0=bounds.min[u]+m.u0,u1=bounds.max[u]-m.u1;
@@ -9141,7 +9158,7 @@ function camEndBuildPath(){
   const overlap=readSlider('cam-end-overlap',40)/100;
   const pitch=Math.max(diameter*(1-overlap),0.0001);
   const coords=[];
-  let work;try{work=axis==='t'?{u:'x',v:'y'}:camEndGetWorkRect(b,axis);}catch(error){status.textContent=error.message;return;}
+  let work;try{work=camEndGetWorkArea(axis,b,camEndFaceFrame?.contour);}catch(error){status.textContent=error.message;return;}
   const {u,v,u0,u1,v0,v1}=work;
   let selected;
   try{selected=camEndGetSelectedFaceContour(axis,sign,b,work);}catch(error){status.textContent=error.message;return;}
@@ -9241,8 +9258,8 @@ function camEndGetScaledAnalyticContour(axis,sign,work){
   const contour=base.map(p=>({x:cx+(p.x-cx)*factor,y:cy+(p.y-cy)*factor}));
   return {contour,curved,scale:{x:factor,y:factor},center:{x:cx,y:cy}};
 }
-function camEndBuildFacePerimeterProfile(bounds,work,axis,sign,profileId,width){
-  const analytic=camEndGetScaledAnalyticContour(axis,sign,work);
+function camEndBuildFacePerimeterProfile(bounds,work,axis,sign,profileId,width,frame=null,faceContourOverride=null){
+  const analytic=frame?{contour:faceContourOverride,curved:false}:camEndGetScaledAnalyticContour(axis,sign,work);
   const rectPath=[{x:work.u0,y:work.v0},{x:work.u1,y:work.v0},{x:work.u1,y:work.v1},{x:work.u0,y:work.v1}];
   const path=analytic.contour||cleanClosedPath(rectPath,1e-7);
   if(path.length<3)throw new Error('Контур выбранной поверхности пуст после применения отступов.');
@@ -9252,15 +9269,15 @@ function camEndBuildFacePerimeterProfile(bounds,work,axis,sign,profileId,width){
   const factorAt=t=>{const raw=camToolGetProfileWidthFactor(profileId,t);if(Math.abs(x0-x1)<1e-5)return 0.05+0.95*Math.max(0,Math.min(1,(raw-minX)/Math.max(1e-6,maxX-minX)));return Math.max(0.001,Math.min(1.5,(raw-x1)/(x0-x1)));};
   const overlap=Math.min(0.0003,Math.max(0.0001,width*0.02)),inner=camNormalFinishOffsetRing(path,orientation*overlap),levels=32,rings=[];
   for(let k=0;k<=levels;k++){const ring=camNormalFinishOffsetRing(path,orientation*(overlap-width*factorAt(k/levels)));if(ring.length!==path.length)throw new Error('Профиль выходит за допустимую геометрию площадки.');rings.push(ring);}
-  const to3=(p,d)=>{const v=new THREE.Vector3();v[work.u]=p.x;v[work.v]=p.y;v[axis]=(sign>0?bounds.max[axis]:bounds.min[axis])-sign*d;return v;},positions=[];
+  const to3=(p,d)=>frame?frame.origin.clone().addScaledVector(frame.u,p.x).addScaledVector(frame.v,p.y).addScaledVector(frame.normal,-d):(()=>{const v=new THREE.Vector3();v[work.u]=p.x;v[work.v]=p.y;v[axis]=(sign>0?bounds.max[axis]:bounds.min[axis])-sign*d;return v;})(),positions=[];
   const tri=(a,b,c,n)=>{const normal=new THREE.Vector3().crossVectors(b.clone().sub(a),c.clone().sub(a));if(normal.dot(n)>=0)positions.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z);else positions.push(a.x,a.y,a.z,c.x,c.y,c.z,b.x,b.y,b.z);};
-  const quad=(a,b,c,d,n)=>{tri(a,b,c,n);tri(a,c,d,n);},topN=new THREE.Vector3(),bottomN=new THREE.Vector3();topN[axis]=sign;bottomN[axis]=-sign;
+  const quad=(a,b,c,d,n)=>{tri(a,b,c,n);tri(a,c,d,n);},topN=frame?frame.normal.clone():new THREE.Vector3(),bottomN=frame?frame.normal.clone().negate():new THREE.Vector3();if(!frame){topN[axis]=sign;bottomN[axis]=-sign;}
   const outward=(p,q)=>{const dx=q.x-p.x,dy=q.y-p.y,l=Math.hypot(dx,dy)||1;return{x:orientation*dy/l,y:-orientation*dx/l};};
   for(let i=0;i<path.length;i++){const j=(i+1)%path.length,inn=outward(inner[i],inner[j]);
     quad(to3(inner[i],0),to3(rings[0][i],0),to3(rings[0][j],0),to3(inner[j],0),topN);
     quad(to3(inner[i],width),to3(inner[j],width),to3(rings[levels][j],width),to3(rings[levels][i],width),bottomN);
-    const inN=new THREE.Vector3();inN[work.u]=-inn.x;inN[work.v]=-inn.y;quad(to3(inner[i],0),to3(inner[j],0),to3(inner[j],width),to3(inner[i],width),inN);
-    const o=outward(rings[0][i],rings[0][j]),outN=new THREE.Vector3();outN[work.u]=o.x;outN[work.v]=o.y;
+    const inN=frame?frame.u.clone().multiplyScalar(-inn.x).addScaledVector(frame.v,-inn.y):new THREE.Vector3();if(!frame){inN[work.u]=-inn.x;inN[work.v]=-inn.y;}quad(to3(inner[i],0),to3(inner[j],0),to3(inner[j],width),to3(inner[i],width),inN);
+    const o=outward(rings[0][i],rings[0][j]),outN=frame?frame.u.clone().multiplyScalar(o.x).addScaledVector(frame.v,o.y):new THREE.Vector3();if(!frame){outN[work.u]=o.x;outN[work.v]=o.y;}
     for(let k=0;k<levels;k++){const d0=width*k/levels,d1=width*(k+1)/levels;quad(to3(rings[k][i],d0),to3(rings[k][j],d0),to3(rings[k+1][j],d1),to3(rings[k+1][i],d1),outN);}
   }
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));const attr=geo.getAttribute('position');
@@ -9278,7 +9295,7 @@ async function camEndApplyCut(){
   const diameter=readSlider('cam-end-diameter',6)*0.001;
   if(!(depth>0)||(axis!=='t'&&depth>=size[axis])){status.textContent='Глубина должна быть больше нуля и меньше толщины заготовки по выбранной оси.';return;}
   if(axis==='t'&&!camEndFaceFrame){status.textContent='Потеряна ориентация наклонной грани. Выбери её повторно.';return;}
-  let work;try{work=axis==='t'?{u:'x',v:'y'}:camEndGetWorkRect(b,axis);}catch(error){status.textContent=error.message;return;}
+  let work;try{work=camEndGetWorkArea(axis,b,camEndFaceFrame?.contour);}catch(error){status.textContent=error.message;return;}
   let cutter,faceContour=null,contourSource='mesh-boundary';
   let selected;
   try{selected=camEndGetSelectedFaceContour(axis,sign,b,work);faceContour=selected.contour;contourSource=selected.source;}
@@ -9324,10 +9341,10 @@ async function camEndApplyCut(){
     return;
   }
   const cutters=[cutter];
-  if(document.getElementById('cam-end-with-bevel').checked&&axis!=='t'){
+  if(document.getElementById('cam-end-with-bevel').checked){
     const edgeSize=readSlider('cam-end-bevel-size',4)*0.001;
     if(!(edgeSize>0)||edgeSize*1.05>=Math.min(size.x,size.y,size.z)){disposeCSGBrush(cutter);status.textContent='Размер профиля кромки слишком велик для заготовки.';return;}
-    try{const profile=document.getElementById('cam-end-profile')?.value||'chamfer';cutters.push(camEndBuildFacePerimeterProfile(b,work,axis,sign,profile,edgeSize));}
+    try{const profile=document.getElementById('cam-end-profile')?.value||'chamfer';cutters.push(camEndBuildFacePerimeterProfile(b,work,axis,sign,profile,edgeSize,axis==='t'?camEndFaceFrame:null,axis==='t'?faceContour:null));}
     catch(error){cutters.forEach(disposeCSGBrush);status.textContent='Не удалось построить профиль периметра площадки: '+error.message;return;}
   }
   const button=document.getElementById('cam-end-cut');button.disabled=true;
