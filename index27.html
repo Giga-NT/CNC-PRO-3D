@@ -8863,6 +8863,7 @@ function camProfileUndo(tokens,statusId,label){
 }
 function camEndReset(){
   camEndClearVisuals();camEndSelectedFace=null;camEndFaceFrame=null;camEndArchFrame=null;
+  const archModeWrap=document.getElementById('cam-end-arch-mode-wrap');if(archModeWrap)archModeWrap.style.display='none';
   document.querySelectorAll('[data-cam-end]').forEach(btn=>btn.classList.remove('active-tool'));
   const defaults={'cam-end-scale':'100','cam-end-margin-u0':'0','cam-end-margin-u1':'0','cam-end-margin-v0':'0','cam-end-margin-v1':'0','cam-end-profile':'chamfer','cam-end-bevel-size':'4','cam-end-diameter':'6','cam-end-depth':'1','cam-end-overlap':'40'};
   Object.entries(defaults).forEach(([id,value])=>{const el=document.getElementById(id);if(el)el.value=value;});
