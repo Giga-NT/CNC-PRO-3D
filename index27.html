@@ -1443,6 +1443,7 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
       <div class="draw-instructions">Масштабирование выполняется относительно центра выбранного торца, без смещения.</div>
       <div id="cam-end-margin-controls">
         <div style="font-weight:600;font-size:12px;margin:8px 0 4px">Дополнительные отступы от четырёх краёв</div>
+         <div id="cam-end-margin-hint" class="draw-instructions">U−/U+ — боковые края; V−/V+ — нижний и верхний края выбранной поверхности.</div>
         <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px">
           <label>U−, мм<input type="number" id="cam-end-margin-u0" min="0" step="0.5" value="0"></label>
           <label>U+, мм<input type="number" id="cam-end-margin-u1" min="0" step="0.5" value="0"></label>
@@ -9088,7 +9089,7 @@ function camEndSelectFace(id){
   if(!mesh){status.textContent='Сначала выбери стелу в списке моделей.';log('[CAM END] Выбор '+id+' отменён: активная стела не найдена.');return;}
   const b=camEndGetBounds(); if(!b){status.textContent='Не удалось определить габариты выбранной стелы.';return;}
   camEndClearVisuals(); camEndSelectedFace=null;if(id[0]!=='t')camEndFaceFrame=null;
-  camEndUpdateAreaControls();
+  camEndUpdateAreaControls(id);
   const axis=id[0], sign=id[1]==='+'?1:-1;
   const u=axis==='x'?'y':'x', v=axis==='z'?'y':'z';
   const modeWrap=document.getElementById('cam-end-arch-mode-wrap');if(modeWrap)modeWrap.style.display=(camEndIsArchModel()&&id==='y+')?'block':'none';camEndArchFrame=null;
@@ -9272,20 +9273,32 @@ function camEndHasCurvedAnalyticProfile(){
     return type!=='LineCurve'&&type!=='LineCurve3';
   });
 }
-function camEndUpdateAreaControls(){
-  const curved=camEndHasCurvedAnalyticProfile();
+function camEndUpdateAreaControls(faceId=camEndSelectedFace){
   const margins=document.getElementById('cam-end-margin-controls');
-  if(margins)margins.style.display=curved?'none':'block';
+  if(margins)margins.style.display='block';
+  const hint=document.getElementById('cam-end-margin-hint');
+  if(hint){
+    if(faceId==='y+'&&camEndIsArchModel()&&camEndArchMode==='curved')hint.textContent='U−/U+ — отступы вдоль дуги от левого и правого края. V−/V+ — отступы по ширине арки от задней и передней стороны.';
+    else if(faceId==='z+'||faceId==='z-')hint.textContent='U−/U+ — слева и справа по X. V−/V+ — снизу и сверху по Y. Отступы ограничивают рабочий контур перед масштабированием.';
+    else if(faceId==='y+'&&camEndIsArchModel()&&camEndArchMode==='tangent')hint.textContent='U−/U+ — слева и справа по X. V−/V+ — сзади и спереди по Z. Отступы применяются до масштабирования.';
+    else hint.textContent='U−/U+ — первые и вторые боковые края выбранной поверхности. V−/V+ — нижний и верхний края. Отступы применяются до масштабирования.';
+  }
   const scale=document.getElementById('cam-end-scale'),label=document.getElementById('cam-end-scale-val');
   if(scale&&label)label.textContent=scale.value;
-  return curved;
+  return camEndHasCurvedAnalyticProfile();
+}
+function camEndRefreshSelectedFaceArea(){
+  const face=camEndSelectedFace;
+  if(face)camEndSelectFace(face);
 }
 function camEndGetScaledAnalyticContour(axis,sign,work){
   const source=camEndGetAnalyticFaceContour(axis,sign);
   if(!source||source.length<3)return {contour:null,curved:false};
   const curved=camEndHasCurvedAnalyticProfile();
-  const base=curved?source:camEndClipContourToWorkRect(source,work);
-  if(!base||base.length<3)return {contour:null,curved};
+  // Always apply the four edge margins to the real analytic profile first.
+  // Scaling then shrinks only the remaining usable area around its centroid.
+  const base=camEndClipContourToWorkRect(source,work);
+  if(!base||base.length<3||Math.abs(contourSignedArea(base))<1e-10)return {contour:null,curved};
   let twiceArea=0,cx=0,cy=0;
   for(let i=0;i<base.length;i++){
     const a=base[i],b=base[(i+1)%base.length],cross=a.x*b.y-b.x*a.y;
@@ -9413,10 +9426,13 @@ document.getElementById('cam-end-arch-mode')?.addEventListener('change',event=>{
 document.getElementById('cam-end-preview').addEventListener('click',camEndBuildPath);
 document.getElementById('cam-end-scale').addEventListener('input',e=>{
   document.getElementById('cam-end-scale-val').textContent=e.target.value;
-  if(camEndPathObject){camEndPathObject.parent?.remove(camEndPathObject);camEndPathObject.geometry.dispose();camEndPathObject.material.dispose();camEndPathObject=null;}
-  document.getElementById('cam-end-path-status').textContent='Масштаб изменён — перестрой траекторию.';
+  camEndRefreshSelectedFaceArea();
+  document.getElementById('cam-end-path-status').textContent='Масштаб изменён — подсветка обновлена. Построй траекторию заново.';
 });
-['cam-end-margin-u0','cam-end-margin-u1','cam-end-margin-v0','cam-end-margin-v1'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{if(camEndPathObject){camEndPathObject.parent?.remove(camEndPathObject);camEndPathObject.geometry.dispose();camEndPathObject.material.dispose();camEndPathObject=null;}document.getElementById('cam-end-path-status').textContent='Отступы изменены — перестрой траекторию.';}));
+['cam-end-margin-u0','cam-end-margin-u1','cam-end-margin-v0','cam-end-margin-v1'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{
+  camEndRefreshSelectedFaceArea();
+  document.getElementById('cam-end-path-status').textContent='Отступы изменены — подсветка обновлена. Построй траекторию заново.';
+}));
 document.getElementById('cam-end-cut').addEventListener('click',()=>camEndApplyCut().catch(e=>{document.getElementById('cam-end-path-status').textContent='Ошибка: '+e.message;log('[CAM END MILL] '+(e.stack||e.message));}));
 document.getElementById('cam-end-export').addEventListener('click',()=>document.getElementById('cam-export-glb')?.click());
 
