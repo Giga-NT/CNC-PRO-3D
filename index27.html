@@ -2359,10 +2359,11 @@ evaluator.useGroups = true;
 evaluator.consolidateGroups = false;
 evaluator.removeUnusedMaterials = false;
 
-function remapCSGCutFaceUV(geometry, materialIndex, bounds) {
-    if (!geometry || !bounds || !geometry.getAttribute('position')) return geometry;
-    // Cutter UVs describe the cutter, not the stone. Re-project only newly
-    // created cut faces in the same XY space used by ensureCSGUV.
+function remapCSGCutFaceUV(geometry, materialIndex) {
+    if (!geometry || !geometry.getAttribute('position')) return geometry;
+    // Stretch the stone texture across each cut-face orientation. The cutter's
+    // UVs are discarded; each face is projected onto its dominant plane and
+    // the texture fills the projected bounds of that orientation.
     if (geometry.getIndex()) {
         const expanded = geometry.toNonIndexed();
         geometry.dispose();
@@ -2374,16 +2375,48 @@ function remapCSGCutFaceUV(geometry, materialIndex, bounds) {
         uv = new THREE.BufferAttribute(new Float32Array(position.count * 2), 2);
         geometry.setAttribute('uv', uv);
     }
-    const size = new THREE.Vector3();
-    bounds.getSize(size);
-    const sx = Math.max(1e-8, size.x);
-    const sy = Math.max(1e-8, size.y);
+    const orientations = new Int8Array(position.count);
+    const ranges = [
+        { minU: Infinity, maxU: -Infinity, minV: Infinity, maxV: -Infinity },
+        { minU: Infinity, maxU: -Infinity, minV: Infinity, maxV: -Infinity },
+        { minU: Infinity, maxU: -Infinity, minV: Infinity, maxV: -Infinity }
+    ];
+    for (const group of geometry.groups || []) {
+        if (group.materialIndex !== materialIndex) continue;
+        const start = Math.max(0, group.start);
+        const end = Math.min(position.count, group.start + group.count);
+        for (let i = start; i + 2 < end; i += 3) {
+            const a = new THREE.Vector3(position.getX(i), position.getY(i), position.getZ(i));
+            const b = new THREE.Vector3(position.getX(i + 1), position.getY(i + 1), position.getZ(i + 1));
+            const c = new THREE.Vector3(position.getX(i + 2), position.getY(i + 2), position.getZ(i + 2));
+            const normal = b.sub(a).cross(c.sub(a)).normalize();
+            const axis = Math.abs(normal.x) >= Math.abs(normal.y) && Math.abs(normal.x) >= Math.abs(normal.z)
+                ? 2 : (Math.abs(normal.y) >= Math.abs(normal.z) ? 1 : 0);
+            const range = ranges[axis];
+            for (let j = i; j < i + 3; j++) {
+                orientations[j] = axis;
+                const u = axis === 0 ? position.getX(j) : (axis === 1 ? position.getX(j) : position.getY(j));
+                const v = axis === 0 ? position.getY(j) : position.getZ(j);
+                range.minU = Math.min(range.minU, u);
+                range.maxU = Math.max(range.maxU, u);
+                range.minV = Math.min(range.minV, v);
+                range.maxV = Math.max(range.maxV, v);
+            }
+        }
+    }
     for (const group of geometry.groups || []) {
         if (group.materialIndex !== materialIndex) continue;
         const start = Math.max(0, group.start);
         const end = Math.min(position.count, group.start + group.count);
         for (let i = start; i < end; i++) {
-            uv.setXY(i, (position.getX(i) - bounds.min.x) / sx, (position.getY(i) - bounds.min.y) / sy);
+            const axis = orientations[i];
+            const range = ranges[axis];
+            const u = axis === 0 ? position.getX(i) : (axis === 1 ? position.getX(i) : position.getY(i));
+            const v = axis === 0 ? position.getY(i) : position.getZ(i);
+            uv.setXY(i,
+                (u - range.minU) / Math.max(1e-8, range.maxU - range.minU),
+                (v - range.minV) / Math.max(1e-8, range.maxV - range.minV)
+            );
         }
     }
     uv.needsUpdate = true;
@@ -7100,11 +7133,10 @@ async function runCSG(cutters, label, onSuccess, operation = null, onProgress = 
         }
 
         // Match cut-face texture scale to the target model rather than the cutter UVs.
-        const cutTextureBounds = new THREE.Box3().setFromObject(targetMesh);
         const cutTextureMaterialIndex = isAssemblyTarget
             ? importedCSGMaterials.length - 1
             : getCSGMaterials().length - 1;
-        finalGeometry = remapCSGCutFaceUV(finalGeometry, cutTextureMaterialIndex, cutTextureBounds);
+        finalGeometry = remapCSGCutFaceUV(finalGeometry, cutTextureMaterialIndex);
 
         if (isAssemblyTarget) {
             // Evaluator returns geometry in the result Brush's local frame.
