@@ -1535,22 +1535,6 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
       <label>Поворот в плоскости, °</label><input id="cam-strip-rotation" type="number" step="1" value="0">
       <label>Сечение канала</label>
       <select id="cam-strip-profile"><option value="u">U — округлое</option><option value="v">V — угловое</option><option value="square">Квадратное — прямой шов</option></select>
-      <label>Профиль фаски обеих кромок</label>
-      <select id="cam-strip-edge-profile">
-        <option value="chamfer">Bevel 45° — прямая фаска</option>
-        <option value="pencil">Pencil — малое скругление</option>
-        <option value="eased">Eased — притупление</option>
-        <option value="demi-bullnose">Demi Bullnose — полускругление</option>
-        <option value="bullnose">Full Bullnose — полный радиус</option>
-        <option value="ogee">Ogee — S-образный профиль</option>
-        <option value="dupont">Dupont — фигурный выступ</option>
-        <option value="cove">Cove — вогнутый профиль</option>
-        <option value="cove-dupont">Cove Dupont — галтель с уступом</option>
-        <option value="waterfall">Waterfall — ступенчатый каскад</option>
-        <option value="double-bullnose">Double Bullnose — двойное скругление</option>
-      </select>
-      <label>Размер профиля кромки, мм</label>
-      <input id="cam-strip-edge-size" type="number" min="0.1" step="0.1" value="1.5">
       <div class="checkbox-row"><label><input type="checkbox" id="cam-strip-mirror"> Зеркально продублировать шов</label></div>
       <div class="checkbox-row" style="margin-top:8px;padding:8px 10px;border:1px solid var(--border);border-radius:7px;background:var(--input-bg)">
         <label for="chk-remove-detached-fragments"><input type="checkbox" id="chk-remove-detached-fragments"> 🧹 Удалять отделившиеся фрагменты после вырезания полосы</label>
@@ -10281,39 +10265,21 @@ function camStripBuild(pointsOverride=null){
     }else v=Math.sqrt(Math.max(0,1-u*u));
     sections.push([u,v]);
   }
-  // Both channel lips use the same analytic profile library as the
-  // application's edge-finishing tools. The profile is swept continuously
-  // with the strip, so its two finished edges follow every curve in the path.
-  const edgeProfile=document.getElementById('cam-strip-edge-profile')?.value||'chamfer';
-  const edgeSize=Number(document.getElementById('cam-strip-edge-size')?.value||1.5)*0.001;
-  if(!Number.isFinite(edgeSize)||edgeSize<=0)throw new Error('Размер профиля кромки должен быть положительным числом.');
-  const edgeCurve=camToolGetProfileCurve(edgeProfile,48);
-  const lipWidth=Math.min(edgeSize,width*0.22);
-  const lipDepth=Math.min(edgeSize,depth*0.8);
-  const lipRatio=lipWidth/width, depthRatio=lipDepth/depth;
-  const innerHalf=0.5-lipRatio;
+  // The cutter occupies the space outside the stone and down to the U/V floor.
+  // Build one simple, non-degenerate closed section. Do not duplicate the
+  // two surface-lip vertices: duplicate ring vertices make the cutter
+  // non-manifold and can cause the Boolean evaluator to silently miss the cut.
   const cross=[];
-  // Small overcut above the stone keeps the Boolean intersection clean.
-  cross.push([-0.5,-0.5],[0.5,-0.5],[0.5,0]);
-  // Right-hand lip: top surface to the bottom of the selected edge profile.
-  for(let i=1;i<edgeCurve.length;i++){
-    const [x,y]=edgeCurve[i];
-    cross.push([0.5-lipRatio*(1-x),y*depthRatio]);
-  }
   if(profile==='square'){
-    // Flat-bottom channel core, bounded by the two profiled lips.
-    cross.push([innerHalf,1],[-innerHalf,1],[-innerHalf,depthRatio]);
+    // Open rectangular groove: vertical walls and a flat bottom.
+    // Keep only a small overcut outside the stone for a clean preview; the
+    // old -2 profile combined with the *2 multiplier protruded four depths.
+    cross.push([-0.5,-0.5],[0.5,-0.5],[0.5,0],[0.5,1],[-0.5,1],[-0.5,0]);
   }else{
-    // U/V channel core is compressed between the lips and starts at their
-    // inner endpoints; this preserves the selected channel section.
-    for(let i=sections.length-2;i>0;i--){
-      cross.push([sections[i][0]*innerHalf,depthRatio+sections[i][1]*(1-depthRatio)]);
-    }
-  }
-  // Left-hand lip mirrors the same profile back to the top surface.
-  for(let i=edgeCurve.length-2;i>=0;i--){
-    const [x,y]=edgeCurve[i];
-    cross.push([-0.5+lipRatio*(1-x),y*depthRatio]);
+    // Small 0.5-depth overcut above the surface, not a huge floating body.
+    cross.push([-0.5,-0.5],[0.5,-0.5],[0.5,0]);
+    for(let i=sections.length-2;i>0;i--)cross.push([sections[i][0],sections[i][1]]);
+    cross.push([-0.5,0]);
   }
   // Reject accidental self-intersections / collapsed sections before CSG.
   if(cross.length<4||cross.some((p,i)=>Math.hypot(p[0]-cross[(i+1)%cross.length][0],p[1]-cross[(i+1)%cross.length][1])<1e-8)){
