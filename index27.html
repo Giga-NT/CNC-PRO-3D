@@ -6587,23 +6587,62 @@ function removeDetachedCSGComponents(geometry) {
 
     const bounds = geometry.boundingBox || new THREE.Box3().setFromBufferAttribute(position);
     const diagonal = bounds.getSize(new THREE.Vector3()).length() || 1;
-    const tolerance = Math.max(diagonal * 1e-7, 1e-9);
-    const pointKey = v => [
-        Math.round(position.getX(v) / tolerance),
-        Math.round(position.getY(v) / tolerance),
-        Math.round(position.getZ(v) / tolerance)
-    ].join(',');
+    let maxAbsCoordinate = 0;
+    for (let v = 0; v < position.count; v++) {
+        maxAbsCoordinate = Math.max(maxAbsCoordinate,
+            Math.abs(position.getX(v)), Math.abs(position.getY(v)), Math.abs(position.getZ(v)));
+    }
+    // Boolean output is Float32 and often duplicates seam vertices. A tolerance
+    // based only on 1e-7 of the model diagonal is smaller than normal Float32
+    // rounding at some coordinate magnitudes, splitting otherwise shared edges.
+    const tolerance = Math.max(diagonal * 1e-6, maxAbsCoordinate * 1e-7, 1e-9);
+    const toleranceSq = tolerance * tolerance;
+    const canonicalVertex = new Int32Array(position.count);
+    const spatialBuckets = new Map();
+    const canonicalPoints = [];
+    const cellKey = (x, y, z) => x + ',' + y + ',' + z;
+
+    // Weld coincident Boolean seam vertices using a 3D spatial hash. Searching
+    // adjacent cells avoids false splits at quantization-cell boundaries.
+    for (let v = 0; v < position.count; v++) {
+        const x = position.getX(v), y = position.getY(v), z = position.getZ(v);
+        const cx = Math.floor(x / tolerance), cy = Math.floor(y / tolerance), cz = Math.floor(z / tolerance);
+        let match = -1;
+        for (let dx = -1; dx <= 1 && match < 0; dx++) {
+            for (let dy = -1; dy <= 1 && match < 0; dy++) {
+                for (let dz = -1; dz <= 1 && match < 0; dz++) {
+                    const bucket = spatialBuckets.get(cellKey(cx + dx, cy + dy, cz + dz));
+                    if (!bucket) continue;
+                    for (const candidate of bucket) {
+                        const point = canonicalPoints[candidate];
+                        const px = x - point.x, py = y - point.y, pz = z - point.z;
+                        if (px * px + py * py + pz * pz <= toleranceSq) {
+                            match = candidate;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if (match < 0) {
+            match = canonicalPoints.length;
+            canonicalPoints.push({ x, y, z });
+            const key = cellKey(cx, cy, cz);
+            let bucket = spatialBuckets.get(key);
+            if (!bucket) spatialBuckets.set(key, bucket = []);
+            bucket.push(match);
+        }
+        canonicalVertex[v] = match;
+    }
+
     const edgeOwners = new Map();
 
-    // Two surface triangles belong to the same shell only when they share a
-    // complete geometric edge. Sharing just one point is not a face connection:
-    // this is the key distinction needed to detach a loose solid touching at a
-    // single vertex after a Boolean operation.
+    // Connect triangles only by a complete welded edge. A single shared point
+    // does not join shells, so solids touching only at a vertex stay separate.
     for (let t = 0; t < triangleCount; t++) {
-        const ids = [0, 1, 2].map(k => getVertexIndex(t * 3 + k));
-        const keys = ids.map(pointKey);
+        const ids = [0, 1, 2].map(k => canonicalVertex[getVertexIndex(t * 3 + k)]);
         for (let e = 0; e < 3; e++) {
-            let a = keys[e], b = keys[(e + 1) % 3];
+            let a = ids[e], b = ids[(e + 1) % 3];
             if (a === b) continue;
             if (a > b) [a, b] = [b, a];
             const key = a + '|' + b;
