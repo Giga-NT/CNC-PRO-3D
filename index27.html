@@ -10435,6 +10435,16 @@ function camStripEndPointDrag(e){
 }
 renderer.domElement.addEventListener('pointerup',camStripEndPointDrag,true);
 renderer.domElement.addEventListener('pointercancel',camStripEndPointDrag,true);
+const CAM_STRIP_CSG_VERTEX_BUDGET=150000;
+function camStripEstimateCSGLoad(cutters){
+  const target=camStripGetTarget();
+  const targetVertices=target?.geometry?.getAttribute('position')?.count||0;
+  const cutterVertices=(cutters||[]).reduce((sum,cutter)=>sum+(cutter?.geometry?.getAttribute('position')?.count||0),0);
+  // Conservative planning estimate calibrated against the observed CAM Strip
+  // Boolean growth (33k target + 7.9k cutter -> about 82k result vertices).
+  const estimatedVertices=Math.ceil(targetVertices*1.15+cutterVertices*8);
+  return {targetVertices,cutterVertices,estimatedVertices,budget:CAM_STRIP_CSG_VERTEX_BUDGET,allowed:estimatedVertices<=CAM_STRIP_CSG_VERTEX_BUDGET};
+}
 function camStripRenderPreview(){
   let builtRows=[];
   try{
@@ -10470,7 +10480,12 @@ function camStripRenderPreview(){
     const skipped=builtRows.skippedRows||[];
     const skippedText=skipped.length?' Пропущены незаполненные ряды: '+skipped.map(i=>['левый','центральный','правый'][i]).join(', ')+'.':'';
     const st=document.getElementById('cam-strip-status');
-    st.textContent='Превью построено: '+names+'. Цвета соответствуют рядам.'+skippedText+' Проверь канавки перед вырезанием.';
+    const allPreviewCutters=builtRows.flatMap(item=>[item.cutter,item.mirrorCutter].filter(Boolean));
+    const estimate=camStripEstimateCSGLoad(allPreviewCutters);
+    const estimateText=' Оценка Boolean: модель '+estimate.targetVertices.toLocaleString('ru-RU')+' + резцы '+estimate.cutterVertices.toLocaleString('ru-RU')+' → около '+estimate.estimatedVertices.toLocaleString('ru-RU')+' вершин.';
+    const budgetText=estimate.allowed?' Нагрузка предварительно допустима.':' ⚠️ Превышен ориентировочный лимит '+estimate.budget.toLocaleString('ru-RU')+' — при выборе этого набора резцов операция будет остановлена.';
+    st.textContent='Превью построено: '+names+'. Цвета соответствуют рядам.'+skippedText+' Проверь канавки перед вырезанием.'+estimateText+budgetText;
+    log('[CAM STRIP ESTIMATE] targetVertices='+estimate.targetVertices+'; cutterVertices='+estimate.cutterVertices+'; estimatedResultVertices='+estimate.estimatedVertices+'; budget='+estimate.budget+'; allowed='+estimate.allowed);
     return true;
   }catch(e){
     builtRows.forEach(item=>{if(item.cutter)disposeCSGBrush(item.cutter);if(item.mirrorCutter)disposeCSGBrush(item.mirrorCutter);});
@@ -10603,6 +10618,9 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
       else if(item.cutter)cutters.push(item.cutter);
     }
     if(!cutters.length)throw new Error('Не выбраны резцы для вырезания.');
+    const estimate=camStripEstimateCSGLoad(cutters);
+    if(!estimate.allowed)throw new Error('Операция остановлена до Boolean: расчётная нагрузка около '+estimate.estimatedVertices.toLocaleString('ru-RU')+' вершин при безопасном ориентире '+estimate.budget.toLocaleString('ru-RU')+'. Уменьши число одновременных резцов или выполни их последовательно.');
+    log('[CAM STRIP CUT CHECK] estimatedResultVertices='+estimate.estimatedVertices+'; budget='+estimate.budget+'; allowed=true');
     camStripBuiltRows.forEach(item=>{
       if(item.cutter&&!cutters.includes(item.cutter))disposeCSGBrush(item.cutter);
       if(item.mirrorCutter&&!cutters.includes(item.mirrorCutter))disposeCSGBrush(item.mirrorCutter);
