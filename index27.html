@@ -10479,7 +10479,7 @@ function camStripRenderPreview(){
     const st=document.getElementById('cam-strip-status');
     const unsafeRows=builtRows.filter(item=>item.cutSafety?.safe===false);
     if(unsafeRows.length){
-      const worst=unsafeRows.reduce((a,b)=>a.depth-b.depth>a.depth-b.maxSafeDepth? a:b,unsafeRows[0]);
+      const worst=unsafeRows.reduce((a,b)=>b.depth-b.cutSafety.maxSafeDepth>a.depth-a.cutSafety.maxSafeDepth?b:a);
       const allowed=worst.cutSafety.maxSafeDepth*1000;
       const actual=worst.depth*1000;
       st.textContent='⚠ РЕЗ ЗАПРЕЩЁН: глубина '+actual.toFixed(1)+' мм превышает безопасную для этой стелы. Максимум: '+allowed.toFixed(1)+' мм; оставшаяся перемычка: '+(worst.cutSafety.remainingWeb*1000).toFixed(1)+' мм. Превью показано красным. Уменьши глубину.'+skippedText;
