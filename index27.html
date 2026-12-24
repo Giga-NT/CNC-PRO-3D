@@ -10288,6 +10288,8 @@ function camStripBuild(pointsOverride=null){
   const edgeSize=Number(document.getElementById('cam-strip-edge-size')?.value||1.5)*0.001;
   if(!Number.isFinite(edgeSize)||edgeSize<=0)throw new Error('Размер профиля кромки должен быть положительным числом.');
   const edgeCurve=camToolGetProfileCurve(edgeProfile,48);
+  // Use the narrowest end width so the edge profile remains valid along a tapered strip.
+  const width=Math.min(w0,w1);
   const lipWidth=Math.min(edgeSize,width*0.22);
   const lipDepth=Math.min(edgeSize,depth*0.8);
   const lipRatio=lipWidth/width, depthRatio=lipDepth/depth;
