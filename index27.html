@@ -6785,11 +6785,15 @@ function removeDetachedCSGComponents(geometry) {
         area: part.area,
         areaPercent: totalArea > 0 ? part.area / totalArea * 100 : 0
     }));
-    if (sorted.length > MAX_SAFE_COMPONENTS) {
+    // If the largest shell clearly dominates the surface area, the split is
+    // sufficiently trustworthy to remove detached offcuts even when tiny
+    // Boolean fragments inflate the raw component count. Otherwise fail safe.
+    const dominantAreaRatio = totalArea > 0 ? sorted[0].area / totalArea : 0;
+    if (sorted.length > MAX_SAFE_COMPONENTS && dominantAreaRatio < 0.75) {
         return {
             geometry, removed: 0, components: sorted.length, tolerance,
             reason: 'fragmentation-guard', totalTriangles: triangleCount,
-            totalArea, componentStats
+            totalArea, dominantAreaRatio, componentStats
         };
     }
 
