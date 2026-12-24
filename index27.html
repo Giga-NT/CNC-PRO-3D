@@ -7101,6 +7101,34 @@ async function runCSG(cutters, label, onSuccess, operation = null, onProgress = 
             if (!isMeshValid(stellaMesh)) throw new Error('Результат основной CAD-стелы некорректен');
         }
 
+        // Offer visual polishing for every successful subtraction operation.
+        // The CSG-created faces already use a dedicated material slot, so only
+        // that slot changes; existing textured faces remain untouched.
+        if (op === SUBTRACTION) {
+            const polishMesh = isAssemblyTarget ? targetMesh : stellaMesh;
+            const cutMaterialIndex = isAssemblyTarget
+                ? importedCSGMaterials.length - 1
+                : getCSGMaterials().length - 1;
+            if (polishMesh && window.confirm('Операция завершена. Отполировать обработанную поверхность?')) {
+                const currentMaterials = Array.isArray(polishMesh.material)
+                    ? polishMesh.material.slice()
+                    : [polishMesh.material];
+                const sourceMaterial = isAssemblyTarget
+                    ? (importedCSGMaterials[0] || materials[params.material])
+                    : materials[params.material];
+                if (sourceMaterial && currentMaterials[cutMaterialIndex]) {
+                    const polishedMaterial = sourceMaterial.clone();
+                    polishedMaterial.roughness = 0.22;
+                    polishedMaterial.metalness = sourceMaterial.metalness ?? 0.04;
+                    polishedMaterial.side = THREE.DoubleSide;
+                    currentMaterials[cutMaterialIndex] = polishedMaterial;
+                    polishMesh.material = currentMaterials;
+                    polishMesh.material.needsUpdate = true;
+                    setStatus('✨ Обработанная поверхность визуально отполирована');
+                }
+            }
+        }
+
         clearCutPreview();
         if (onSuccess) onSuccess(success);
         log('[CSG PERF] runCSG total: ' + (performance.now() - csgTotalStartedAt).toFixed(1) + ' ms');
