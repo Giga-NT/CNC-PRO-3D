@@ -1369,9 +1369,6 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
         <div class="cam-workspace-kicker">CAM WORKSPACE</div>
         <h2>Обработка камня</h2>
         <p>Выбери тип операции. Настрой параметры, проверь объём съёма на модели и только потом применяй обработку.</p>
-        <div class="checkbox-row" style="margin:8px 0 12px;padding:8px 10px;border:1px solid var(--border);border-radius:7px;background:var(--input-bg)">
-          <label for="chk-remove-detached-fragments"><input type="checkbox" id="chk-remove-detached-fragments"> 🧹 Удалять отделившиеся фрагменты после реза</label>
-        </div>
       </div>
       <details class="cam-group cam-group-edge" open>
         <summary><span class="cam-group-number">01</span><span class="cam-group-title">Кромки и профиль</span><span class="cam-group-hint">Фаски, скругления и фигурные края</span></summary>
@@ -6777,14 +6774,6 @@ async function runCSG(cutters, label, onSuccess, operation = null, onProgress = 
         if (!success) throw new Error('Ни одна CSG-операция не выполнена');
         let finalGeometry = brush.geometry;
         brush.geometry = null;
-        if (document.getElementById('chk-remove-detached-fragments')?.checked) {
-            const cleanup = removeDetachedCSGComponents(finalGeometry);
-            finalGeometry = cleanup.geometry;
-            if (cleanup.removed > 0) {
-                log('[CSG CLEANUP] удалено треугольников: ' + cleanup.removed + '; отдельных оболочек: ' + cleanup.components);
-                setStatus('🧹 Удалены отделившиеся фрагменты (' + (cleanup.components - 1) + ')');
-            }
-        }
         const pos = finalGeometry.getAttribute('position');
         if (!pos || pos.count < 12) {
             finalGeometry.dispose();
