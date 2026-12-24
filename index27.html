@@ -1218,6 +1218,10 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
             <button id="btn-undo" disabled>↶ Отменить</button>
         </div>
 
+        <div class="checkbox-row" style="margin-top:8px;">
+            <label for="chk-remove-detached-fragments"><input type="checkbox" id="chk-remove-detached-fragments"> 🧹 Удалять отделившиеся фрагменты после реза</label>
+        </div>
+
 
         <div class="btn-row" style="margin-top:5px;">
             <span style="font-size: 10px; color: var(--text-main); opacity: 0.7;">Пресеты:</span>
@@ -6551,31 +6555,117 @@ function removeDetachedCSGComponents(geometry) {
     const position = geometry && geometry.getAttribute('position');
     const index = geometry && geometry.getIndex();
     if (!position || !index || index.count < 3) return { geometry, removed: 0, components: 0 };
+
     const triangleCount = Math.floor(index.count / 3);
-    const keys = new Array(position.count);
-    const q = value => Math.round(value * 1e6);
-    for (let i = 0; i < position.count; i++) keys[i] = q(position.getX(i))+','+q(position.getY(i))+','+q(position.getZ(i));
-    const parent = new Int32Array(triangleCount), rank = new Uint8Array(triangleCount);
-    for (let i = 0; i < triangleCount; i++) parent[i] = i;
-    const find = value => { let root=value; while(parent[root]!==root) root=parent[root]; while(parent[value]!==value){const next=parent[value];parent[value]=root;value=next;} return root; };
-    const unite = (a,b) => { let ra=find(a), rb=find(b); if(ra===rb)return; if(rank[ra]<rank[rb])[ra,rb]=[rb,ra]; parent[rb]=ra; if(rank[ra]===rank[rb])rank[ra]++; };
-    const edges = new Map();
-    for(let t=0;t<triangleCount;t++){ const v=[keys[index.getX(t*3)],keys[index.getX(t*3+1)],keys[index.getX(t*3+2)]]; for(let e=0;e<3;e++){const a=v[e],b=v[(e+1)%3],key=a<b?a+'|'+b:b+'|'+a; const owner=edges.get(key); if(owner===undefined)edges.set(key,t); else unite(t,owner);} }
+    const parent = new Int32Array(triangleCount);
+    const rank = new Uint8Array(triangleCount);
+    for (let t = 0; t < triangleCount; t++) parent[t] = t;
+
+    const find = value => {
+        let root = value;
+        while (parent[root] !== root) root = parent[root];
+        while (parent[value] !== value) {
+            const next = parent[value];
+            parent[value] = root;
+            value = next;
+        }
+        return root;
+    };
+    const unite = (a, b) => {
+        let ra = find(a), rb = find(b);
+        if (ra === rb) return;
+        if (rank[ra] < rank[rb]) [ra, rb] = [rb, ra];
+        parent[rb] = ra;
+        if (rank[ra] === rank[rb]) rank[ra]++;
+    };
+
+    // Join faces by spatially matching vertices, not by requiring an identical
+    // complete edge. This conservatively keeps point-touching faces together.
+    const bounds = geometry.boundingBox || new THREE.Box3().setFromBufferAttribute(position);
+    const diagonal = bounds.getSize(new THREE.Vector3()).length() || 1;
+    const tolerance = Math.max(diagonal * 1e-6, 1e-8);
+    const owners = new Map();
+    const keyFor = (x, y, z) =>
+        Math.round(x / tolerance) + ',' +
+        Math.round(y / tolerance) + ',' +
+        Math.round(z / tolerance);
+
+    for (let t = 0; t < triangleCount; t++) {
+        for (let corner = 0; corner < 3; corner++) {
+            const v = index.getX(t * 3 + corner);
+            const key = keyFor(position.getX(v), position.getY(v), position.getZ(v));
+            const owner = owners.get(key);
+            if (owner === undefined) owners.set(key, t);
+            else unite(t, owner);
+        }
+    }
+
     const material = new Uint16Array(triangleCount);
-    for(const g of (geometry.groups||[])){for(let t=Math.max(0,Math.floor(g.start/3));t<Math.min(triangleCount,Math.floor((g.start+g.count)/3));t++)material[t]=g.materialIndex||0;}
+    for (const group of (geometry.groups || [])) {
+        const first = Math.max(0, Math.floor(group.start / 3));
+        const last = Math.min(triangleCount, Math.floor((group.start + group.count) / 3));
+        for (let t = first; t < last; t++) material[t] = Math.max(0, group.materialIndex | 0);
+    }
+
     const parts = new Map();
-    for(let t=0;t<triangleCount;t++){const root=find(t);let part=parts.get(root);if(!part){part={triangles:[],area:0};parts.set(root,part);}part.triangles.push(t);const a=index.getX(t*3),b=index.getX(t*3+1),c=index.getX(t*3+2);const ab=[position.getX(b)-position.getX(a),position.getY(b)-position.getY(a),position.getZ(b)-position.getZ(a)],ac=[position.getX(c)-position.getX(a),position.getY(c)-position.getY(a),position.getZ(c)-position.getZ(a)];const x=ab[1]*ac[2]-ab[2]*ac[1],y=ab[2]*ac[0]-ab[0]*ac[2],z=ab[0]*ac[1]-ab[1]*ac[0];part.area+=0.5*Math.sqrt(x*x+y*y+z*z);}
-    if(parts.size<=1)return {geometry,removed:0,components:parts.size};
-    const sorted=[...parts.values()].sort((a,b)=>b.area-a.area||b.triangles.length-a.triangles.length), keep=new Set(sorted[0].triangles);
-    const attrs=Object.entries(geometry.attributes), arrays=Object.fromEntries(attrs.map(([name])=>[name,[]])), groups=[];
-    let active=null,groupStart=0,vertexCount=0;
-    for(let t=0;t<triangleCount;t++){if(!keep.has(t))continue;const mat=material[t];if(active===null)active=mat;if(mat!==active){groups.push({start:groupStart,count:vertexCount-groupStart,materialIndex:active});groupStart=vertexCount;active=mat;}for(let corner=0;corner<3;corner++){const v=index.getX(t*3+corner);for(const [name,attr] of attrs){for(let k=0;k<attr.itemSize;k++)arrays[name].push(attr.getComponent(v,k));}vertexCount++;}}
-    if(active!==null)groups.push({start:groupStart,count:vertexCount-groupStart,materialIndex:active});
-    const cleaned=new THREE.BufferGeometry();
-    for(const [name,attr] of attrs){const Type=attr.array.constructor;cleaned.setAttribute(name,new THREE.BufferAttribute(new Type(arrays[name]),attr.itemSize,attr.normalized));}
-    for(const g of groups)if(g.count>0)cleaned.addGroup(g.start,g.count,g.materialIndex);
-    cleaned.computeBoundingBox();cleaned.computeBoundingSphere();geometry.dispose();
-    return {geometry:cleaned,removed:triangleCount-sorted[0].triangles.length,components:parts.size};
+    for (let t = 0; t < triangleCount; t++) {
+        const root = find(t);
+        let part = parts.get(root);
+        if (!part) {
+            part = { triangles: [], area: 0 };
+            parts.set(root, part);
+        }
+        part.triangles.push(t);
+        const a = index.getX(t * 3), b = index.getX(t * 3 + 1), c = index.getX(t * 3 + 2);
+        const abx = position.getX(b) - position.getX(a);
+        const aby = position.getY(b) - position.getY(a);
+        const abz = position.getZ(b) - position.getZ(a);
+        const acx = position.getX(c) - position.getX(a);
+        const acy = position.getY(c) - position.getY(a);
+        const acz = position.getZ(c) - position.getZ(a);
+        const cx = aby * acz - abz * acy;
+        const cy = abz * acx - abx * acz;
+        const cz = abx * acy - aby * acx;
+        part.area += 0.5 * Math.sqrt(cx * cx + cy * cy + cz * cz);
+    }
+
+    if (parts.size <= 1) return { geometry, removed: 0, components: parts.size };
+    const sorted = [...parts.values()].sort((a, b) => b.area - a.area || b.triangles.length - a.triangles.length);
+    const keep = new Set(sorted[0].triangles);
+    const attrs = Object.entries(geometry.attributes);
+    const arrays = Object.fromEntries(attrs.map(([name]) => [name, []]));
+    const groups = [];
+    let active = null, groupStart = 0, vertexCount = 0;
+
+    for (let t = 0; t < triangleCount; t++) {
+        if (!keep.has(t)) continue;
+        const mat = material[t];
+        if (active === null) active = mat;
+        if (mat !== active) {
+            groups.push({ start: groupStart, count: vertexCount - groupStart, materialIndex: active });
+            groupStart = vertexCount;
+            active = mat;
+        }
+        for (let corner = 0; corner < 3; corner++) {
+            const v = index.getX(t * 3 + corner);
+            for (const [name, attr] of attrs) {
+                for (let k = 0; k < attr.itemSize; k++) arrays[name].push(attr.getComponent(v, k));
+            }
+            vertexCount++;
+        }
+    }
+    if (active !== null) groups.push({ start: groupStart, count: vertexCount - groupStart, materialIndex: active });
+
+    const cleaned = new THREE.BufferGeometry();
+    for (const [name, attr] of attrs) {
+        const Type = attr.array.constructor;
+        cleaned.setAttribute(name, new THREE.BufferAttribute(new Type(arrays[name]), attr.itemSize, attr.normalized));
+    }
+    for (const group of groups) if (group.count > 0) cleaned.addGroup(group.start, group.count, group.materialIndex);
+    cleaned.computeBoundingBox();
+    cleaned.computeBoundingSphere();
+    geometry.dispose();
+    return { geometry: cleaned, removed: triangleCount - sorted[0].triangles.length, components: parts.size, tolerance };
 }
 async function runCSG(cutters, label, onSuccess, operation = null, onProgress = null, strictCutters = false) {
     const csgTotalStartedAt = performance.now();
@@ -6774,6 +6864,16 @@ async function runCSG(cutters, label, onSuccess, operation = null, onProgress = 
         if (!success) throw new Error('Ни одна CSG-операция не выполнена');
         let finalGeometry = brush.geometry;
         brush.geometry = null;
+        if (document.getElementById('chk-remove-detached-fragments')?.checked) {
+            const cleanup = removeDetachedCSGComponents(finalGeometry);
+            finalGeometry = cleanup.geometry;
+            if (cleanup.removed > 0) {
+                log('[CSG CLEANUP] удалено треугольников: ' + cleanup.removed +
+                    '; отдельных оболочек: ' + cleanup.components +
+                    '; допуск: ' + (cleanup.tolerance || 0).toExponential(2));
+                setStatus('🧹 Удалены отделившиеся фрагменты (' + (cleanup.components - 1) + ')');
+            }
+        }
         const pos = finalGeometry.getAttribute('position');
         if (!pos || pos.count < 12) {
             finalGeometry.dispose();
