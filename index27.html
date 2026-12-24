@@ -6562,7 +6562,7 @@ function removeDetachedCSGComponents(geometry) {
     // consecutive position entries then represent one triangle.
     const elementCount = index ? index.count : position.count;
     if (elementCount < 3) return { geometry, removed: 0, components: 0, reason: 'empty-geometry' };
-    const getVertexIndex = offset => index ? getVertexIndex(offset) : offset;
+    const getVertexIndex = offset => index ? index.getX(offset) : offset;
     const triangleCount = Math.floor(elementCount / 3);
     const parent = new Int32Array(triangleCount);
     const rank = new Uint8Array(triangleCount);
