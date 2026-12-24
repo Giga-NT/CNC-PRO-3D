@@ -10438,12 +10438,31 @@ renderer.domElement.addEventListener('pointercancel',camStripEndPointDrag,true);
 const CAM_STRIP_CSG_VERTEX_BUDGET=150000;
 function camStripEstimateCSGLoad(cutters){
   const target=camStripGetTarget();
-  const targetVertices=target?.geometry?.getAttribute('position')?.count||0;
-  const cutterVertices=(cutters||[]).reduce((sum,cutter)=>sum+(cutter?.geometry?.getAttribute('position')?.count||0),0);
-  // Conservative planning estimate calibrated against the observed CAM Strip
-  // Boolean growth (33k target + 7.9k cutter -> about 82k result vertices).
-  const estimatedVertices=Math.ceil(targetVertices*1.15+cutterVertices*8);
-  return {targetVertices,cutterVertices,estimatedVertices,budget:CAM_STRIP_CSG_VERTEX_BUDGET,allowed:estimatedVertices<=CAM_STRIP_CSG_VERTEX_BUDGET};
+  const targetGeometry=target?.geometry;
+  const targetPosition=targetGeometry?.getAttribute('position');
+  // createStellaBrush/createAssemblyTargetBrush call normalizeForCSG(),
+  // which expands indexed geometry to non-indexed triangles before Boolean.
+  // Therefore the effective target vertex count is index.count, not the
+  // source position attribute count (which may contain only 36 shared vertices).
+  const targetVertices=targetGeometry?.getIndex()?.count||targetPosition?.count||0;
+  // CAM Strip cutters are already normalized by normalizeForCSG() when their
+  // Brush objects are created, so their position counts reflect CSG input size.
+  const cutterVertices=(cutters||[]).reduce((sum,cutter)=>{
+    const geometry=cutter?.geometry;
+    return sum+(geometry?.getIndex()?.count||geometry?.getAttribute('position')?.count||0);
+  },0);
+  // Estimate the output from the actual prepared operands. The cutter factor
+  // is deliberately conservative; do not multiply by an arbitrary factor of 8.
+  const estimatedVertices=Math.ceil(targetVertices+cutterVertices*1.15);
+  return {
+    targetVertices,
+    targetSourceVertices:targetPosition?.count||0,
+    cutterVertices,
+    cutterCount:(cutters||[]).length,
+    estimatedVertices,
+    budget:CAM_STRIP_CSG_VERTEX_BUDGET,
+    allowed:estimatedVertices<=CAM_STRIP_CSG_VERTEX_BUDGET
+  };
 }
 function camStripRenderPreview(){
   let builtRows=[];
