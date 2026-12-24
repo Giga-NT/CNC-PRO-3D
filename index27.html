@@ -6778,8 +6778,19 @@ function removeDetachedCSGComponents(geometry) {
     // has fragmented triangle adjacency (for example, duplicated seam vertices).
     // Never discard almost the entire result based on an unreliable shell split.
     const MAX_SAFE_COMPONENTS = 64;
+    const totalArea = sorted.reduce((sum, part) => sum + part.area, 0);
+    const componentStats = sorted.slice(0, 12).map((part, i) => ({
+        rank: i + 1,
+        triangles: part.triangles.length,
+        area: part.area,
+        areaPercent: totalArea > 0 ? part.area / totalArea * 100 : 0
+    }));
     if (sorted.length > MAX_SAFE_COMPONENTS) {
-        return { geometry, removed: 0, components: sorted.length, tolerance, reason: 'fragmentation-guard' };
+        return {
+            geometry, removed: 0, components: sorted.length, tolerance,
+            reason: 'fragmentation-guard', totalTriangles: triangleCount,
+            totalArea, componentStats
+        };
     }
 
     const keep = new Set(sorted[0].triangles);
@@ -7030,6 +7041,15 @@ async function runCSG(cutters, label, onSuccess, operation = null, onProgress = 
                 '; удалено треугольников: ' + cleanup.removed +
                 '; причина: ' + (cleanup.reason || 'detached-components') +
                 '; допуск: ' + (cleanup.tolerance || 0).toExponential(2));
+            if (cleanup.componentStats) {
+                log('[CSG CLEANUP DIAG] всего треугольников: ' + cleanup.totalTriangles +
+                    '; суммарная площадь: ' + cleanup.totalArea.toExponential(4) +
+                    '; крупнейшие оболочки (№: треугольники / площадь / %): ' +
+                    cleanup.componentStats.map(part =>
+                        part.rank + ': ' + part.triangles + ' / ' +
+                        part.area.toExponential(3) + ' / ' + part.areaPercent.toFixed(2) + '%'
+                    ).join('; '));
+            }
             if (cleanup.reason === 'fragmentation-guard') {
                 setStatus('⚠️ Очистка пропущена: сетка распалась на ' + cleanup.components + ' оболочек; геометрия сохранена без удаления.');
             } else if (cleanup.removed > 0) {
