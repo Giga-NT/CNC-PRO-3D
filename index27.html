@@ -6774,39 +6774,26 @@ function removeDetachedCSGComponents(geometry) {
     const sorted = [...parts.values()].sort((a, b) => b.area - a.area || b.triangles.length - a.triangles.length);
     if (sorted.length <= 1) return { geometry, removed: 0, components: sorted.length, tolerance, reason: 'single-shell' };
 
+    // Fail safe: a very high component count usually means the Boolean mesh
+    // has fragmented triangle adjacency (for example, duplicated seam vertices).
+    // Never discard almost the entire result based on an unreliable shell split.
+    const MAX_SAFE_COMPONENTS = 64;
     const totalArea = sorted.reduce((sum, part) => sum + part.area, 0);
-    // Keep every meaningful disconnected shell. Tiny Boolean slivers are
-    // removed by relative surface area, not by blindly keeping only the largest.
-    // The largest shell is always retained, even for degenerate area totals.
-    const MIN_COMPONENT_AREA_RATIO = 0.001;
-    const minComponentArea = totalArea * MIN_COMPONENT_AREA_RATIO;
-    const significant = sorted.filter((part, index) =>
-        index === 0 || (totalArea > 0 && part.area >= minComponentArea)
-    );
-
     const componentStats = sorted.slice(0, 12).map((part, i) => ({
         rank: i + 1,
         triangles: part.triangles.length,
         area: part.area,
-        areaPercent: totalArea > 0 ? part.area / totalArea * 100 : 0,
-        retained: significant.includes(part)
+        areaPercent: totalArea > 0 ? part.area / totalArea * 100 : 0
     }));
-    // Fail safe only when too many substantial shells remain. A high count
-    // of tiny fragments is expected after Boolean and is safe to filter.
-    const MAX_SAFE_COMPONENTS = 64;
-    if (significant.length > MAX_SAFE_COMPONENTS) {
+    if (sorted.length > MAX_SAFE_COMPONENTS) {
         return {
             geometry, removed: 0, components: sorted.length, tolerance,
             reason: 'fragmentation-guard', totalTriangles: triangleCount,
-            totalArea, significantComponents: significant.length,
-            minComponentArea, componentStats
+            totalArea, componentStats
         };
     }
 
-    const keep = new Set();
-    for (const part of significant) {
-        for (const triangle of part.triangles) keep.add(triangle);
-    }
+    const keep = new Set(sorted[0].triangles);
     const attrs = Object.entries(geometry.attributes);
     const arrays = Object.fromEntries(attrs.map(([name]) => [name, []]));
     const groups = [];
@@ -6842,14 +6829,11 @@ function removeDetachedCSGComponents(geometry) {
     geometry.dispose();
     return {
         geometry: cleaned,
-        removed: triangleCount - keep.size,
+        removed: triangleCount - sorted[0].triangles.length,
         components: sorted.length,
         tolerance,
-        keptTriangles: keep.size,
-        removedComponents: sorted.length - significant.length,
-        significantComponents: significant.length,
-        minComponentArea,
-        componentStats
+        keptTriangles: sorted[0].triangles.length,
+        removedComponents: sorted.length - 1
     };
 }
 async function runCSG(cutters, label, onSuccess, operation = null, onProgress = null, strictCutters = false) {
