@@ -10670,8 +10670,7 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
     }
     if(!cutters.length)throw new Error('Не выбраны резцы для вырезания.');
     const estimate=camStripEstimateCSGLoad(cutters);
-    if(!estimate.allowed){document.getElementById('cam-strip-status').textContent='⚠️ Boolean не запущен: расчётная нагрузка около '+estimate.estimatedVertices.toLocaleString('ru-RU')+' вершин при ориентире '+estimate.budget.toLocaleString('ru-RU')+'. Превью сохранено. Выбери один шов или выполни резы последовательно.';log('[CAM STRIP CUT CHECK] blocked; estimatedResultVertices='+estimate.estimatedVertices+'; budget='+estimate.budget);return;}
-    log('[CAM STRIP CUT CHECK] estimatedResultVertices='+estimate.estimatedVertices+'; budget='+estimate.budget+'; allowed=true');
+    log('[CAM STRIP CUT CHECK] vertex-budget bypassed; estimatedResultVertices='+estimate.estimatedVertices+'; referenceBudget='+estimate.budget+'; calculatedAllowed='+estimate.allowed);
     camStripBuiltRows.forEach(item=>{
       if(item.cutter&&!cutters.includes(item.cutter))disposeCSGBrush(item.cutter);
       if(item.mirrorCutter&&!cutters.includes(item.mirrorCutter))disposeCSGBrush(item.mirrorCutter);
