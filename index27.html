@@ -6635,20 +6635,110 @@ function removeDetachedCSGComponents(geometry) {
         canonicalVertex[v] = match;
     }
 
-    const edgeOwners = new Map();
+    // Build adjacency from shared collinear edge segments, not only identical
+    // whole edges. Boolean meshes can contain T-junctions where one triangle
+    // has a long edge and its neighbour has the same edge split into pieces.
+    // Point-only contact is deliberately insufficient to join two shells.
+    const lineBuckets = new Map();
+    const directionScale = 1e4;
+    const lineTolerance = tolerance * 4;
+    const cross3 = (ax, ay, az, bx, by, bz) => ({
+        x: ay * bz - az * by,
+        y: az * bx - ax * bz,
+        z: ax * by - ay * bx
+    });
+    const dot3 = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+    const edgeGroups = [];
 
-    // Connect triangles only by a complete welded edge. A single shared point
-    // does not join shells, so solids touching only at a vertex stay separate.
     for (let t = 0; t < triangleCount; t++) {
         const ids = [0, 1, 2].map(k => canonicalVertex[getVertexIndex(t * 3 + k)]);
         for (let e = 0; e < 3; e++) {
             let a = ids[e], b = ids[(e + 1) % 3];
             if (a === b) continue;
-            if (a > b) [a, b] = [b, a];
-            const key = a + '|' + b;
-            const owner = edgeOwners.get(key);
-            if (owner === undefined) edgeOwners.set(key, t);
-            else unite(t, owner);
+            const pa = canonicalPoints[a], pb = canonicalPoints[b];
+            let dx = pb.x - pa.x, dy = pb.y - pa.y, dz = pb.z - pa.z;
+            const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (length <= tolerance) continue;
+            dx /= length; dy /= length; dz /= length;
+            // Canonical orientation makes opposite triangle winding comparable.
+            if (dx < -1e-12 || (Math.abs(dx) <= 1e-12 && (dy < -1e-12 || (Math.abs(dy) <= 1e-12 && dz < 0)))) {
+                [a, b] = [b, a];
+                dx = -dx; dy = -dy; dz = -dz;
+            }
+            const dir = { x: dx, y: dy, z: dz };
+            const moment = cross3(pa.x, pa.y, pa.z, dx, dy, dz);
+            const baseKey = [
+                Math.round(dx * directionScale),
+                Math.round(dy * directionScale),
+                Math.round(dz * directionScale),
+                Math.round(moment.x / lineTolerance),
+                Math.round(moment.y / lineTolerance),
+                Math.round(moment.z / lineTolerance)
+            ].join(',');
+            let candidates = lineBuckets.get(baseKey);
+            if (!candidates) lineBuckets.set(baseKey, candidates = []);
+            let group = candidates.find(g => {
+                const directionCross = cross3(dir.x, dir.y, dir.z, g.dir.x, g.dir.y, g.dir.z);
+                if (Math.sqrt(dot3(directionCross, directionCross)) > 2e-4) return false;
+                const offset = cross3(pa.x - g.origin.x, pa.y - g.origin.y, pa.z - g.origin.z,
+                    g.dir.x, g.dir.y, g.dir.z);
+                const offsetB = cross3(pb.x - g.origin.x, pb.y - g.origin.y, pb.z - g.origin.z,
+                    g.dir.x, g.dir.y, g.dir.z);
+                return Math.sqrt(dot3(offset, offset)) <= lineTolerance &&
+                    Math.sqrt(dot3(offsetB, offsetB)) <= lineTolerance;
+            });
+            if (!group) {
+                group = {
+                    dir,
+                    origin: { x: pa.x, y: pa.y, z: pa.z },
+                    points: new Map(),
+                    edges: []
+                };
+                candidates.push(group);
+                edgeGroups.push(group);
+            }
+            group.points.set(a, canonicalPoints[a]);
+            group.points.set(b, canonicalPoints[b]);
+            group.edges.push({ triangle: t, a, b });
+        }
+    }
+
+    const segmentOwners = new Map();
+    for (const group of edgeGroups) {
+        const sortedPoints = [...group.points.entries()].map(([id, p]) => ({
+            id,
+            projection: p.x * group.dir.x + p.y * group.dir.y + p.z * group.dir.z
+        })).sort((a, b) => a.projection - b.projection);
+        for (const edge of group.edges) {
+            const pa = canonicalPoints[edge.a], pb = canonicalPoints[edge.b];
+            const minProjection = Math.min(
+                pa.x * group.dir.x + pa.y * group.dir.y + pa.z * group.dir.z,
+                pb.x * group.dir.x + pb.y * group.dir.y + pb.z * group.dir.z
+            ) - tolerance;
+            const maxProjection = Math.max(
+                pa.x * group.dir.x + pa.y * group.dir.y + pa.z * group.dir.z,
+                pb.x * group.dir.x + pb.y * group.dir.y + pb.z * group.dir.z
+            ) + tolerance;
+            let lo = 0, hi = sortedPoints.length;
+            while (lo < hi) {
+                const mid = (lo + hi) >>> 1;
+                if (sortedPoints[mid].projection < minProjection) lo = mid + 1;
+                else hi = mid;
+            }
+            const edgePoints = [];
+            for (let i = lo; i < sortedPoints.length && sortedPoints[i].projection <= maxProjection; i++) {
+                edgePoints.push(sortedPoints[i].id);
+            }
+            // Every consecutive pair is an atomic segment of this edge.
+            for (let i = 0; i + 1 < edgePoints.length; i++) {
+                let a = edgePoints[i], b = edgePoints[i + 1];
+                if (a === b) continue;
+                if (a > b) [a, b] = [b, a];
+                const key = a + '|' + b;
+                const owner = segmentOwners.get(key);
+                if (owner === undefined) segmentOwners.set(key, edge.triangle);
+                else unite(edge.triangle, owner);
+            }
         }
     }
 
