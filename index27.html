@@ -10265,7 +10265,14 @@ function camStripBuild(pointsOverride=null){
   log('[CAM STRIP] profile='+profile+'; side='+side+'; lengthMm='+(length*1000).toFixed(2)+'; widthMm='+(w0*1000).toFixed(2)+'→'+(w1*1000).toFixed(2)+'; depthMm='+(depth*1000).toFixed(2)+'; vertices='+pa.count+'; signedVolume='+signedVolume.toExponential(3)+'; overlap='+overlaps+'; targetBounds='+JSON.stringify({min:targetBounds.min.toArray(),max:targetBounds.max.toArray()})+'; cutterBounds='+JSON.stringify({min:cutterBounds.min.toArray(),max:cutterBounds.max.toArray()}));
   if(!overlaps){disposeCSGBrush(cutter);if(mirrorCutter)disposeCSGBrush(mirrorCutter);throw new Error('Резец не пересекает стелу. Проверь сторону обработки и положение точек.');}
   if(mirrorCutter&&!targetBounds.intersectsBox(new THREE.Box3().setFromObject(mirrorCutter))){disposeCSGBrush(mirrorCutter);mirrorCutter=null;}
-  return {cutter,mirrorCutter,curve:curveForSweep,length,widthStart:w0,widthEnd:w1,depth,profile};
+  const stockThickness=Math.max(0,bounds.max.z-bounds.min.z);
+  const minimumWeb=Math.max(0.003,stockThickness*0.15);
+  const maxSafeDepth=Math.max(0,stockThickness-minimumWeb);
+  const cutSafety={
+    safe:depth<=maxSafeDepth+1e-9,
+    stockThickness,minimumWeb,maxSafeDepth,remainingWeb:stockThickness-depth
+  };
+  return {cutter,mirrorCutter,curve:curveForSweep,length,widthStart:w0,widthEnd:w1,depth,profile,cutSafety};
 }
 function camStripBuildAllRows(){
   camStripCommitActiveRow();
@@ -10455,7 +10462,7 @@ function camStripRenderPreview(){
       const addMesh=cutter=>{
         if(!cutter)return;
         const mesh=new THREE.Mesh(cutter.geometry.clone(),new THREE.MeshBasicMaterial({
-          color:rowColors[item.rowIndex],transparent:true,opacity:0.34,depthTest:true,depthWrite:false,side:THREE.DoubleSide
+          color:item.cutSafety?.safe===false?0xff3030:rowColors[item.rowIndex],transparent:true,opacity:0.42,depthTest:true,depthWrite:false,side:THREE.DoubleSide
         }));
         mesh.position.copy(cutter.position);mesh.quaternion.copy(cutter.quaternion);mesh.scale.copy(cutter.scale);mesh.renderOrder=8;scene.add(mesh);
         camStripPreviewMeshes.push(mesh);meshes.push(mesh);
@@ -10470,7 +10477,15 @@ function camStripRenderPreview(){
     const skipped=builtRows.skippedRows||[];
     const skippedText=skipped.length?' Пропущены незаполненные ряды: '+skipped.map(i=>['левый','центральный','правый'][i]).join(', ')+'.':'';
     const st=document.getElementById('cam-strip-status');
-    st.textContent='Превью построено: '+names+'. Цвета соответствуют рядам.'+skippedText+' Проверь канавки перед вырезанием.';
+    const unsafeRows=builtRows.filter(item=>item.cutSafety?.safe===false);
+    if(unsafeRows.length){
+      const worst=unsafeRows.reduce((a,b)=>a.depth-b.depth>a.depth-b.maxSafeDepth? a:b,unsafeRows[0]);
+      const allowed=worst.cutSafety.maxSafeDepth*1000;
+      const actual=worst.depth*1000;
+      st.textContent='⚠ РЕЗ ЗАПРЕЩЁН: глубина '+actual.toFixed(1)+' мм превышает безопасную для этой стелы. Максимум: '+allowed.toFixed(1)+' мм; оставшаяся перемычка: '+(worst.cutSafety.remainingWeb*1000).toFixed(1)+' мм. Превью показано красным. Уменьши глубину.'+skippedText;
+    }else{
+      st.textContent='Превью построено: '+names+'. Толщина материала после реза допустима.'+skippedText+' Проверь канавки перед вырезанием.';
+    }
     return true;
   }catch(e){
     builtRows.forEach(item=>{if(item.cutter)disposeCSGBrush(item.cutter);if(item.mirrorCutter)disposeCSGBrush(item.mirrorCutter);});
@@ -10594,6 +10609,11 @@ document.getElementById('cam-strip-cut')?.addEventListener('click',async()=>{
     if(!activeTarget)throw new Error('Сначала выбери стелу в составе проекта.');
     if(camStripTarget!==activeTarget)throw new Error('Выбрана другая стела. Сбрось ряды и построй превью заново.');
     if(!camStripEntityReady||!camStripBuiltRows.length)throw new Error('Сначала нажми «Построить превью» и настрой ряды.');
+    const unsafeRows=camStripBuiltRows.filter(item=>item.cutSafety?.safe===false);
+    if(unsafeRows.length){
+      const worst=unsafeRows.reduce((a,b)=>b.depth-b.cutSafety.maxSafeDepth>a.depth-a.cutSafety.maxSafeDepth?b:a);
+      throw new Error('Рез не запущен: глубина '+(worst.depth*1000).toFixed(1)+' мм при толщине стелы '+(worst.cutSafety.stockThickness*1000).toFixed(1)+' мм. Безопасный максимум — '+(worst.cutSafety.maxSafeDepth*1000).toFixed(1)+' мм. Уменьши глубину и перестрой превью.');
+    }
     let choice='first';
     if(camStripBuiltRows.some(item=>item.mirrorCutter))choice=await camStripAskCutMode();
     if(!choice||choice==='cancel')return;
