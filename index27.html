@@ -9678,8 +9678,24 @@ function camEndPickSurfaceAtEvent(event){
     mesh.geometry.computeBoundingBox();
     const bounds=mesh.geometry.boundingBox,localHit=mesh.worldToLocal(hit.point.clone());
     const height=Math.max(1e-6,bounds.max.y-bounds.min.y);
-    if(localHit.y>=bounds.max.y-height*0.30){
-      log('[CAM END PICK] Верхняя криволинейная зона; направляю выбор на аналитический профиль; y='+localHit.y.toFixed(5)+'.');
+    const analytic=mesh.userData?.cadAnalytic;
+    const segments=Array.isArray(analytic?.segments)?analytic.segments:[];
+    const profileSamples=segments.filter(segment=>typeof segment?.pointAt==='function').map(segment=>{
+      const points=Array.from({length:41},(_,i)=>segment.pointAt(i/40));
+      return {points,maxY:Math.max(...points.map(point=>point.y))};
+    });
+    const profileTop=profileSamples.length?Math.max(...profileSamples.map(item=>item.maxY)):-Infinity;
+    const topTolerance=Math.max(0.00015,height*0.015);
+    let nearestTop=Infinity;
+    for(const item of profileSamples){
+      if(item.maxY<profileTop-topTolerance)continue;
+      for(const point of item.points){
+        nearestTop=Math.min(nearestTop,Math.hypot(localHit.x-point.x,localHit.y-point.y));
+      }
+    }
+    const onAnalyticCrown=nearestTop<=Math.max(0.0004,height*0.006)&&Math.abs(normal.z)<0.8;
+    if(localHit.y>=bounds.max.y-height*0.30||onAnalyticCrown){
+      log('[CAM END PICK] Верхняя криволинейная зона; направляю выбор на аналитический профиль; y='+localHit.y.toFixed(5)+'; distance='+nearestTop.toFixed(5)+'.');
       camEndSelectFace('y+');return;
     }
   }
