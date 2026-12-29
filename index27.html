@@ -6486,14 +6486,25 @@ function getActiveStellaMesh() {
 
 function getSelectedAssemblyMesh() {
     if (!selectedAssemblyTarget) return null;
+
+    // Native CAD stelae and single-mesh imports are often selected directly
+    // as THREE.Mesh. Resolve that mesh explicitly before walking child nodes.
+    // This avoids treating a valid selected mesh as an unresolved assembly root.
+    if (selectedAssemblyTarget.isMesh && selectedAssemblyTarget.geometry) {
+        selectedAssemblyTarget.updateWorldMatrix(true, false);
+        return selectedAssemblyTarget;
+    }
+
     const meshes = [];
     selectedAssemblyTarget.updateWorldMatrix(true, true);
-    selectedAssemblyTarget.traverse(node => { if (node.isMesh && node.geometry) meshes.push(node); });
+    selectedAssemblyTarget.traverse(node => {
+        if (node.isMesh && node.geometry) meshes.push(node);
+    });
     if (meshes.length !== 1) {
         setStatus(meshes.length
             ? '⚠️ Для CSG выбери модель с одной сеткой. Многосеточные GLB пока не поддерживаются.'
             : '⚠️ В выбранной модели нет геометрии');
-        return false;
+        return null;
     }
     return meshes[0];
 }
@@ -6830,7 +6841,10 @@ async function runCSG(cutters, label, onSuccess, operation = null, onProgress = 
     if (!csgAvailable || !targetMesh) {
         cutters.forEach(disposeCSGBrush);
         if (!csgAvailable) setStatus('❌ CSG не загружен');
-        else if (selectedAssemblyTarget && !targetMesh) setStatus('⚠️ Не удалось определить сетку выбранной модели');
+        else if (selectedAssemblyTarget && !targetMesh) {
+            // getSelectedAssemblyMesh() already reports the precise reason
+            // (no geometry or multiple meshes); do not replace it with a generic warning.
+        }
         return false;
     }
     const op = operation || SUBTRACTION;
