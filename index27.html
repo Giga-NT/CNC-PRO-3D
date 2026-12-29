@@ -828,6 +828,18 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
                     <option value="cross">Крест</option>
                     <option value="heart">Сердце</option>
                     <option value="slab">Плита</option>
+                    <option value="orthodox-cross">Православный крест</option>
+                    <option value="catholic-cross">Католический крест</option>
+                    <option value="shield">Щит</option>
+                    <option value="flame">Пламя</option>
+                    <option value="gothic">Готическая</option>
+                </optgroup>
+                <optgroup label="Волнообразные и современные">
+                    <option value="soft-wave">Плавная волна</option>
+                    <option value="double-wave">Двойная волна</option>
+                    <option value="elegant-curve">Элегантный изгиб</option>
+                    <option value="modern-step">Современная ступень</option>
+                    <option value="natural-edge">Натуральный край</option>
                 </optgroup>
             </select>
         </label>
@@ -3160,6 +3172,78 @@ function createStellaShape() {
             shape.lineTo(hw - shoulderW, h);
             shape.lineTo(hw, h - slopeH); shape.lineTo(hw, 0);
             break;
+        }
+        case 'orthodox-cross': {
+            const stem=w*0.18, arm=w*0.62, y1=h*0.66, y2=h*0.55, y3=h*0.43;
+            shape.moveTo(-stem/2,0);shape.lineTo(stem/2,0);shape.lineTo(stem/2,y3);
+            shape.lineTo(arm/2,y2);shape.lineTo(arm/2,y1);shape.lineTo(stem/2,y1);
+            shape.lineTo(stem/2,h*0.82);shape.lineTo(-stem/2,h*0.82);
+            shape.lineTo(-stem/2,y1);shape.lineTo(-arm/2,y1);shape.lineTo(-arm/2,y2);
+            shape.lineTo(-stem/2,y3);shape.closePath();shape.moveTo(-stem/2,0);
+            shape.lineTo(-stem/2,h);shape.lineTo(stem/2,h);shape.lineTo(stem/2,0);
+            break;
+        }
+        case 'catholic-cross': {
+            const stem=w*0.2, arm=w*0.68, barY=h*0.62, barH=h*0.09;
+            shape.moveTo(-stem/2,0);shape.lineTo(stem/2,0);shape.lineTo(stem/2,barY);
+            shape.lineTo(arm/2,barY);shape.lineTo(arm/2,barY+barH);shape.lineTo(stem/2,barY+barH);
+            shape.lineTo(stem/2,h);shape.lineTo(-stem/2,h);shape.lineTo(-stem/2,barY+barH);
+            shape.lineTo(-arm/2,barY+barH);shape.lineTo(-arm/2,barY);shape.lineTo(-stem/2,barY);
+            break;
+        }
+        case 'shield': {
+            const shoulder=h*0.68;
+            shape.moveTo(-hw,0);shape.lineTo(-hw,shoulder);
+            shape.quadraticCurveTo(-hw,h,-w*0.22,h);
+            shape.quadraticCurveTo(0,h*0.82, w*0.22,h);
+            shape.quadraticCurveTo(hw,h,hw,shoulder);shape.lineTo(hw,0);
+            break;
+        }
+        case 'flame': {
+            shape.moveTo(-hw,0);shape.lineTo(-hw,h*0.34);
+            shape.bezierCurveTo(-hw,h*0.72,-w*0.12,h*0.72,0,h);
+            shape.bezierCurveTo(w*0.02,h*0.72,w*0.42,h*0.84,hw,h*0.42);
+            shape.bezierCurveTo(hw,h*0.18,w*0.22,h*0.05,0,h*0.28);
+            shape.bezierCurveTo(-w*0.04,h*0.12,-w*0.18,h*0.1,-w*0.12,h*0.42);
+            shape.bezierCurveTo(-w*0.32,h*0.32,-w*0.34,h*0.18,-hw,0);
+            break;
+        }
+        case 'gothic': {
+            const shoulder=h*0.72;
+            shape.moveTo(-hw,0);shape.lineTo(-hw,shoulder);
+            shape.quadraticCurveTo(-hw,h*0.86,0,h);
+            shape.quadraticCurveTo(hw,h*0.86,hw,shoulder);shape.lineTo(hw,0);
+            break;
+        }
+        case 'soft-wave': {
+            shape.moveTo(-hw,0);shape.lineTo(-hw,h*0.78);
+            shape.bezierCurveTo(-w*0.18,h*0.9,w*0.02,h*0.65,w*0.18,h*0.78);
+            shape.bezierCurveTo(w*0.32,h*0.9,w*0.4,h*0.72,hw,h*0.8);
+            shape.lineTo(hw,0);break;
+        }
+        case 'double-wave': {
+            shape.moveTo(-hw,0);shape.lineTo(-hw,h*0.76);
+            shape.bezierCurveTo(-w*0.34,h*0.94,-w*0.18,h*0.62,0,h*0.78);
+            shape.bezierCurveTo(w*0.18,h*0.94,w*0.34,h*0.66,hw,h*0.78);
+            shape.lineTo(hw,0);break;
+        }
+        case 'elegant-curve': {
+            shape.moveTo(-hw,0);shape.lineTo(-hw,h*0.76);
+            shape.bezierCurveTo(-w*0.22,h*0.92,w*0.08,h*0.58,hw,h*0.82);
+            shape.lineTo(hw,0);break;
+        }
+        case 'modern-step': {
+            const a=w*0.18,b=h*0.14;
+            shape.moveTo(-hw,0);shape.lineTo(-hw,h-b);shape.lineTo(-hw+a,h-b);
+            shape.lineTo(-hw+a,h);shape.lineTo(hw-a,h);shape.lineTo(hw-a,h-b*0.55);
+            shape.lineTo(hw,h-b*0.55);shape.lineTo(hw,0);break;
+        }
+        case 'natural-edge': {
+            shape.moveTo(-hw,0);shape.lineTo(-hw,h*0.78);
+            shape.lineTo(-w*0.34,h*0.82);shape.lineTo(-w*0.2,h*0.76);
+            shape.lineTo(-w*0.04,h*0.84);shape.lineTo(w*0.12,h*0.77);
+            shape.lineTo(w*0.28,h*0.83);shape.lineTo(w*0.4,h*0.78);
+            shape.lineTo(hw,h*0.8);shape.lineTo(hw,0);break;
         }
 
         default:
