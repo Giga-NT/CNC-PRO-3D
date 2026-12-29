@@ -10464,22 +10464,24 @@ function camStripBuild(pointsOverride=null,buildOptions={}){
   let length=0;
   const scalePct=Number(document.getElementById('cam-strip-scale')?.value||100);
   const uniformScale=scalePct/100;
-  let w0=Number(document.getElementById('cam-strip-w0')?.value||12)*0.001;
-  let w1=Number(document.getElementById('cam-strip-w1')?.value||12)*0.001;
+  let w0=Number(buildOptions.widthStartMm??(document.getElementById('cam-strip-w0')?.value||12))*0.001;
+  let w1=Number(buildOptions.widthEndMm??(document.getElementById('cam-strip-w1')?.value||12))*0.001;
   let depth=Number(document.getElementById('cam-strip-depth')?.value||3)*0.001;
   const profile=document.getElementById('cam-strip-profile').value;
   const offsetX=Number(document.getElementById('cam-strip-offset-x')?.value||0)*0.001;
   const offsetY=Number(document.getElementById('cam-strip-offset-y')?.value||0)*0.001;
   const rotation=Number(document.getElementById('cam-strip-rotation')?.value||0)*Math.PI/180;
   if(![w0,w1,depth,offsetX,offsetY,rotation,uniformScale].every(Number.isFinite)||w0<=0||w1<=0||depth<=0||uniformScale<=0)throw new Error('Ширина и глубина должны быть положительными числами.');
-  // The selected interior anchor controls local curvature; other anchors remain fixed.
-  const bendPct=Number(document.getElementById('cam-strip-bend')?.value||100);
-  const bendIndex=THREE.MathUtils.clamp(Math.round(Number(document.getElementById('cam-strip-bend-point')?.value||1)),1,pts.length-2);
-  if(!Number.isFinite(bendPct)||bendPct<0)throw new Error('Сила изгиба должна быть неотрицательной.');
-  const chordMid=pts[bendIndex-1].clone().add(pts[bendIndex+1]).multiplyScalar(0.5);
-  const bendOffset=pts[bendIndex].clone().sub(chordMid);
-  pts[bendIndex].copy(chordMid.addScaledVector(bendOffset,bendPct/100));
-  if(camStripChaikinEnabled)pts=camStripApplyChaikin(pts,2);
+  // Cascade paths are already smoothed and offset from the prepared source curve.
+  if(!buildOptions.preparedPath){
+    const bendPct=Number(document.getElementById('cam-strip-bend')?.value||100);
+    const bendIndex=THREE.MathUtils.clamp(Math.round(Number(document.getElementById('cam-strip-bend-point')?.value||1)),1,pts.length-2);
+    if(!Number.isFinite(bendPct)||bendPct<0)throw new Error('Сила изгиба должна быть неотрицательной.');
+    const chordMid=pts[bendIndex-1].clone().add(pts[bendIndex+1]).multiplyScalar(0.5);
+    const bendOffset=pts[bendIndex].clone().sub(chordMid);
+    pts[bendIndex].copy(chordMid.addScaledVector(bendOffset,bendPct/100));
+    if(camStripChaikinEnabled)pts=camStripApplyChaikin(pts,2);
+  }
   const center=pts.reduce((sum,p)=>sum.add(p),new THREE.Vector3()).multiplyScalar(1/pts.length);
   // Uniformly scale path, width and depth around its centroid before rotation.
   for(const p of pts)p.copy(center.clone().add(p.clone().sub(center).multiplyScalar(uniformScale)));
