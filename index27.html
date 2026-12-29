@@ -8150,6 +8150,10 @@ function clearStellaScene() {
     stellaMesh = null;
     isImportedModel = false;
     isCustomProfile = false;
+    if (importedGroup) {
+        importedGroup.traverse(node => { if (node.isMesh) disposeNode(node, true); });
+        if (importedGroup.parent) importedGroup.parent.remove(importedGroup);
+    }
     importedGroup = null;
     textLineMeshes.forEach(entry => {
         if (entry.mesh) {
