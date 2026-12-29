@@ -12021,12 +12021,19 @@ function camZoneClearToolpath(){
 }
 function camZoneBuildToolpath(){
   const status=document.getElementById('cam-toolpath-status');
-  if(!getActiveStellaMesh() || !camZoneState.faces.size){status.textContent='Сначала выбери одну или несколько зон поверхности.';return;}
-  const faces=camZoneGeometryFaces(getActiveStellaMesh()).filter(f=>camZoneState.faces.has(f.id));
+  const mesh=getActiveStellaMesh();
+  if(!mesh || !camZoneState.faces.size){status.textContent='Сначала выбери одну или несколько зон поверхности.';return;}
+  const allFaces=camZoneGeometryFaces(mesh);
+  const faces=[];
+  for(const id of camZoneState.faces){const face=allFaces[id];if(face)faces.push(face);}
   if(!faces.length){status.textContent='Не удалось прочитать выбранные треугольники.';return;}
+
   const normal=new THREE.Vector3();
   const bounds=new THREE.Box3();
-  faces.forEach(f=>{normal.add(f.normal);bounds.expandByPoint(f.a);bounds.expandByPoint(f.b);bounds.expandByPoint(f.c);});
+  for(const f of faces){
+    normal.add(f.normal);
+    bounds.expandByPoint(f.a);bounds.expandByPoint(f.b);bounds.expandByPoint(f.c);
+  }
   if(normal.lengthSq()<1e-10){status.textContent='У выбранной зоны нет устойчивого среднего направления поверхности. Выбери более однородный участок.';return;}
   normal.normalize();
   const seed=Math.abs(normal.z)<0.85?new THREE.Vector3(0,0,1):new THREE.Vector3(0,1,0);
@@ -12034,56 +12041,115 @@ function camZoneBuildToolpath(){
   const v=new THREE.Vector3().crossVectors(normal,u).normalize();
   const origin=bounds.getCenter(new THREE.Vector3());
   let minU=Infinity,maxU=-Infinity,minV=Infinity,maxV=-Infinity;
-  faces.forEach(f=>[f.a,f.b,f.c].forEach(p=>{
-    const d=p.clone().sub(origin), a=d.dot(u), b=d.dot(v);
-    minU=Math.min(minU,a);maxU=Math.max(maxU,a);minV=Math.min(minV,b);maxV=Math.max(maxV,b);
-  }));
+  const projectPoint=p=>{
+    const d=p.clone().sub(origin);
+    return {u:d.dot(u),v:d.dot(v),h:d.dot(normal)};
+  };
+  const projected=[];
+  for(const f of faces){
+    const a=projectPoint(f.a),b=projectPoint(f.b),c=projectPoint(f.c);
+    minU=Math.min(minU,a.u,b.u,c.u);maxU=Math.max(maxU,a.u,b.u,c.u);
+    minV=Math.min(minV,a.v,b.v,c.v);maxV=Math.max(maxV,a.v,b.v,c.v);
+    projected.push({face:f,a,b,c});
+  }
+
   const diameterMm=readSlider('cam-tool-diameter',6);
   const overlap=readSlider('cam-stepover',40)/100;
   const spacing=Math.max(0.00025,diameterMm*0.001*(1-overlap));
   const span=Math.max(bounds.getSize(new THREE.Vector3()).length(),0.01);
   const rows=Math.min(180,Math.max(1,Math.ceil((maxV-minV)/spacing)));
   const cols=Math.min(180,Math.max(1,Math.ceil((maxU-minU)/spacing)));
-  const du=(maxU-minU)/Math.max(1,cols-1), dv=(maxV-minV)/Math.max(1,rows-1);
-  const selected=new Set(camZoneState.faces), segments=[], ray=new THREE.Raycaster();
-  getActiveStellaMesh().updateMatrixWorld(true);scene.updateMatrixWorld(true);
-  const normalMatrix=new THREE.Matrix3().getNormalMatrix(getActiveStellaMesh().matrixWorld);
-  const worldNormal=normal.clone().applyMatrix3(normalMatrix).normalize();
-  const localStart=origin.clone().addScaledVector(normal,span+0.01);
-  const worldStart=getActiveStellaMesh().localToWorld(localStart.clone());
-  const worldU=u.clone().transformDirection(getActiveStellaMesh().matrixWorld);
-  const worldV=v.clone().transformDirection(getActiveStellaMesh().matrixWorld);
-  const localNormal=normal.clone();
-  ray.far=span*3+0.1;
-  let accepted=0, totalLength=0, sampleCount=0;
+  const du=(maxU-minU)/Math.max(1,cols-1),dv=(maxV-minV)/Math.max(1,rows-1);
+
+  // Spatial bins: each grid cell stores only selected triangles whose
+  // projected bounds cover that cell. This replaces a full-mesh Raycaster
+  // query for every one of up to 32,400 samples.
+  const bins=new Array(rows*cols);
+  const gridMaxU=minU+(cols-1)*du,gridMaxV=minV+(rows-1)*dv;
+  const cellRange=(lo,hi,min,step,count,gridMax)=>{
+    if(hi<min-1e-10||lo>gridMax+1e-10)return null;
+    if(step<=1e-12)return lo<=min+1e-10&&hi>=min-1e-10?[0,0]:null;
+    const first=THREE.MathUtils.clamp(Math.ceil((lo-min)/step-1e-9),0,count-1);
+    const last=THREE.MathUtils.clamp(Math.floor((hi-min)/step+1e-9),0,count-1);
+    return first<=last?[first,last]:null;
+  };
+  const triangles=[];
+  for(const item of projected){
+    const {a,b,c}=item;
+    const denom=(b.v-c.v)*(a.u-c.u)+(c.u-b.u)*(a.v-c.v);
+    if(Math.abs(denom)<1e-12)continue;
+    const colRange=cellRange(Math.min(a.u,b.u,c.u),Math.max(a.u,b.u,c.u),minU,du,cols,gridMaxU);
+    const rowRange=cellRange(Math.min(a.v,b.v,c.v),Math.max(a.v,b.v,c.v),minV,dv,rows,gridMaxV);
+    if(!colRange||!rowRange)continue;
+    const triangleIndex=triangles.length;
+    triangles.push({...item,denom});
+    for(let row=rowRange[0];row<=rowRange[1];row++){
+      for(let col=colRange[0];col<=colRange[1];col++){
+        const cell=row*cols+col;
+        if(!bins[cell])bins[cell]=[triangleIndex];
+        else bins[cell].push(triangleIndex);
+      }
+    }
+  }
+
+  const segments=[];
+  const line=[];
+  let accepted=0,totalLength=0,sampleCount=0;
+  const flushLine=()=>{
+    for(let k=1;k<line.length;k++){
+      const a=line[k-1],b=line[k];
+      segments.push(a.x,a.y,a.z,b.x,b.y,b.z);
+      totalLength+=a.distanceTo(b);
+    }
+    line.length=0;
+  };
   for(let row=0;row<rows;row++){
-    const rowV=minV+row*dv, line=[];
+    const rowV=minV+row*dv;
     for(let col=0;col<cols;col++){
       const scanCol=row%2===0?col:cols-1-col;
       const coordU=minU+scanCol*du;
-      const localPoint=origin.clone().addScaledVector(u,coordU).addScaledVector(v,rowV);
-      const rayLocal=localPoint.clone().addScaledVector(localNormal,span+0.01);
-      const rayOrigin=getActiveStellaMesh().localToWorld(rayLocal);
-      ray.set(rayOrigin,worldNormal.clone().negate());
-      const hits=ray.intersectObject(getActiveStellaMesh(),false);
       sampleCount++;
-      const hit=hits.find(h=>selected.has(h.faceIndex));
-      if(hit){
-        line.push(getActiveStellaMesh().worldToLocal(hit.point.clone()));accepted++;
+      const candidates=bins[row*cols+scanCol];
+      let bestDepth=-Infinity,bestTriangle=null,bestWa=0,bestWb=0,bestWc=0;
+      if(candidates){
+        for(const index of candidates){
+          const t=triangles[index],a=t.a,b=t.b,c=t.c;
+          const wa=((b.v-c.v)*(coordU-c.u)+(c.u-b.u)*(rowV-c.v))/t.denom;
+          const wb=((c.v-a.v)*(coordU-c.u)+(a.u-c.u)*(rowV-c.v))/t.denom;
+          const wc=1-wa-wb;
+          if(wa<-1e-8||wb<-1e-8||wc<-1e-8)continue;
+          const depth=wa*a.h+wb*b.h+wc*c.h;
+          if(depth>bestDepth){
+            bestDepth=depth;bestTriangle=t;
+            bestWa=wa;bestWb=wb;bestWc=wc;
+          }
+        }
+      }
+      if(bestTriangle){
+        const f=bestTriangle.face;
+        line.push(new THREE.Vector3(
+          f.a.x*bestWa+f.b.x*bestWb+f.c.x*bestWc,
+          f.a.y*bestWa+f.b.y*bestWb+f.c.y*bestWc,
+          f.a.z*bestWa+f.b.z*bestWb+f.c.z*bestWc
+        ));
+        accepted++;
       }else if(line.length>1){
-        for(let k=1;k<line.length;k++){segments.push(line[k-1].x,line[k-1].y,line[k-1].z,line[k].x,line[k].y,line[k].z);totalLength+=line[k].distanceTo(line[k-1]);}
+        flushLine();
+      }else{
         line.length=0;
-      }else line.length=0;
+      }
     }
-    if(line.length>1)for(let k=1;k<line.length;k++){segments.push(line[k-1].x,line[k-1].y,line[k-1].z,line[k].x,line[k].y,line[k].z);totalLength+=line[k].distanceTo(line[k-1]);}
+    if(line.length>1)flushLine();
+    else line.length=0;
   }
+
   camZoneClearToolpath();
   if(!segments.length){status.textContent='Не удалось построить проходы на выбранной зоне. Попробуй выделить более крупный непрерывный участок.';return;}
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(segments,3));
   const material=new THREE.LineBasicMaterial({color:0x00e5ff,transparent:true,opacity:0.95,depthTest:false});
   camToolpathObject=new THREE.LineSegments(geometry,material);
-  camToolpathObject.name='CAM_Toolpath_Preview_ONLY';camToolpathObject.renderOrder=20;getActiveStellaMesh().add(camToolpathObject);
+  camToolpathObject.name='CAM_Toolpath_Preview_ONLY';camToolpathObject.renderOrder=20;mesh.add(camToolpathObject);
   status.textContent='Построено сегментов: '+(segments.length/6).toLocaleString('ru-RU')+
     '\\nСэмплов: '+sampleCount.toLocaleString('ru-RU')+' · точек на поверхности: '+accepted.toLocaleString('ru-RU')+
     '\\nДлина показанных проходов: '+(totalLength*1000).toFixed(1)+' мм'+
