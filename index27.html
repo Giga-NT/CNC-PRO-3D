@@ -13189,6 +13189,7 @@ document.addEventListener('DOMContentLoaded', function(){
     <div class="rvs-note">Тестовая каменная пластина 120 × 160 × 18 мм. Цветочная форма создаётся как реальная деформированная поверхность с замкнутыми боковыми стенками — не плоская картинка.</div>
   </div>
   <footer class="rvs-controls">
+    <label>Композиция <select id="rvs-design"><option value="rose">Сложная роза</option><option value="acanthus" selected>Акантовый орнамент</option><option value="medallion">Медальон с завитками</option></select></label>
     <label>Глубина рельефа <input id="rvs-depth" type="range" min="1" max="7" step="0.25" value="4"><span class="rvs-value" id="rvs-depth-value">4.00 мм</span></label>
     <button id="rvs-reset" type="button">Сбросить вид</button>
   </footer>
@@ -13201,172 +13202,213 @@ document.addEventListener('DOMContentLoaded', function(){
   const stage = document.getElementById('rvs-stage');
   const depthInput = document.getElementById('rvs-depth');
   const depthValue = document.getElementById('rvs-depth-value');
+  const designSelect = document.getElementById('rvs-design');
   const reset = document.getElementById('rvs-reset');
   let THREE_NS, renderer, scene, camera, controls, plaque, resizeObserver, animationId;
   let initialized = false;
 
-  const smoothBell = (distance, radius, feather) => {
-    const t = Math.max(0, Math.min(1, (radius + feather - distance) / feather));
-    return t * t * (3 - 2 * t);
+  const clamp = (v, lo=0, hi=1) => Math.max(lo, Math.min(hi, v));
+  const smooth = t => { t = clamp(t); return t*t*(3-2*t); };
+  const band = (d, radius, feather) => smooth((radius + feather - d) / feather);
+  const capsule = (x,y,ax,ay,bx,by,r) => {
+    const dx=bx-ax,dy=by-ay,t=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1));
+    return Math.hypot(x-ax-t*dx,y-ay-t*dy);
   };
-  const capsule = (x, y, ax, ay, bx, by, radius) => {
-    const dx = bx - ax, dy = by - ay;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
-    return Math.hypot(x - ax - t * dx, y - ay - t * dy);
+  const bezierPoint = (t,p0,p1,p2,p3) => {
+    const u=1-t;
+    return {x:u*u*u*p0.x+3*u*u*t*p1.x+3*u*t*t*p2.x+t*t*t*p3.x,
+            y:u*u*u*p0.y+3*u*u*t*p1.y+3*u*t*t*p2.y+t*t*t*p3.y};
   };
-
-  function reliefDepthAt(x, y, depth) {
-    // A small procedural flower-and-stem motif, deliberately kept independent
-    // from the production relief and Boolean pipelines.
-    const radius = Math.hypot(x, y - 20);
-    const angle = Math.atan2(y - 20, x);
-    const petalEdge = 23 + 6 * Math.cos(6 * angle);
-    const petal = smoothBell(Math.abs(radius - petalEdge), 4.8, 5.2);
-    const center = smoothBell(radius, 10.5, 5);
-    const stemDistance = capsule(x, y, 0, 5, 0, -57, 3.1);
-    const stem = smoothBell(stemDistance, 1.8, 3.2);
-    const leftLeaf = smoothBell(capsule(x, y, 0, -25, -18, -38, 4.2), 2.4, 4.5);
-    const rightLeaf = smoothBell(capsule(x, y, 0, -39, 18, -51, 4.2), 2.4, 4.5);
-    const leafVein = Math.max(
-      smoothBell(capsule(x, y, -2, -27, -17, -38, 0.8), 0.6, 1.1),
-      smoothBell(capsule(x, y, 2, -41, 17, -51, 0.8), 0.6, 1.1)
+  function curveDistance(x,y,p0,p1,p2,p3,radius=2.2) {
+    let best=1e9, prev=bezierPoint(0,p0,p1,p2,p3);
+    for(let i=1;i<=28;i++){
+      const next=bezierPoint(i/28,p0,p1,p2,p3);
+      best=Math.min(best,capsule(x,y,prev.x,prev.y,next.x,next.y,radius));
+      prev=next;
+    }
+    return best;
+  }
+  function leafHeight(x,y,ax,ay,bx,by,width=7) {
+    const dx=bx-ax,dy=by-ay,len=Math.hypot(dx,dy)||1;
+    const t=clamp(((x-ax)*dx+(y-ay)*dy)/(len*len));
+    const cx=ax+dx*t,cy=ay+dy*t;
+    const taper=Math.sin(Math.PI*t)**0.72;
+    const across=Math.hypot(x-cx,y-cy);
+    const body=band(across,width*taper+0.15,2.4);
+    const vein=band(capsule(x,y,ax,ay,bx,by,0.75),0.7,1.0);
+    const sideRibs=Math.max(
+      band(capsule(x,y,ax+dx*.36,ay+dy*.36,bx-dy*.16/len,by+dx*.16/len,.65),.6,.9),
+      band(capsule(x,y,ax+dx*.62,ay+dy*.62,bx+dy*.16/len,by-dx*.16/len,.65),.6,.9)
     );
-    const motif = Math.max(petal * 0.82, center, stem * 0.72, leftLeaf * 0.78, rightLeaf * 0.78, leafVein * 0.5);
-    return depth * Math.min(1, motif);
+    return Math.max(body*.78,vein*.95,sideRibs*.42);
+  }
+  function roseHeight(x,y,cx,cy,scale=1) {
+    const dx=x-cx,dy=y-cy,r=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
+    let h=0;
+    // Three staggered petal rings with curled, scalloped outer edges.
+    for(let ring=0;ring<3;ring++){
+      const base=[8.5,17.0,26.0][ring]*scale;
+      const petals=[5,7,9][ring];
+      const phase=ring*.37;
+      const wave=Math.cos(petals*(a+phase));
+      const edge=base + (ring===0?2.2:4.2)*scale*wave;
+      const thickness=[5.0,5.6,5.0][ring]*scale;
+      const petal=band(Math.abs(r-edge),thickness,thickness*.8);
+      const radialFade=1-smooth((r-(base+thickness*1.7))/(thickness*1.2));
+      h=Math.max(h,petal*radialFade*[.86,.76,.66][ring]);
+    }
+    const core=band(r,6.2*scale,3.8*scale);
+    const seed=band(Math.hypot(dx,dy),2.2*scale,1.8*scale);
+    return Math.max(h,core*.95,seed);
+  }
+  function acanthusHeight(x,y) {
+    let h=0;
+    // Central upright stem and mirrored scrolling branches.
+    h=Math.max(h,band(capsule(x,y,0,-66,0,45,2.5),1.7,2.4)*.68);
+    for(const sign of [-1,1]){
+      const sx=x*sign;
+      const p0={x:0,y:-42},p1={x:12,y:-18},p2={x:43,y:-20},p3={x:43,y:4};
+      h=Math.max(h,band(curveDistance(sx,y,p0,p1,p2,p3,2.8),1.5,2.3)*.82);
+      // Scroll at the branch tip.
+      const rr=Math.hypot(sx-39,y-8), aa=Math.atan2(y-8,sx-39);
+      const scroll=band(Math.abs(rr-(8+1.5*Math.cos(3*aa))),2.1,2.6);
+      h=Math.max(h,scroll*.9);
+      h=Math.max(h,leafHeight(sx,y,8,-24,25,-49,7)*.95);
+      h=Math.max(h,leafHeight(sx,y,17,-20,42,-30,6.8)*.9);
+      h=Math.max(h,leafHeight(sx,y,26,-8,49,10,7.2)*.92);
+      h=Math.max(h,leafHeight(sx,y,14,9,29,30,6.2)*.82);
+      h=Math.max(h,leafHeight(sx,y,7,27,19,48,5.5)*.8);
+      // Fine carved ribs, intentionally lower than the leaf bodies.
+      h=Math.max(h,band(capsule(sx,y,8,-24,25,-49,.65),.55,.9)*.58);
+      h=Math.max(h,band(capsule(sx,y,26,-8,49,10,.65),.55,.9)*.55);
+    }
+    h=Math.max(h,roseHeight(x,y,0,49,.55));
+    return h;
+  }
+  function medallionHeight(x,y) {
+    const r=Math.hypot(x,y+1);
+    let h=0;
+    // Concentric mouldings around a recessed central field.
+    for(const [rad,w,v] of [[43,2.8,.56],[39,1.8,.42],[34,2.2,.52]]) h=Math.max(h,band(Math.abs(r-rad),w,2.0)*v);
+    h=Math.max(h,roseHeight(x,y,0,0,.92));
+    for(const sign of [-1,1]){
+      const sx=x*sign;
+      const p0={x:31,y:-5},p1={x:52,y:-18},p2={x:51,y:13},p3={x:34,y:19};
+      h=Math.max(h,band(curveDistance(sx,y,p0,p1,p2,p3,2.6),1.6,2.3)*.76);
+      h=Math.max(h,leafHeight(sx,y,34,8,54,30,5.6)*.8);
+      h=Math.max(h,leafHeight(sx,y,35,-7,57,-29,5.2)*.78);
+      const rr=Math.hypot(sx-48,y-2),aa=Math.atan2(y-2,sx-48);
+      h=Math.max(h,band(Math.abs(rr-(5+1.1*Math.cos(3*aa))),1.8,2.1)*.8);
+    }
+    return h;
+  }
+  function reliefHeightAt(x,y,depth,design) {
+    let h=0;
+    if(design==='rose'){
+      h=Math.max(h,roseHeight(x,y,0,34,1.05));
+      h=Math.max(h,leafHeight(x,y,0,5,-25,-28,8)*.92);
+      h=Math.max(h,leafHeight(x,y,0,-4,25,-31,8)*.92);
+      h=Math.max(h,leafHeight(x,y,0,-25,-15,-62,6.5)*.8);
+      h=Math.max(h,leafHeight(x,y,0,-30,17,-64,6.5)*.8);
+      h=Math.max(h,band(capsule(x,y,0,4,0,-68,2.3),1.7,2.1)*.72);
+      h=Math.max(h,roseHeight(x,y,-32,-47,.25),roseHeight(x,y,32,-47,.25));
+    } else if(design==='acanthus') h=acanthusHeight(x,y);
+    else h=medallionHeight(x,y);
+    // Soft transition keeps every relief connected to the original face.
+    return depth * clamp(h);
   }
 
   function buildPlaque(depthMm) {
-    const width = 120, height = 160, thickness = 18;
-    const nx = 180, ny = 240;
-    const positions = [], indices = [];
-    const topZ = thickness / 2, bottomZ = -thickness / 2;
-    const topIndex = (i, j) => j * (nx + 1) + i;
-    for (let j = 0; j <= ny; j++) {
-      const y = -height / 2 + height * j / ny;
-      for (let i = 0; i <= nx; i++) {
-        const x = -width / 2 + width * i / nx;
-        positions.push(x, y, topZ - reliefDepthAt(x, y, depthMm));
+    const width=120,height=160,thickness=18,nx=240,ny=320;
+    const design=designSelect.value,positions=[],indices=[];
+    const topZ=thickness/2,bottomZ=-thickness/2;
+    const topIndex=(i,j)=>j*(nx+1)+i;
+    for(let j=0;j<=ny;j++){
+      const y=-height/2+height*j/ny;
+      for(let i=0;i<=nx;i++){
+        const x=-width/2+width*i/nx;
+        positions.push(x,y,topZ-reliefHeightAt(x,y,depthMm,design));
       }
     }
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const a = topIndex(i, j), b = topIndex(i + 1, j), c = topIndex(i, j + 1), d = topIndex(i + 1, j + 1);
-      indices.push(a, b, d, a, d, c);
+    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+      const a=topIndex(i,j),b=topIndex(i+1,j),c=topIndex(i,j+1),d=topIndex(i+1,j+1);
+      indices.push(a,b,d,a,d,c);
     }
-    const topCount = positions.length / 3;
-    // Flat underside.
-    const bottomStart = positions.length / 3;
-    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
-      positions.push(-width / 2 + width * i / nx, -height / 2 + height * j / ny, bottomZ);
+    const bottomStart=positions.length/3;
+    for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++)
+      positions.push(-width/2+width*i/nx,-height/2+height*j/ny,bottomZ);
+    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+      const a=bottomStart+topIndex(i,j),b=bottomStart+topIndex(i+1,j),c=bottomStart+topIndex(i,j+1),d=bottomStart+topIndex(i+1,j+1);
+      indices.push(a,d,b,a,c,d);
     }
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const a = bottomStart + topIndex(i, j), b = bottomStart + topIndex(i + 1, j), c = bottomStart + topIndex(i, j + 1), d = bottomStart + topIndex(i + 1, j + 1);
-      indices.push(a, d, b, a, c, d);
+    const addWall=(ta,tb,ba,bb)=>indices.push(ta,ba,bb,ta,bb,tb);
+    for(let i=0;i<nx;i++){
+      addWall(topIndex(i,0),topIndex(i+1,0),bottomStart+topIndex(i,0),bottomStart+topIndex(i+1,0));
+      addWall(topIndex(i+1,ny),topIndex(i,ny),bottomStart+topIndex(i+1,ny),bottomStart+topIndex(i,ny));
     }
-    // Four closed perimeter walls connect the displaced face to the underside.
-    const addWall = (topA, topB, bottomA, bottomB) => indices.push(topA, bottomA, bottomB, topA, bottomB, topB);
-    for (let i = 0; i < nx; i++) {
-      addWall(topIndex(i, 0), topIndex(i + 1, 0), bottomStart + topIndex(i, 0), bottomStart + topIndex(i + 1, 0));
-      addWall(topIndex(i + 1, ny), topIndex(i, ny), bottomStart + topIndex(i + 1, ny), bottomStart + topIndex(i, ny));
+    for(let j=0;j<ny;j++){
+      addWall(topIndex(0,j+1),topIndex(0,j),bottomStart+topIndex(0,j+1),bottomStart+topIndex(0,j));
+      addWall(topIndex(nx,j),topIndex(nx,j+1),bottomStart+topIndex(nx,j),bottomStart+topIndex(nx,j+1));
     }
-    for (let j = 0; j < ny; j++) {
-      addWall(topIndex(0, j + 1), topIndex(0, j), bottomStart + topIndex(0, j + 1), bottomStart + topIndex(0, j));
-      addWall(topIndex(nx, j), topIndex(nx, j + 1), bottomStart + topIndex(nx, j), bottomStart + topIndex(nx, j + 1));
-    }
-    const geometry = new THREE_NS.BufferGeometry();
-    geometry.setAttribute('position', new THREE_NS.Float32BufferAttribute(positions, 3));
+    const geometry=new THREE_NS.BufferGeometry();
+    geometry.setAttribute('position',new THREE_NS.Float32BufferAttribute(positions,3));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
-    const material = new THREE_NS.MeshStandardMaterial({ color: 0x343b43, roughness: 0.31, metalness: 0.08 });
-    const mesh = new THREE_NS.Mesh(geometry, material);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    const material=new THREE_NS.MeshStandardMaterial({color:0x343b43,roughness:.29,metalness:.1});
+    const mesh=new THREE_NS.Mesh(geometry,material);
+    mesh.castShadow=true;mesh.receiveShadow=true;
     return mesh;
   }
-
-  function replacePlaque() {
-    if (plaque) {
-      scene.remove(plaque);
-      plaque.geometry.dispose();
-      plaque.material.dispose();
-    }
-    plaque = buildPlaque(Number(depthInput.value));
-    scene.add(plaque);
-    depthValue.textContent = Number(depthInput.value).toFixed(2) + ' мм';
+  function replacePlaque(){
+    if(plaque){scene.remove(plaque);plaque.geometry.dispose();plaque.material.dispose();}
+    plaque=buildPlaque(Number(depthInput.value));scene.add(plaque);
+    depthValue.textContent=Number(depthInput.value).toFixed(2)+' мм';
   }
-
-  async function initialize() {
-    if (initialized) return;
-    const THREE = await import('three');
-    const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
-    THREE_NS = THREE;
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x151e28);
-    camera = new THREE.PerspectiveCamera(38, 1, 0.1, 1000);
-    camera.position.set(145, 125, 205);
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    stage.appendChild(renderer.domElement);
-    controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.target.set(0, 0, 0);
-    controls.minDistance = 90;
-    controls.maxDistance = 500;
-    scene.add(new THREE.HemisphereLight(0xdce8f5, 0x34302b, 2.0));
-    const key = new THREE.DirectionalLight(0xffe6c6, 3.1);
-    key.position.set(-100, 150, 170);
-    key.castShadow = true;
-    scene.add(key);
-    const fill = new THREE.DirectionalLight(0x9ebde2, 1.1);
-    fill.position.set(120, 40, -100);
-    scene.add(fill);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.MeshStandardMaterial({ color: 0x202a34, roughness: 0.85 }));
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -83;
-    floor.receiveShadow = true;
-    scene.add(floor);
-    replacePlaque();
-    resizeObserver = new ResizeObserver(resize);
-    resizeObserver.observe(stage);
-    resize();
-    const animate = () => {
-      if (!panel.classList.contains('open')) return;
-      animationId = requestAnimationFrame(animate);
-      controls.update();
-      renderer.render(scene, camera);
-    };
-    animate();
-    initialized = true;
+  async function initialize(){
+    if(initialized)return;
+    const THREE=await import('three');
+    const {OrbitControls}=await import('three/addons/controls/OrbitControls.js');
+    THREE_NS=THREE;scene=new THREE.Scene();scene.background=new THREE.Color(0x151e28);
+    camera=new THREE.PerspectiveCamera(38,1,.1,1000);camera.position.set(145,125,205);
+    renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+    renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace=THREE.SRGBColorSpace;stage.appendChild(renderer.domElement);
+    controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;
+    controls.target.set(0,0,0);controls.minDistance=90;controls.maxDistance=500;
+    scene.add(new THREE.HemisphereLight(0xdce8f5,0x34302b,2));
+    const key=new THREE.DirectionalLight(0xffe6c6,3.1);key.position.set(-100,150,170);key.castShadow=true;scene.add(key);
+    const fill=new THREE.DirectionalLight(0x9ebde2,1.1);fill.position.set(120,40,-100);scene.add(fill);
+    const floor=new THREE.Mesh(new THREE.PlaneGeometry(700,700),new THREE.MeshStandardMaterial({color:0x202a34,roughness:.85}));
+    floor.rotation.x=-Math.PI/2;floor.position.y=-83;floor.receiveShadow=true;scene.add(floor);
+    replacePlaque();resizeObserver=new ResizeObserver(resize);resizeObserver.observe(stage);resize();
+    initialized=true;
   }
-
-  function resize() {
-    if (!renderer) return;
-    const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w, h, false);
+  function resize(){
+    if(!renderer)return;
+    const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);
+    camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);
   }
-
-  launch.addEventListener('click', async () => {
-    panel.classList.add('open');
-    launch.style.display = 'none';
-    try { await initialize(); if (!animationId) { const tick = () => { if (!panel.classList.contains('open')) return; animationId = requestAnimationFrame(tick); controls.update(); renderer.render(scene, camera); }; tick(); } }
-    catch (error) { stage.innerHTML = '<p style="padding:20px;color:#ffb4a8">Не удалось запустить тест: ' + String(error.message || error) + '</p>'; }
+  function startRender(){
+    if(animationId||!renderer)return;
+    const tick=()=>{if(!panel.classList.contains('open')){animationId=0;return;}
+      animationId=requestAnimationFrame(tick);controls.update();renderer.render(scene,camera);};
+    tick();
+  }
+  launch.addEventListener('click',async()=>{
+    panel.classList.add('open');launch.style.display='none';
+    try{await initialize();startRender();}
+    catch(error){stage.innerHTML='<p style="padding:20px;color:#ffb4a8">Не удалось запустить тест: '+String(error.message||error)+'</p>';}
   });
-  close.addEventListener('click', () => {
-    panel.classList.remove('open');
-    launch.style.display = '';
-    if (animationId) cancelAnimationFrame(animationId);
-    animationId = 0;
+  close.addEventListener('click',()=>{
+    panel.classList.remove('open');launch.style.display='';
+    if(animationId)cancelAnimationFrame(animationId);animationId=0;
   });
-  depthInput.addEventListener('input', () => { if (initialized) replacePlaque(); else depthValue.textContent = Number(depthInput.value).toFixed(2) + ' мм'; });
-  reset.addEventListener('click', () => {
-    if (!camera || !controls) return;
-    camera.position.set(145, 125, 205);
-    controls.target.set(0, 0, 0);
-    controls.update();
+  depthInput.addEventListener('input',()=>{if(initialized)replacePlaque();else depthValue.textContent=Number(depthInput.value).toFixed(2)+' мм';});
+  designSelect.addEventListener('change',()=>{if(initialized)replacePlaque();});
+  reset.addEventListener('click',()=>{
+    if(!camera||!controls)return;
+    camera.position.set(145,125,205);controls.target.set(0,0,0);controls.update();
   });
 })();
 </script>
