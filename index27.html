@@ -909,9 +909,9 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
 
     
 
-    <div class="control-group" id="image-relief-module">
-        <h3>🗿 Библиотека готовых рельефов</h3>
-        <div class="draw-instructions">Готовые декоративные элементы для углублённой резьбы внутри камня. Выбери рисунок, настрой его размер и глубину, построй просмотр и выполни вычитание из стелы.</div>
+    <div class="control-group" id="relief-library-tool">
+        <h3>🌿 Библиотека и редактор рельефов</h3>
+        <div class="draw-instructions">Отдельный инструмент готовых декоративных элементов. Выбери рисунок, затем настрой масштаб, положение по X/Y, ширину, поворот, сторону и глубину. Рельеф вырезается внутрь существующей стелы.</div>
         <div class="draw-instructions">Выбери готовый элемент из библиотеки. Каждый элемент подготовлен как прозрачный векторный рисунок и будет преобразован в углублённую геометрию внутри камня.</div>
         <div style="display:grid;grid-template-columns:1fr;gap:6px;margin:8px 0;">
             <label>Категория:
@@ -927,15 +927,53 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
         </div>
         <div id="relief-library-grid" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:7px 0;"></div>
         <div id="relief-library-count" class="import-status">Готовые элементы: 12</div>
-        <div class="btn-row" style="display:none;">
-            <button type="button" id="btn-add-relief-image" class="primary">＋ Добавить рисунок</button>
-            <input type="file" id="relief-image-file" accept="image/png,image/jpeg,image/webp" style="display:none;">
-        </div>
         <div id="relief-image-name" class="import-status">Рисунки не добавлены</div>
         <div id="relief-image-list" style="display:grid;gap:5px;margin:6px 0;"></div>
         <div class="btn-row">
             <button type="button" id="btn-relief-select-all">Выбрать все</button>
             <button type="button" id="btn-relief-select-none">Снять выбор</button>
+        </div>
+        <label>Тип рельефа:
+            <select id="relief-mode" style="width:100%;margin-top:4px;">
+                <option value="heightmap" selected>Объёмное изображение (акант, скульптура)</option>
+                <option value="ornament">Орнаментальный рельеф (разная глубина внутри камня)</option>
+            </select>
+        </label>
+        <div class="draw-instructions" id="relief-mode-help">Для фотографий и готовых grayscale-карт высот сохраняет перепады яркости.</div>
+        <label>Детализация сетки: <span class="val" id="relief-resolution-value">384</span>
+            <input type="range" id="relief-resolution" min="128" max="640" step="32" value="384">
+        </label>
+        <label>Глубина резьбы: <span class="val" id="relief-depth-value">8</span> мм
+            <input type="range" id="relief-depth" min="1" max="30" step="1" value="8">
+        </label>
+        <label>Высота рельефа: <span class="val" id="relief-height-value">7.0</span> мм
+            <input type="range" id="relief-height" min="0" max="7" step="0.1" value="7">
+        </label>
+        <div class="draw-instructions">Высота задаёт перепад между самой мелкой и самой глубокой точками. Максимум — глубина резьбы минус 1 мм.</div>
+        <label>Ширина рисунка: <span class="val" id="relief-size-value">75</span>%
+            <input type="range" id="relief-size" min="20" max="100" step="1" value="75">
+        </label>
+        <div class="draw-instructions">Точное положение на поверхности (координаты в метрах от центра стелы):</div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;">
+            <label>X, м <input type="number" id="relief-pos-x" step="0.005" value="0"></label>
+            <label>Y, м <input type="number" id="relief-pos-y" step="0.005" value="0"></label>
+            <label>Ширина, м <input type="number" id="relief-width" min="0.01" step="0.005" value="0.30"></label>
+            <label>Поворот, ° <input type="number" id="relief-rotation" step="1" value="0"></label>
+        </div>
+        <div class="side-switch">
+            <span class="side-label">Сторона:</span>
+            <button type="button" id="relief-side-front" class="active-tool">⬜ Лицо</button>
+            <button type="button" id="relief-side-back">⬛ Оборот</button>
+        </div>
+        <label>Размытие исходного изображения: <span class="val" id="relief-blur-value">1.5</span>
+            <input type="range" id="relief-blur" min="0" max="5" step="0.5" value="1.5">
+        </label>
+        <label>Сглаживание контура: <span class="val" id="relief-edge-smooth-value">0</span>
+            <input type="range" id="relief-edge-smooth" min="0" max="4" step="1" value="0">
+        </label>
+        <div class="draw-instructions">Сглаживает только край выреза, не размывая детали самого изображения. 0 — исходный контур.</div>
+        <div class="checkbox-row">
+            <label><input type="checkbox" id="relief-invert"> Инвертировать рельеф</label>
         </div>
         <label>Тип рельефа:
             <select id="relief-mode" style="width:100%;margin-top:4px;">
@@ -995,6 +1033,15 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
         <div id="relief-status" class="import-status">Добавь один или несколько рисунков.</div>
     </div>
 
+    <div class="control-group" id="image-relief-module">
+        <h3>🖼️ Рельеф из собственного изображения</h3>
+        <div class="draw-instructions">Загрузка PNG, JPG или WebP остаётся отдельной возможностью. Добавленный файл появится в общем списке редактора рельефов, где доступны параметры размещения и вычитание.</div>
+        <div class="btn-row" style="display:none;">
+            <button type="button" id="btn-add-relief-image" class="primary">＋ Добавить рисунок</button>
+            <input type="file" id="relief-image-file" accept="image/png,image/jpeg,image/webp" style="display:none;">
+        </div>
+
+    </div>
     <div class="control-group">
         <h3>✏️ Контур выреза (2D)</h3>
 
