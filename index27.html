@@ -10632,21 +10632,28 @@ function camStripPrepareCascadeSource(){
 function camStripMakeOffsetPath(source,side,lengthPct,gapMm,sourceWidths,bandWidths,priorBands=[]){
   const curve=new THREE.CatmullRomCurve3(source.map(p=>new THREE.Vector3(p.x,p.y,0)),false,'centripetal',0.5);
   const total=curve.getLength();
-  const pct=THREE.MathUtils.clamp(Number(lengthPct)||100,10,100)/100;
-  const start=(total-total*pct)/2,span=total*pct;
+  const pct=Math.max(10,Number(lengthPct)||100)/100;
+  const span=total*pct,start=(total-span)/2;
   const widthAt=(widths,u)=>Math.max(0.1,Number(widths[0])+(Number(widths[1])-Number(widths[0]))*THREE.MathUtils.clamp(u,0,1));
   const intervals=priorBands.map(b=>{
-    const p=THREE.MathUtils.clamp(Number(b.lengthPct)||100,10,100)/100;
-    return {band:b,start:(total-total*p)/2,span:total*p};
+    const p=Math.max(10,Number(b.lengthPct)||100)/100,priorSpan=total*p;
+    return {band:b,start:(total-priorSpan)/2,span:priorSpan};
   });
-  const samples=160,raw=[];
+  const startPoint=curve.getPointAt(0),endPoint=curve.getPointAt(1);
+  const startTangent=curve.getTangentAt(0).normalize(),endTangent=curve.getTangentAt(1).normalize();
+  const pointAtDistance=distance=>{
+    if(distance<0)return {point:startPoint.clone().addScaledVector(startTangent,distance),tangent:startTangent.clone(),u:0};
+    if(distance>total)return {point:endPoint.clone().addScaledVector(endTangent,distance-total),tangent:endTangent.clone(),u:1};
+    const t=curve.getUtoTmapping(0,distance);
+    return {point:curve.getPoint(t),tangent:curve.getTangent(t).normalize(),u:total>0?distance/total:0};
+  };
+  const samples=Math.max(160,Math.ceil(160*pct)),raw=[];
   for(let i=0;i<=samples;i++){
     const distance=start+span*i/samples;
-    const t=curve.getUtoTmapping(0,distance);
-    const p=curve.getPoint(t),tan=curve.getTangent(t).normalize();
+    const sample=pointAtDistance(distance),p=sample.point,tan=sample.tangent;
     const normal=new THREE.Vector3(-tan.y,tan.x,0);
     if(normal.y<0||(Math.abs(normal.y)<1e-6&&normal.x<0))normal.negate();
-    const sourceHalf=widthAt(sourceWidths,t)/2;
+    const sourceHalf=widthAt(sourceWidths,sample.u)/2;
     const bandHalf=widthAt(bandWidths,i/samples)/2;
     let offset=sourceHalf+bandHalf+Math.max(0,Number(gapMm)||0);
     for(const item of intervals){
@@ -10663,7 +10670,7 @@ function camStripMakeOffsetPath(source,side,lengthPct,gapMm,sourceWidths,bandWid
 }
 function camStripRenderCascadeEditor(){
   const host=document.getElementById('cam-strip-cascade-bands');if(!host)return;
-  host.innerHTML=camStripCascadeBands.map((band,i)=>'<div style="padding:8px;border:1px solid var(--border);border-radius:7px"><strong>'+band.label+'</strong><div class="btn-row"><label style="flex:1">Длина, %<input type="number" min="10" max="100" step="1" data-cascade-index="'+i+'" data-cascade-field="lengthPct" value="'+band.lengthPct+'"></label><label style="flex:1">Зазор, мм<input type="number" min="0" max="200" step="0.01" data-cascade-index="'+i+'" data-cascade-field="gapMm" value="'+(band.gapMm??0)+'"></label></div><div class="btn-row"><label style="flex:1">Ширина в начале, мм<input type="number" min="0.1" step="0.1" data-cascade-index="'+i+'" data-cascade-field="widthStartMm" value="'+band.widthStartMm+'"></label><label style="flex:1">Ширина в конце, мм<input type="number" min="0.1" step="0.1" data-cascade-index="'+i+'" data-cascade-field="widthEndMm" value="'+band.widthEndMm+'"></label></div></div>').join('');
+  host.innerHTML=camStripCascadeBands.map((band,i)=>'<div style="padding:8px;border:1px solid var(--border);border-radius:7px"><strong>'+band.label+'</strong><div class="btn-row"><label style="flex:1">Длина, %<input type="number" min="10" step="1" data-cascade-index="'+i+'" data-cascade-field="lengthPct" value="'+band.lengthPct+'"></label><label style="flex:1">Зазор, мм<input type="number" min="0" max="200" step="0.01" data-cascade-index="'+i+'" data-cascade-field="gapMm" value="'+(band.gapMm??0)+'"></label></div><div class="btn-row"><label style="flex:1">Ширина в начале, мм<input type="number" min="0.1" step="0.1" data-cascade-index="'+i+'" data-cascade-field="widthStartMm" value="'+band.widthStartMm+'"></label><label style="flex:1">Ширина в конце, мм<input type="number" min="0.1" step="0.1" data-cascade-index="'+i+'" data-cascade-field="widthEndMm" value="'+band.widthEndMm+'"></label></div></div>').join('');
 }
 function camStripGenerateCascade(){
   const top=THREE.MathUtils.clamp(Math.floor(Number(document.getElementById('cam-strip-cascade-top-count')?.value)||0),0,8);
