@@ -1561,7 +1561,7 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
           <label style="flex:1">Сверху <input id="cam-strip-cascade-top-count" type="number" min="0" max="8" step="1" value="2"></label>
           <label style="flex:1">Снизу <input id="cam-strip-cascade-bottom-count" type="number" min="0" max="8" step="1" value="2"></label>
         </div>
-        <label>Расстояние между полосами, мм</label><input id="cam-strip-cascade-spacing" type="number" min="0.5" max="100" step="0.5" value="8">
+        <label>Расстояние между полосами, мм</label><input id="cam-strip-cascade-spacing" type="number" min="0" max="100" step="0.01" value="0.01">
         <button type="button" id="cam-strip-cascade-generate" class="primary" style="width:100%">Создать / обновить каскад</button>
         <div id="cam-strip-cascade-bands" style="display:grid;gap:8px;margin-top:8px"></div>
       </div>
@@ -10629,51 +10629,52 @@ function camStripPrepareCascadeSource(){
   if(camStripChaikinEnabled)pts=camStripApplyChaikin(pts,2);
   return pts;
 }
-function camStripMakeOffsetPath(source,offsetMm,lengthPct){
+function camStripMakeOffsetPath(source,side,lengthPct,gapMm,sourceWidths,bandWidths,priorBands=[]){
   const curve=new THREE.CatmullRomCurve3(source.map(p=>new THREE.Vector3(p.x,p.y,0)),false,'centripetal',0.5);
-  const samples=160, raw=[];
-  for(let i=0;i<=samples;i++){
-    const p=curve.getPoint(i/samples);
-    // Cascade bands are parallel translations on the stela sketch plane:
-    // positive Y is above the source strip, negative Y is below it.
-    p.y+=offsetMm*0.001;
-    raw.push(p);
-  }
+  const total=curve.getLength();
   const pct=THREE.MathUtils.clamp(Number(lengthPct)||100,10,100)/100;
-  if(pct<0.999){
-    const cumulative=[0];for(let i=1;i<raw.length;i++)cumulative.push(cumulative[i-1]+raw[i].distanceTo(raw[i-1]));
-    const total=cumulative[cumulative.length-1],start=(total-total*pct)/2,end=start+total*pct,trimmed=[];
-    for(let i=0;i<raw.length;i++)if(cumulative[i]>=start&&cumulative[i]<=end)trimmed.push(raw[i]);
-    const atDistance=d=>{
-      let i=1;while(i<cumulative.length-1&&cumulative[i]<d)i++;
-      const span=cumulative[i]-cumulative[i-1],f=span>0?(d-cumulative[i-1])/span:0;
-      return raw[i-1].clone().lerp(raw[i],THREE.MathUtils.clamp(f,0,1));
-    };
-    trimmed.unshift(atDistance(start));trimmed.push(atDistance(end));
-    return trimmed.map(p=>({x:p.x,y:p.y}));
+  const start=(total-total*pct)/2,span=total*pct;
+  const widthAt=(widths,u)=>Math.max(0.1,Number(widths[0])+(Number(widths[1])-Number(widths[0]))*THREE.MathUtils.clamp(u,0,1));
+  const intervals=priorBands.map(b=>{
+    const p=THREE.MathUtils.clamp(Number(b.lengthPct)||100,10,100)/100;
+    return {band:b,start:(total-total*p)/2,span:total*p};
+  });
+  const samples=160,raw=[];
+  for(let i=0;i<=samples;i++){
+    const distance=start+span*i/samples;
+    const t=curve.getUtoTmapping(0,distance);
+    const p=curve.getPoint(t),tan=curve.getTangent(t).normalize();
+    const normal=new THREE.Vector3(-tan.y,tan.x,0);
+    if(normal.y<0||(Math.abs(normal.y)<1e-6&&normal.x<0))normal.negate();
+    const sourceHalf=widthAt(sourceWidths,t)/2;
+    const bandHalf=widthAt(bandWidths,i/samples)/2;
+    let offset=sourceHalf+bandHalf+Math.max(0,Number(gapMm)||0);
+    for(const item of intervals){
+      const local=(distance-item.start)/item.span;
+      if(local>=0&&local<=1){
+        const prev=item.band;
+        offset+=widthAt([prev.widthStartMm,prev.widthEndMm],local)+Math.max(0,Number(prev.gapMm??prev.offsetMm??gapMm)||0);
+      }
+    }
+    p.addScaledVector(normal,offset*0.001*(side==='top'?1:-1));
+    raw.push({x:p.x,y:p.y});
   }
-  return raw.map(p=>({x:p.x,y:p.y}));
+  return raw;
 }
 function camStripRenderCascadeEditor(){
   const host=document.getElementById('cam-strip-cascade-bands');if(!host)return;
-  host.innerHTML=camStripCascadeBands.map((band,i)=>'<div style="padding:8px;border:1px solid var(--border);border-radius:7px"><strong>'+band.label+'</strong><div class="btn-row"><label style="flex:1">Длина, %<input type="number" min="10" max="100" step="1" data-cascade-index="'+i+'" data-cascade-field="lengthPct" value="'+band.lengthPct+'"></label><label style="flex:1">Зазор, мм<input type="number" min="0" max="200" step="0.5" data-cascade-index="'+i+'" data-cascade-field="offsetMm" value="'+band.offsetMm+'"></label></div><div class="btn-row"><label style="flex:1">Ширина в начале, мм<input type="number" min="0.1" step="0.1" data-cascade-index="'+i+'" data-cascade-field="widthStartMm" value="'+band.widthStartMm+'"></label><label style="flex:1">Ширина в конце, мм<input type="number" min="0.1" step="0.1" data-cascade-index="'+i+'" data-cascade-field="widthEndMm" value="'+band.widthEndMm+'"></label></div></div>').join('');
+  host.innerHTML=camStripCascadeBands.map((band,i)=>'<div style="padding:8px;border:1px solid var(--border);border-radius:7px"><strong>'+band.label+'</strong><div class="btn-row"><label style="flex:1">Длина, %<input type="number" min="10" max="100" step="1" data-cascade-index="'+i+'" data-cascade-field="lengthPct" value="'+band.lengthPct+'"></label><label style="flex:1">Зазор, мм<input type="number" min="0" max="200" step="0.01" data-cascade-index="'+i+'" data-cascade-field="gapMm" value="'+(band.gapMm??0)+'"></label></div><div class="btn-row"><label style="flex:1">Ширина в начале, мм<input type="number" min="0.1" step="0.1" data-cascade-index="'+i+'" data-cascade-field="widthStartMm" value="'+band.widthStartMm+'"></label><label style="flex:1">Ширина в конце, мм<input type="number" min="0.1" step="0.1" data-cascade-index="'+i+'" data-cascade-field="widthEndMm" value="'+band.widthEndMm+'"></label></div></div>').join('');
 }
 function camStripGenerateCascade(){
   const top=THREE.MathUtils.clamp(Math.floor(Number(document.getElementById('cam-strip-cascade-top-count')?.value)||0),0,8);
   const bottom=THREE.MathUtils.clamp(Math.floor(Number(document.getElementById('cam-strip-cascade-bottom-count')?.value)||0),0,8);
-  const spacing=Number(document.getElementById('cam-strip-cascade-spacing')?.value||8);
-  if(!Number.isFinite(spacing)||spacing<=0)throw new Error('Расстояние между полосами должно быть больше нуля.');
+  const spacingInput=document.getElementById('cam-strip-cascade-spacing');
+  const spacing=spacingInput&&spacingInput.value!==''?Number(spacingInput.value):0.01;
+  if(!Number.isFinite(spacing)||spacing<0)throw new Error('Зазор между полосами не может быть отрицательным.');
   const w0=Number(document.getElementById('cam-strip-w0')?.value||12),w1=Number(document.getElementById('cam-strip-w1')?.value||12);
-  const sourceHalfWidth=Math.max(w0,w1)/2;
   camStripCascadeBands=[];
-  for(let i=1;i<=top;i++){
-    const bandWidth=Math.max(w0,w1);
-    camStripCascadeBands.push({label:'Сверху · полоса '+i,side:'top',offsetMm:spacing*i,lengthPct:Math.max(30,100-i*8),widthStartMm:w0,widthEndMm:w1});
-  }
-  for(let i=1;i<=bottom;i++){
-    const bandWidth=Math.max(w0,w1);
-    camStripCascadeBands.push({label:'Снизу · полоса '+i,side:'bottom',offsetMm:spacing*i,lengthPct:Math.max(30,100-i*8),widthStartMm:w0,widthEndMm:w1});
-  }
+  for(let i=1;i<=top;i++)camStripCascadeBands.push({label:'Сверху · полоса '+i,side:'top',gapMm:spacing,lengthPct:Math.max(30,100-i*8),widthStartMm:w0,widthEndMm:w1});
+  for(let i=1;i<=bottom;i++)camStripCascadeBands.push({label:'Снизу · полоса '+i,side:'bottom',gapMm:spacing,lengthPct:Math.max(30,100-i*8),widthStartMm:w0,widthEndMm:w1});
   camStripRenderCascadeEditor();
   if(camStripEntityReady)camStripRenderPreview();
   const status=document.getElementById('cam-strip-status');if(status)status.textContent='Каскад настроен: '+camStripCascadeBands.length+' дополнительных полос. Настрой длину и ширину каждой, затем построй превью.';
@@ -10697,16 +10698,14 @@ function camStripBuildAllRows(){
       const sourceSamples=sourceCurve.getPoints(160).map(p=>({x:p.x,y:p.y}));
       const result=camStripBuild(sourceSamples,{preparedPath:true});
       built.push({rowIndex:0,label:'Исходная полоса',...result});
-      const sideEdge={top:Math.max(Number(document.getElementById('cam-strip-w0')?.value||12),Number(document.getElementById('cam-strip-w1')?.value||12))/2,bottom:Math.max(Number(document.getElementById('cam-strip-w0')?.value||12),Number(document.getElementById('cam-strip-w1')?.value||12))/2};
+      const sourceW0=Number(document.getElementById('cam-strip-w0')?.value||12),sourceW1=Number(document.getElementById('cam-strip-w1')?.value||12);
+      const priorBySide={top:[],bottom:[]};
       camStripCascadeBands.forEach((band,index)=>{
         const side=band.side==='top'?'top':'bottom';
-        const halfWidth=Math.max(Number(band.widthStartMm)||0,Number(band.widthEndMm)||0)/2;
-        const requestedGap=Math.max(0,Number(band.offsetMm)||0);
-        const centerOffset=sideEdge[side]+halfWidth+requestedGap;
-        const signedOffset=(side==='top'?1:-1)*centerOffset;
-        const path=camStripMakeOffsetPath(prepared,signedOffset,band.lengthPct);
+        const bandWidths=[Number(band.widthStartMm)||sourceW0,Number(band.widthEndMm)||sourceW1];
+        const path=camStripMakeOffsetPath(prepared,side,band.lengthPct,band.gapMm??0.01,[sourceW0,sourceW1],bandWidths,priorBySide[side]);
         const item=camStripBuild(path,{preparedPath:true,widthStartMm:band.widthStartMm,widthEndMm:band.widthEndMm});
-        sideEdge[side]=centerOffset+halfWidth;
+        priorBySide[side].push(band);
         built.push({rowIndex:index+1,label:band.label,...item});
       });
     }else{
