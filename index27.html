@@ -5846,14 +5846,21 @@ function buildNormalContourFinishGeometry(depth, pointsPx, holesPx = []) {
     geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
     const attr=geo.getAttribute('position');
     for(let i=0;i<attr.count;i++) if(!Number.isFinite(attr.getX(i))||!Number.isFinite(attr.getY(i))||!Number.isFinite(attr.getZ(i))){geo.dispose();throw new Error('Фасонная фреза содержит некорректные координаты');}
-    // The rough cutter is recentered around its contour bounds before being
-    // placed at (cx, cy). The finish cutter must use the exact same local origin;
-    // otherwise its absolute canvas coordinates are added to (cx, cy) twice.
-    geo.computeBoundingBox();
-    const finishBounds=geo.boundingBox;
+    // Match buildBaseCutGeometry(): center both cutters on the bounds of
+    // the original outer contour. Do not use the profiled geometry bounds here:
+    // the offset profile can shift the bounding-box center on asymmetric shapes.
+    const sourcePath = loops[0];
+    if (!sourcePath || sourcePath.length < 3) {
+        geo.dispose();
+        throw new Error('Недостаточно точек внешнего контура для центрирования фаски');
+    }
+    const sourceMinX = Math.min(...sourcePath.map(p => p.x));
+    const sourceMaxX = Math.max(...sourcePath.map(p => p.x));
+    const sourceMinY = Math.min(...sourcePath.map(p => p.y));
+    const sourceMaxY = Math.max(...sourcePath.map(p => p.y));
     geo.translate(
-        -(finishBounds.min.x+finishBounds.max.x)/2,
-        -(finishBounds.min.y+finishBounds.max.y)/2,
+        -(sourceMinX + sourceMaxX) / 2,
+        -(sourceMinY + sourceMaxY) / 2,
         0
     );
     geo.computeVertexNormals(); geo.computeBoundingBox(); geo.computeBoundingSphere(); geo.clearGroups(); geo.addGroup(0,attr.count,0);
