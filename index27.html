@@ -10633,10 +10633,10 @@ function camStripMakeOffsetPath(source,offsetMm,lengthPct){
   const curve=new THREE.CatmullRomCurve3(source.map(p=>new THREE.Vector3(p.x,p.y,0)),false,'centripetal',0.5);
   const samples=160, raw=[];
   for(let i=0;i<=samples;i++){
-    const t=i/samples,p=curve.getPoint(t),tan=curve.getTangent(t).normalize();
-    const normal=new THREE.Vector3(-tan.y,tan.x,0);
-    if(normal.y<0||(Math.abs(normal.y)<1e-6&&normal.x<0))normal.negate();
-    p.addScaledVector(normal,offsetMm*0.001);
+    const p=curve.getPoint(i/samples);
+    // Cascade bands are parallel translations on the stela sketch plane:
+    // positive Y is above the source strip, negative Y is below it.
+    p.y+=offsetMm*0.001;
     raw.push(p);
   }
   const pct=THREE.MathUtils.clamp(Number(lengthPct)||100,10,100)/100;
