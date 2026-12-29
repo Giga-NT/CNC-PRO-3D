@@ -10109,7 +10109,13 @@ document.getElementById('cam-end-export').addEventListener('click',()=>document.
    CAM DECORATIVE STRIP — multi-point smooth recessed channel
    ============================================================ */
 let camStripMode=false, camStripPoints=[], camStripRows=[[],[],[]], camStripActiveRow=1, camStripBuildMode='single', camStripPreviewMeshes=[], camStripBuiltRows=[], camStripChaikinEnabled=false, camStripTarget=null, camStripPreview=null, camStripPreviewCutter=null, camStripPreviewMirror=null, camStripPreviewMirrorCutter=null, camStripPreviewOutline=null, camStripEntityReady=false, camStripSurfaceGrid=null, camStripPointMarkers=null;
+const camStripPointUndoStack=[],camStripPointRedoStack=[];
 function camStripCommitActiveRow(){camStripRows[camStripActiveRow]=camStripPoints.map(p=>p.clone());}
+function camStripCapturePointState(){return{rows:camStripRows.map(row=>row.map(p=>p.clone())),points:camStripPoints.map(p=>p.clone()),activeRow:camStripActiveRow};}
+function camStripPushPointUndo(){camStripPointUndoStack.push(camStripCapturePointState());if(camStripPointUndoStack.length>100)camStripPointUndoStack.shift();camStripPointRedoStack.length=0;}
+function camStripRestorePointState(state){if(!state)return;camStripRows=state.rows.map(row=>row.map(p=>p.clone()));camStripActiveRow=state.activeRow;camStripPoints=state.points.map(p=>p.clone());camStripCommitActiveRow();camStripClearPreview();camStripRenderPointMarkers();camStripUpdatePointControls();camStripRenderSurfaceGrid();const status=document.getElementById('cam-strip-status');if(status)status.textContent='Точки восстановлены: '+camStripPoints.length+'.';}
+function camStripUndoPoint(){if(!camStripPointUndoStack.length)return false;camStripPointRedoStack.push(camStripCapturePointState());camStripRestorePointState(camStripPointUndoStack.pop());return true;}
+function camStripRedoPoint(){if(!camStripPointRedoStack.length)return false;camStripPointUndoStack.push(camStripCapturePointState());camStripRestorePointState(camStripPointRedoStack.pop());return true;}
 function camStripSelectedRows(){
   if(camStripBuildMode==='outer')return [0,2];
   if(camStripBuildMode==='all')return [0,1,2];
@@ -10408,6 +10414,7 @@ function camStripCancel(){
   if(status)status.textContent=wasDrawing?'Построение и превью полосы отменены.':'Полоса отменена. Можно задать её заново.';
 }
 function camStripReset(message='Полоса сброшена.'){
+  camStripPointUndoStack.length=0;camStripPointRedoStack.length=0;
   camStripMode=false;camStripPoints=[];camStripRows=[[],[],[]];camStripTarget=null;camStripEntityReady=false;camStripClearPreview();camStripClearPointMarkers();camStripClearSurfaceGrid();
   document.getElementById('cam-strip-start')?.classList.remove('active-tool');
   camStripUpdatePointControls();
@@ -10619,6 +10626,7 @@ function camStripSetPointFromEvent(e){
     if(st)st.textContent='Достигнут лимит 24 опорные точки. Заверши построение.';
     return false;
   }
+  camStripPushPointUndo();
   camStripPoints.push(local);
   camStripCommitActiveRow();
   camStripClearPreview();
@@ -12117,6 +12125,7 @@ document.addEventListener('keydown', e => {
     const undoKey = e.code === 'KeyZ' || e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'я';
     const redoKey = e.code === 'KeyY' || e.key.toLowerCase() === 'y' || e.key.toLowerCase() === 'н';
     if (e.ctrlKey && !e.altKey && undoKey) {
+        if (typeof camStripUndoPoint === 'function' && camStripUndoPoint()) { e.preventDefault(); e.stopPropagation(); return; }
         e.preventDefault();
         undoDraw();
         redrawDrawCanvas();
@@ -12125,6 +12134,7 @@ document.addEventListener('keydown', e => {
         return;
     }
     if (e.ctrlKey && !e.altKey && redoKey) {
+        if (typeof camStripRedoPoint === 'function' && camStripRedoPoint()) { e.preventDefault(); e.stopPropagation(); return; }
         e.preventDefault();
         redoDraw();
         redrawDrawCanvas();
