@@ -13318,7 +13318,8 @@ document.addEventListener('DOMContentLoaded', function(){
   function angelStlHeightAt(x,y) {
     if (!angelStlHeightMap) return 0;
     const u=(x+60)/120*(ANGEL_STL_MAP_W-1);
-    // STL vertical axis is centered on the 160 mm stone face; fit the full 136.5 mm model height.\n    const v=(y + 80 - ANGEL_STL_MAP_BOTTOM)/ANGEL_STL_MAP_HEIGHT*(ANGEL_STL_MAP_H-1);
+    // STL vertical axis is centered on the 160 mm stone face; fit the full 136.5 mm model height.
+    const v=(y + 80 - ANGEL_STL_MAP_BOTTOM)/ANGEL_STL_MAP_HEIGHT*(ANGEL_STL_MAP_H-1);
     if(u<0||u>ANGEL_STL_MAP_W-1||v<0||v>ANGEL_STL_MAP_H-1) return 0;
     const x0=Math.floor(u),y0=Math.floor(v),x1=Math.min(ANGEL_STL_MAP_W-1,x0+1),y1=Math.min(ANGEL_STL_MAP_H-1,y0+1);
     const tx=u-x0,ty=v-y0;
