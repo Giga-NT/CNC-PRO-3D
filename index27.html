@@ -1301,8 +1301,12 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
             <option value="droid_serif_bold">Droid Serif Bold — кириллица</option>
             <option value="helvetiker">Helvetiker — латиница</option>
             <option value="optimer">Optimer — латиница</option>
+            <option value="custom">Пользовательский шрифт</option>
         </select>
-        <div class="draw-instructions">Размер каждой строки задаётся отдельно в её настройках ниже.</div>
+        <label style="display:block;margin-top:6px;">Загрузить шрифт Three.js (.typeface.json):
+            <input type="file" id="inp-custom-font" accept=".json,application/json">
+        </label>
+        <div class="draw-instructions">Размер и радиус изгиба каждой строки задаются отдельно. Радиус 0 — прямой текст.</div>
         <div id="text-lines-container"></div>
         <div class="btn-row" style="margin-bottom: 8px;">
             <button id="btn-add-line" class="primary" style="flex: 0 0 auto; padding: 4px 12px;">➕ Добавить строку</button>
@@ -8125,6 +8129,8 @@ function base64ToArrayBuffer(base64) {
 function captureProjectState() {
     return {
         params: { ...params },
+        customTextFontData,
+        selectedTextFont: document.getElementById('sel-text-font')?.value || 'droid',
         profilePointsFront, profilePointsBack, useLoft,
         drawContours, activeContourIndex,
         contourHoles: Array.from(contourHoles),
@@ -8135,6 +8141,20 @@ function captureProjectState() {
 function restoreProjectState(project) {
     const state = project.cad || project;
     if (state.params) Object.assign(params, state.params);
+    if (state.customTextFontData) {
+        try {
+            customTextFontData = state.customTextFontData;
+            loadedFont = fontLoader.parse(customTextFontData);
+            const fontSelect = document.getElementById('sel-text-font');
+            if (fontSelect) fontSelect.value = 'custom';
+            document.getElementById('btn-text-preview').disabled = false;
+        } catch (error) {
+            log('Не удалось восстановить пользовательский шрифт: ' + error.message);
+        }
+    } else if (state.selectedTextFont && state.selectedTextFont !== 'custom') {
+        const fontSelect = document.getElementById('sel-text-font');
+        if (fontSelect) fontSelect.value = state.selectedTextFont;
+    }
     if (state.activeCutSide) activeCutSide = state.activeCutSide;
     if (state.activeTextSide) activeTextSide = state.activeTextSide;
     if (typeof state.colorEnabled === 'boolean') colorEnabled = state.colorEnabled;
@@ -8404,6 +8424,8 @@ document.getElementById('file-load-project').addEventListener('change', e => {
    30. TEXT LINES
    ============================================================ */
 
+let customTextFontData = null;
+
 function renderTextLines() {
     const cont = document.getElementById('text-lines-container');
     cont.innerHTML = '';
@@ -8421,6 +8443,7 @@ function renderTextLines() {
                 <label>X: <input type="number" data-id="${line.id}" data-field="x" value="${(line.x || 0).toFixed(3)}" step="0.01"></label>
                 <label>Y: <input type="number" data-id="${line.id}" data-field="y" value="${(line.y || 0).toFixed(3)}" step="0.01"></label>
                 <label>Размер: <input type="number" data-id="${line.id}" data-field="size" value="${(line.size || 0.08).toFixed(3)}" min="0.01" max="0.5" step="0.005"></label>
+                <label>Радиус изгиба, м: <input type="number" data-id="${line.id}" data-field="curve" value="${(Number(line.curve) || 0).toFixed(3)}" min="0" max="10" step="0.05"></label>
             </div>
         `;
         cont.appendChild(div);
@@ -8433,7 +8456,7 @@ function renderTextLines() {
         });
     });
 
-    cont.querySelectorAll('input[data-field="x"], input[data-field="y"], input[data-field="size"]').forEach(inp => {
+    cont.querySelectorAll('input[data-field="x"], input[data-field="y"], input[data-field="size"], input[data-field="curve"]').forEach(inp => {
         inp.addEventListener('input', e => {
             const line = textLines.find(l => l.id === parseInt(e.target.dataset.id));
             if (line) {
@@ -8475,8 +8498,41 @@ const TEXT_FONT_URLS = {
     helvetiker: 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/fonts/helvetiker_regular.typeface.json',
     optimer: 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/fonts/optimer_regular.typeface.json'
 };
+document.getElementById('inp-custom-font')?.addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+        const data = JSON.parse(await file.text());
+        const font = fontLoader.parse(data);
+        if (!font || !font.data || !font.data.glyphs) throw new Error('Файл не похож на typeface JSON Three.js');
+        customTextFontData = data;
+        loadedFont = font;
+        document.getElementById('sel-text-font').value = 'custom';
+        document.getElementById('btn-text-preview').disabled = false;
+        const probe = 'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя';
+        const missing = [...new Set([...probe])].filter(ch => !font.data.glyphs[ch]);
+        setStatus(missing.length ? '⚠️ Шрифт загружен, но в нём отсутствуют некоторые русские буквы.' : '✅ Пользовательский шрифт загружен, кириллица поддерживается.');
+        if (textLines.length) updateTextPreview();
+    } catch (error) {
+        setStatus('❌ Не удалось загрузить шрифт: ' + error.message);
+        log('Custom font: ' + (error.stack || error.message));
+    }
+    e.target.value = '';
+});
+
 document.getElementById('sel-text-font')?.addEventListener('change', e => {
     const key = e.target.value;
+    if (key === 'custom') {
+        if (customTextFontData) {
+            loadedFont = fontLoader.parse(customTextFontData);
+            document.getElementById('btn-text-preview').disabled = false;
+            if (textLines.length) updateTextPreview();
+        } else {
+            setStatus('Сначала загрузите пользовательский .typeface.json');
+            document.getElementById('btn-text-preview').disabled = true;
+        }
+        return;
+    }
     document.getElementById('btn-text-preview').disabled = true;
     setStatus('Загрузка шрифта…');
     fontLoader.load(TEXT_FONT_URLS[key], font => {
@@ -8578,6 +8634,19 @@ function updateTextPreview() {
             geo.computeBoundingBox();
             const bb = geo.boundingBox;
             geo.translate(-(bb.min.x + bb.max.x) / 2, -(bb.min.y + bb.max.y) / 2, 0);
+            const curveRadius = Math.max(0, Number(line.curve) || 0);
+            if (curveRadius > 0.001) {
+                const position = geo.attributes.position;
+                const safeRadius = Math.max(curveRadius, (bb.max.x - bb.min.x) / Math.PI);
+                for (let i = 0; i < position.count; i++) {
+                    const x = position.getX(i);
+                    const angle = x / safeRadius;
+                    position.setXYZ(i, safeRadius * Math.sin(angle), position.getY(i) + safeRadius * (1 - Math.cos(angle)), position.getZ(i));
+                }
+                position.needsUpdate = true;
+                geo.computeVertexNormals();
+                geo.computeBoundingBox();
+            }
 
             const mat = new THREE.MeshStandardMaterial({
                 color: colorEnabled ? new THREE.Color(color) : 0x888888,
