@@ -233,6 +233,10 @@ button.preset-btn { font-size: 11px; padding: 5px 8px; }
     border-radius: 3px; margin-top: 4px; text-align: center; opacity: 0.85;
 }
 #template-row { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
+#template-row.stella-preset-library{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#template-row.stella-preset-library button{min-width:0;white-space:normal;line-height:1.25;text-align:left;padding:7px 8px;border:1px solid var(--border);border-radius:5px;background:var(--input-bg);color:var(--text-main)}
+#template-row.stella-preset-library button:hover{border-color:var(--accent);background:var(--hover-bg)}
+@media(min-width:1100px){#template-row.stella-preset-library{grid-template-columns:repeat(3,minmax(0,1fr))}}
 #template-row button { font-size: 11px; padding: 4px 8px; flex: 0 0 auto; }
 #primitive-row { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
 #primitive-row button { font-size: 11px; padding: 4px 8px; flex: 0 0 auto; }
@@ -1085,13 +1089,24 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
         <div class="btn-row" style="margin-top: 4px;">
             <span style="font-size: 10px; color: var(--text-main); opacity: 0.7;">Шаблоны стел:</span>
         </div>
-        <div id="template-row">
-            <button data-tmpl="orthodox">☦ Православный</button>
-            <button data-tmpl="catholic">✝ Католический</button>
-            <button data-tmpl="arch-tall">🏛 Арка</button>
-            <button data-tmpl="shoulders">⌂ Плечи</button>
-            <button data-tmpl="heart-tall">❤ Сердце</button>
+        <div id="template-row" class="stella-preset-library">
+            <button data-tmpl="orthodox">☦ Православный крест</button>
+            <button data-tmpl="catholic">✝ Католический крест</button>
+            <button data-tmpl="arch-tall">Арочная</button>
+            <button data-tmpl="shoulders">С плечами</button>
+            <button data-tmpl="heart-tall">Сердце</button>
+            <button data-tmpl="classic-round">Классическая округлая</button>
+            <button data-tmpl="oval-tall">Овальная</button>
+            <button data-tmpl="shield">Щит</button>
+            <button data-tmpl="flame">Пламя</button>
+            <button data-tmpl="soft-wave">Плавная волна</button>
+            <button data-tmpl="double-wave">Двойная волна</button>
+            <button data-tmpl="gothic">Готическая</button>
+            <button data-tmpl="modern-step">Современная ступень</button>
+            <button data-tmpl="elegant-curve">Элегантный изгиб</button>
+            <button data-tmpl="natural-edge">Натуральный край</button>
         </div>
+        <div class="draw-instructions">Библиотека содержит 15 контуров стел. Выберите шаблон — он появится на холсте как редактируемый контур; затем нажмите «Показать 3D».</div>
 
         <div class="btn-row" style="margin-top: 8px;">
             <span style="font-size: 10px; color: var(--text-main); opacity: 0.7;">Контуры:</span>
@@ -5014,6 +5029,61 @@ function insertTemplate(tmpl) {
                 const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
                 pts.push({ x: cx + x * s, y: cy + y * s });
             }
+            break;
+        }
+        case 'classic-round': {
+            const hw=82, base=105, r=82, top=cy-105;
+            pts=[{x:cx-hw,y:cy+base},{x:cx-hw,y:top+r}];
+            for(let i=0;i<=24;i++){const a=Math.PI-(i/24)*Math.PI;pts.push({x:cx+r*Math.cos(a),y:top+r-r*Math.sin(a)});}
+            pts.push({x:cx+hw,y:cy+base});
+            break;
+        }
+        case 'oval-tall': {
+            for(let i=0;i<64;i++){const a=(i/64)*Math.PI*2;pts.push({x:cx+76*Math.cos(a),y:cy-8+112*Math.sin(a)});}
+            break;
+        }
+        case 'shield': {
+            pts=[{x:cx-82,y:cy+105},{x:cx-82,y:cy-58}];
+            for(let i=0;i<=16;i++){const a=Math.PI-(i/16)*Math.PI;pts.push({x:cx+82*Math.cos(a),y:cy-58-34*Math.sin(a)});}
+            pts.push({x:cx+82,y:cy+105},{x:cx,y:cy+132});
+            break;
+        }
+        case 'flame': {
+            pts=[{x:cx-72,y:cy+110},{x:cx-72,y:cy-10}];
+            const left=[[-72,-10],[-58,-48],[-35,-66],[-42,-91],[-12,-82],[8,-112],[25,-76],[57,-62],[72,-28],[72,110]];
+            for(const [x,y] of left.slice(1))pts.push({x:cx+x,y:cy+y});
+            break;
+        }
+        case 'soft-wave': {
+            pts=[{x:cx-86,y:cy+110},{x:cx-86,y:cy-72}];
+            for(let i=0;i<=32;i++){const t=i/32;pts.push({x:cx-86+172*t,y:cy-72-24*Math.sin(Math.PI*t)+10*Math.sin(2*Math.PI*t)});}
+            pts.push({x:cx+86,y:cy+110});
+            break;
+        }
+        case 'double-wave': {
+            pts=[{x:cx-88,y:cy+110},{x:cx-88,y:cy-65}];
+            for(let i=0;i<=40;i++){const t=i/40;pts.push({x:cx-88+176*t,y:cy-65-22*Math.sin(2*Math.PI*t)-8*Math.sin(Math.PI*t)});}
+            pts.push({x:cx+88,y:cy+110});
+            break;
+        }
+        case 'gothic': {
+            pts=[{x:cx-78,y:cy+110},{x:cx-78,y:cy-20}];
+            for(let i=0;i<=30;i++){const t=i/30;const x=-78+156*t;const y=-20-90*(1-Math.abs(2*t-1));pts.push({x:cx+x,y:cy+y});}
+            pts.push({x:cx+78,y:cy+110});
+            break;
+        }
+        case 'modern-step': {
+            pts=[{x:cx-88,y:cy+110},{x:cx-88,y:cy-55},{x:cx-58,y:cy-55},{x:cx-58,y:cy-86},{x:cx+48,y:cy-86},{x:cx+48,y:cy-66},{x:cx+88,y:cy-66},{x:cx+88,y:cy+110}];
+            break;
+        }
+        case 'elegant-curve': {
+            pts=[{x:cx-84,y:cy+110},{x:cx-84,y:cy-55}];
+            for(let i=0;i<=32;i++){const t=i/32;pts.push({x:cx-84+168*t,y:cy-55-26*Math.sin(Math.PI*t)+18*Math.sin(2*Math.PI*t)});}
+            pts.push({x:cx+84,y:cy+110});
+            break;
+        }
+        case 'natural-edge': {
+            pts=[{x:cx-84,y:cy+110},{x:cx-84,y:cy-72},{x:cx-66,y:cy-78},{x:cx-52,y:cy-70},{x:cx-31,y:cy-91},{x:cx-12,y:cy-82},{x:cx+8,y:cy-96},{x:cx+28,y:cy-79},{x:cx+49,y:cy-87},{x:cx+66,y:cy-72},{x:cx+84,y:cy-75},{x:cx+84,y:cy+110}];
             break;
         }
     }
