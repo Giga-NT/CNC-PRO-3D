@@ -9663,7 +9663,15 @@ function camEndPickSurfaceAtEvent(event){
   pointerNDC.set(((event.clientX-rect.left)/rect.width)*2-1,-((event.clientY-rect.top)/rect.height)*2+1);
   mesh.updateMatrixWorld(true);
   raycaster.setFromCamera(pointerNDC,camera);
-  const hits=raycaster.intersectObject(mesh,false);
+  // Curved gothic crown triangles can be back-facing from the current view
+  // because of the generated bevel/tessellation winding. Picking must remain
+  // possible from either side without changing the rendered material.
+  const pickMaterials=(Array.isArray(mesh.material)?mesh.material:[mesh.material]).filter(Boolean);
+  const previousSides=pickMaterials.map(material=>material.side);
+  if(camEndIsArchModel())pickMaterials.forEach(material=>{material.side=THREE.DoubleSide;});
+  let hits;
+  try{hits=raycaster.intersectObject(mesh,true);}
+  finally{if(camEndIsArchModel())pickMaterials.forEach((material,index)=>{material.side=previousSides[index];});}
   const hit=hits.find(item=>item.face);
   if(!hit){
     document.getElementById('cam-end-face-status').textContent='Поверхность не найдена. Щёлкни по видимой части самой стелы.';
