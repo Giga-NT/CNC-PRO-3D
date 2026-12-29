@@ -1683,6 +1683,9 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
     </aside>
     <aside id="stella-manager-panel" aria-label="Управление стелами и сборкой">
         <h3>Стелы и сборка моделей</h3>
+        <div class="btn-row" style="margin:0 0 8px;">
+            <button type="button" id="btn-clear-stella-scene" class="danger" style="width:100%;">🗑 Очистить сцену</button>
+        </div>
         <div id="assembly-manager" class="header-assembly-manager">
             <div class="btn-row">
                 <button id="btn-assembly-group" class="primary">🔗 Связать отмеченные</button>
@@ -8133,6 +8136,43 @@ function ungroupAssembly(groupId) {
     renderAssemblyList();
     setStatus('Группа развязана. Модели остались на своих местах.');
 }
+
+function clearStellaScene() {
+    if (!window.confirm('Удалить все стелы и модели со сцены? Это действие нельзя отменить.')) return;
+    if (transformControl.object) transformControl.detach();
+    [...assemblyItems].forEach(item => deleteAssemblyItem(item.id));
+    assemblyGroups.forEach(group => {
+        if (group.root && group.root.parent) group.root.parent.remove(group.root);
+    });
+    assemblyGroups.length = 0;
+    selectedAssemblyIds.clear();
+    selectedAssemblyTarget = null;
+    stellaMesh = null;
+    isImportedModel = false;
+    isCustomProfile = false;
+    importedGroup = null;
+    textLineMeshes.forEach(entry => {
+        if (entry.mesh) {
+            if (entry.mesh.parent) entry.mesh.parent.remove(entry.mesh);
+            disposeNode(entry.mesh, true);
+        }
+    });
+    textLineMeshes = [];
+    if (transformControl.object) transformControl.detach();
+    clearCutPreview();
+    clearPrimitivePreview();
+    clearDimensions();
+    clearUndoStack();
+    renderAssemblyList();
+    updateStellaHeader();
+    updateProjectTree();
+    updatePriceDisplay();
+    updateOrbitZoomLimits();
+    scheduleProjectAutosave();
+    setStatus('Сцена очищена. Можно начинать с нуля.');
+}
+
+document.getElementById('btn-clear-stella-scene')?.addEventListener('click', clearStellaScene);
 
 function deleteAssemblyItem(itemId) {
     const item = assemblyItems.find(x => x.id === itemId);
