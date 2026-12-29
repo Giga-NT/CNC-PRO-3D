@@ -1571,6 +1571,16 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
       <input id="cam-strip-w1" type="number" min="0.1" step="0.1" value="12">
       <label>Глубина канала, мм</label>
       <input id="cam-strip-depth" type="number" min="0.1" step="0.1" value="3">
+      <label>Глубина по длине</label>
+      <select id="cam-strip-depth-mode"><option value="uniform">Одинаковая по всей полосе</option><option value="variable">Переменная: начало / середина / конец</option></select>
+      <div id="cam-strip-depth-variable" style="display:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px">
+        <label style="display:block">Начало, мм<input id="cam-strip-depth-start" type="number" min="0.1" step="0.1" value="3"></label>
+        <label style="display:block">Середина, мм<input id="cam-strip-depth-mid" type="number" min="0.1" step="0.1" value="8"></label>
+        <label style="display:block">Конец, мм<input id="cam-strip-depth-end" type="number" min="0.1" step="0.1" value="15"></label>
+      </div>
+      <label>Форма торцов</label>
+      <select id="cam-strip-end-style"><option value="flat">Прямые</option><option value="round">Скруглённые</option></select>
+      <div class="draw-instructions">Скруглённые торцы плавно сужаются по ширине на обоих концах.</div>
       <label>Точка усиления изгиба</label>
       <select id="cam-strip-bend-point"><option value="1">Точка 2</option></select>
       <label>Сила изгиба выбранной точки: <span id="cam-strip-bend-value">100%</span></label>
@@ -10466,12 +10476,18 @@ function camStripBuild(pointsOverride=null,buildOptions={}){
   const uniformScale=scalePct/100;
   let w0=Number(buildOptions.widthStartMm??(document.getElementById('cam-strip-w0')?.value||12))*0.001;
   let w1=Number(buildOptions.widthEndMm??(document.getElementById('cam-strip-w1')?.value||12))*0.001;
-  let depth=Number(document.getElementById('cam-strip-depth')?.value||3)*0.001;
+  const depthMode=document.getElementById('cam-strip-depth-mode')?.value||'uniform';
+  const baseDepth=Number(document.getElementById('cam-strip-depth')?.value||3);
+  const depthStartMm=depthMode==='variable'?Number(document.getElementById('cam-strip-depth-start')?.value||baseDepth):baseDepth;
+  const depthMidMm=depthMode==='variable'?Number(document.getElementById('cam-strip-depth-mid')?.value||baseDepth):baseDepth;
+  const depthEndMm=depthMode==='variable'?Number(document.getElementById('cam-strip-depth-end')?.value||baseDepth):baseDepth;
+  let depth=depthStartMm*0.001;
+  const endStyle=document.getElementById('cam-strip-end-style')?.value||'flat';
   const profile=document.getElementById('cam-strip-profile').value;
   const offsetX=Number(document.getElementById('cam-strip-offset-x')?.value||0)*0.001;
   const offsetY=Number(document.getElementById('cam-strip-offset-y')?.value||0)*0.001;
   const rotation=Number(document.getElementById('cam-strip-rotation')?.value||0)*Math.PI/180;
-  if(![w0,w1,depth,offsetX,offsetY,rotation,uniformScale].every(Number.isFinite)||w0<=0||w1<=0||depth<=0||uniformScale<=0)throw new Error('Ширина и глубина должны быть положительными числами.');
+  if(![w0,w1,depthStartMm,depthMidMm,depthEndMm,offsetX,offsetY,rotation,uniformScale].every(Number.isFinite)||w0<=0||w1<=0||depthStartMm<=0||depthMidMm<=0||depthEndMm<=0||uniformScale<=0)throw new Error('Ширина и глубина должны быть положительными числами.');
   // Cascade paths are already smoothed and offset from the prepared source curve.
   if(!buildOptions.preparedPath){
     const bendPct=Number(document.getElementById('cam-strip-bend')?.value||100);
@@ -10486,6 +10502,8 @@ function camStripBuild(pointsOverride=null,buildOptions={}){
   // Uniformly scale path, width and depth around its centroid before rotation.
   for(const p of pts)p.copy(center.clone().add(p.clone().sub(center).multiplyScalar(uniformScale)));
   w0*=uniformScale;w1*=uniformScale;depth*=uniformScale;
+  const depthProfile=[depthStartMm,depthMidMm,depthEndMm].map(v=>v*0.001*uniformScale);
+  const depthAt=t=>{const u=THREE.MathUtils.clamp(t,0,1);return u<=0.5?THREE.MathUtils.lerp(depthProfile[0],depthProfile[1],u*2):THREE.MathUtils.lerp(depthProfile[1],depthProfile[2],(u-0.5)*2);};
   const cos=Math.cos(rotation),sin=Math.sin(rotation);
   for(const p of pts){
     const x=p.x-center.x,y=p.y-center.y;
@@ -10534,16 +10552,30 @@ function camStripBuild(pointsOverride=null,buildOptions={}){
   }
   // 5 mm sweep steps are visually smooth along the hand-drawn curve and avoid
   // thousands of near-coplanar CSG triangles on long decorative channels.
-  const rings= Math.max(24,Math.min(300,Math.ceil(length/0.005)));
+  const roundEnds=endStyle==='round';
+  const endRadius=roundEnds?Math.max(w0,w1)*0.5:0;
+  const sweepLength=length+2*endRadius;
+  const rings=Math.max(24,Math.min(500,Math.ceil(sweepLength/0.004)));
   const positions=[],indices=[];
   const inward=side==='front'?-1:1;
+  const startPoint=curveForSweep.getPoint(0),endPoint=curveForSweep.getPoint(1);
+  const startTangent=curveForSweep.getTangent(0).normalize(),endTangent=curveForSweep.getTangent(1).normalize();
   for(let i=0;i<=rings;i++){
-    const t=i/rings, p=curveForSweep.getPoint(t), tangent=curveForSweep.getTangent(t).normalize();
+    const distance=-endRadius+sweepLength*i/rings;
+    let p,tangent,t;
+    if(distance<0){p=startPoint.clone().addScaledVector(startTangent,distance);tangent=startTangent.clone();t=0;}
+    else if(distance>length){p=endPoint.clone().addScaledVector(endTangent,distance-length);tangent=endTangent.clone();t=1;}
+    else{t=distance/length;const param=curveForSweep.getUtoTmapping(0,distance);p=curveForSweep.getPoint(param);tangent=curveForSweep.getTangent(param).normalize();}
     const lateral=new THREE.Vector3(-tangent.y,tangent.x,0).normalize();
-    const width=w0+(w1-w0)*t;
+    let width=w0+(w1-w0)*t;
+    if(roundEnds&&endRadius>0){
+      const taper=distance<0?Math.sqrt(Math.max(0,1-Math.pow(distance/endRadius+1,2))):distance>length?Math.sqrt(Math.max(0,1-Math.pow((distance-length)/endRadius,2))):1;
+      width*=Math.max(0.015,taper);
+    }
+    const localDepth=depthAt(t);
     for(const [u,v] of cross){
       const q=p.clone().addScaledVector(lateral,u*width);
-      q.z+=inward*v*depth;
+      q.z+=inward*v*localDepth;
       positions.push(q.x,q.y,q.z);
     }
   }
@@ -10613,10 +10645,10 @@ function camStripBuild(pointsOverride=null,buildOptions={}){
   const targetBounds=new THREE.Box3().setFromObject(target);
   const cutterBounds=new THREE.Box3().setFromObject(cutter);
   const overlaps=targetBounds.intersectsBox(cutterBounds);
-  log('[CAM STRIP] profile='+profile+'; side='+side+'; lengthMm='+(length*1000).toFixed(2)+'; widthMm='+(w0*1000).toFixed(2)+'→'+(w1*1000).toFixed(2)+'; depthMm='+(depth*1000).toFixed(2)+'; vertices='+pa.count+'; signedVolume='+signedVolume.toExponential(3)+'; overlap='+overlaps+'; targetBounds='+JSON.stringify({min:targetBounds.min.toArray(),max:targetBounds.max.toArray()})+'; cutterBounds='+JSON.stringify({min:cutterBounds.min.toArray(),max:cutterBounds.max.toArray()}));
+  log('[CAM STRIP] profile='+profile+'; side='+side+'; lengthMm='+(length*1000).toFixed(2)+'; widthMm='+(w0*1000).toFixed(2)+'→'+(w1*1000).toFixed(2)+'; depthMm='+depthProfile.map(v=>(v*1000).toFixed(2)).join('→')+'; ends='+endStyle+'; vertices='+pa.count+'; signedVolume='+signedVolume.toExponential(3)+'; overlap='+overlaps+'; targetBounds='+JSON.stringify({min:targetBounds.min.toArray(),max:targetBounds.max.toArray()})+'; cutterBounds='+JSON.stringify({min:cutterBounds.min.toArray(),max:cutterBounds.max.toArray()}));
   if(!overlaps){disposeCSGBrush(cutter);if(mirrorCutter)disposeCSGBrush(mirrorCutter);throw new Error('Резец не пересекает стелу. Проверь сторону обработки и положение точек.');}
   if(mirrorCutter&&!targetBounds.intersectsBox(new THREE.Box3().setFromObject(mirrorCutter))){disposeCSGBrush(mirrorCutter);mirrorCutter=null;}
-  return {cutter,mirrorCutter,curve:curveForSweep,length,widthStart:w0,widthEnd:w1,depth,profile};
+  return {cutter,mirrorCutter,curve:curveForSweep,length,widthStart:w0,widthEnd:w1,depth,depthProfile,endStyle,profile};
 }
 let camStripCascadeBands=[];
 function camStripPrepareCascadeSource(){
@@ -10784,6 +10816,17 @@ function camStripRefreshBendPreview(){
   // camStripBuild() always starts from camStripPoints, so changes never accumulate.
   if(camStripEntityReady)camStripRenderPreview();
 }
+function camStripRefreshDepthControls(){
+  const mode=document.getElementById('cam-strip-depth-mode')?.value||'uniform';
+  const panel=document.getElementById('cam-strip-depth-variable');
+  if(panel)panel.style.display=mode==='variable'?'grid':'none';
+  if(camStripEntityReady)camStripRenderPreview();
+}
+['cam-strip-depth-mode','cam-strip-depth','cam-strip-depth-start','cam-strip-depth-mid','cam-strip-depth-end','cam-strip-end-style'].forEach(id=>{
+  const el=document.getElementById(id);
+  el?.addEventListener('input',camStripRefreshDepthControls);
+  el?.addEventListener('change',camStripRefreshDepthControls);
+});
 document.getElementById('cam-strip-bend')?.addEventListener('input',camStripRefreshBendPreview);
 document.getElementById('cam-strip-bend')?.addEventListener('change',camStripRefreshBendPreview);
 document.getElementById('cam-strip-bend-point')?.addEventListener('change',camStripRefreshBendPreview);
