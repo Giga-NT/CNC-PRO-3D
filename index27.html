@@ -13186,7 +13186,7 @@ document.addEventListener('DOMContentLoaded', function(){
     <button id="rvs-close" type="button">Закрыть ×</button>
   </header>
   <div class="rvs-stage" id="rvs-stage">
-    <div class="rvs-note">Тестовая каменная пластина 120 × 160 × 18 мм. Рельеф построен из загруженной AngelStatue.stl: сохранены реальные контуры, лицо, складки и крылья. Проекция STL преобразована в карту высот и утоплена в исходную толщину камня.</div>
+    <div class="rvs-note">Тестовая каменная пластина 120 × 160 × 18 мм. Полная фигура из AngelStatue.stl вписана по высоте. Ангел остаётся камнем, а поле вокруг него выбирается внутрь на заданную глубину; по краям сохранён нетронутый бортик.</div>
   </div>
   <footer class="rvs-controls">
     <label>Композиция <select id="rvs-design"><option value="angel-stl" selected>Ангел из STL-модели</option><option value="rose">Сложная роза</option><option value="acanthus">Акантовый орнамент</option><option value="medallion">Медальон с завитками</option></select></label>
@@ -13318,7 +13318,7 @@ document.addEventListener('DOMContentLoaded', function(){
   function angelStlHeightAt(x,y) {
     if (!angelStlHeightMap) return 0;
     const u=(x+60)/120*(ANGEL_STL_MAP_W-1);
-    const v=(y-ANGEL_STL_MAP_BOTTOM)/ANGEL_STL_MAP_HEIGHT*(ANGEL_STL_MAP_H-1);
+    // STL vertical axis is centered on the 160 mm stone face; fit the full 136.5 mm model height.\n    const v=(y + 80 - ANGEL_STL_MAP_BOTTOM)/ANGEL_STL_MAP_HEIGHT*(ANGEL_STL_MAP_H-1);
     if(u<0||u>ANGEL_STL_MAP_W-1||v<0||v>ANGEL_STL_MAP_H-1) return 0;
     const x0=Math.floor(u),y0=Math.floor(v),x1=Math.min(ANGEL_STL_MAP_W-1,x0+1),y1=Math.min(ANGEL_STL_MAP_H-1,y0+1);
     const tx=u-x0,ty=v-y0;
@@ -13329,9 +13329,22 @@ document.addEventListener('DOMContentLoaded', function(){
     return (a*(1-tx)+b*tx)*(1-ty)+(c*(1-tx)+d*tx)*ty;
   }
 
+  function angelStlCarveDepth(x,y,depth) {
+    const h=angelStlHeightAt(x,y);
+    // Keep the angel as stone; lower the field around it. A shallow inner variation
+    // preserves the sculpted STL shading instead of producing a negative casting mould.
+    const figureMask=smooth(clamp(h/0.075));
+    // Leave a 5 mm untouched stone margin around the recessed field.
+    const fieldMask=smooth(clamp((60-Math.abs(x))/5)) *
+                    smooth(clamp((80-Math.abs(y))/5));
+    const surroundingCut=0.90;
+    const figureCut=figureMask*(0.66*(0.35+0.65*h));
+    return depth*fieldMask*(surroundingCut-figureCut);
+  }
+
   function reliefHeightAt(x,y,depth,design) {
     let h=0;
-    if(design==='angel-stl') h=angelStlHeightAt(x,y);
+    if(design==='angel-stl') return angelStlCarveDepth(x,y,depth);
     else if(design==='rose'){
       h=Math.max(h,roseHeight(x,y,0,34,1.05));
       h=Math.max(h,leafHeight(x,y,0,5,-25,-28,8)*.92);
