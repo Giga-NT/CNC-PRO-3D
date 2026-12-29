@@ -10567,9 +10567,8 @@ function camStripExitPointMode(message='Построение точек отме
 function camStripInitMobileToolbar(){
   if(document.getElementById('cam-strip-mobile-toolbar'))return;
   const bar=document.createElement('div');bar.id='cam-strip-mobile-toolbar';
-  bar.innerHTML='<button type="button" data-action="undo">↶ Отменить точку</button><button type="button" data-action="redo">↷ Повторить</button><button type="button" data-action="finish" class="success">Завершить</button><button type="button" data-action="orbit">Вращать обзор</button><button type="button" data-action="cancel" class="danger">Отмена построения</button>';
+  bar.innerHTML='<button type="button" data-action="undo" aria-label="Отменить последнее добавление или перемещение точки">↶ Отменить (Ctrl+Z)</button><button type="button" data-action="redo" aria-label="Повторить отменённое действие">↷ Повторить (Ctrl+Y)</button><button type="button" data-action="finish" class="success">Завершить</button><button type="button" data-action="orbit">Вращать обзор</button><button type="button" data-action="cancel" class="danger">Отмена построения</button>';
   document.body.appendChild(bar);
-  bar.addEventListener('pointerdown',e=>{if(e.target.closest('button')){e.preventDefault();e.stopPropagation();}},true);
   bar.addEventListener('click',e=>{
     const action=e.target.closest('button')?.dataset.action;if(!action)return;
     e.preventDefault();e.stopPropagation();
@@ -11024,6 +11023,20 @@ if(camStripCancelButton){
   camStripCancelButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();camStripCancel();},true);
 }
 document.addEventListener('keydown',e=>{
+  const pointToolActive=camStripMode||camStripPoints.length>0;
+  if(pointToolActive&&(e.ctrlKey||e.metaKey)&&!e.altKey){
+    const key=e.key.toLowerCase();
+    if(key==='z'){
+      e.preventDefault();e.stopImmediatePropagation();
+      if(e.shiftKey)camStripRedoPoint();else camStripUndoPoint();
+      return;
+    }
+    if(key==='y'){
+      e.preventDefault();e.stopImmediatePropagation();
+      camStripRedoPoint();
+      return;
+    }
+  }
   if(e.key==='Escape' && (camStripMode || camStripPoints.length || camStripEntityReady)){
     // Escape only exits the current drawing/preview tool. A committed CSG cut
     // is a completed model operation and must only be reverted via Undo.
