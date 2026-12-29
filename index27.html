@@ -10656,7 +10656,7 @@ function camStripMakeOffsetPath(source,offsetMm,lengthPct){
 }
 function camStripRenderCascadeEditor(){
   const host=document.getElementById('cam-strip-cascade-bands');if(!host)return;
-  host.innerHTML=camStripCascadeBands.map((band,i)=>'<div style="padding:8px;border:1px solid var(--border);border-radius:7px"><strong>'+band.label+'</strong><div class="btn-row"><label style="flex:1">Длина, %<input type="number" min="10" max="100" step="1" data-cascade-index="'+i+'" data-cascade-field="lengthPct" value="'+band.lengthPct+'"></label><label style="flex:1">Смещение, мм<input type="number" min="0.5" max="200" step="0.5" data-cascade-index="'+i+'" data-cascade-field="offsetMm" value="'+band.offsetMm+'"></label></div><div class="btn-row"><label style="flex:1">Ширина в начале, мм<input type="number" min="0.1" step="0.1" data-cascade-index="'+i+'" data-cascade-field="widthStartMm" value="'+band.widthStartMm+'"></label><label style="flex:1">Ширина в конце, мм<input type="number" min="0.1" step="0.1" data-cascade-index="'+i+'" data-cascade-field="widthEndMm" value="'+band.widthEndMm+'"></label></div></div>').join('');
+  host.innerHTML=camStripCascadeBands.map((band,i)=>'<div style="padding:8px;border:1px solid var(--border);border-radius:7px"><strong>'+band.label+'</strong><div class="btn-row"><label style="flex:1">Длина, %<input type="number" min="10" max="100" step="1" data-cascade-index="'+i+'" data-cascade-field="lengthPct" value="'+band.lengthPct+'"></label><label style="flex:1">Зазор, мм<input type="number" min="0" max="200" step="0.5" data-cascade-index="'+i+'" data-cascade-field="offsetMm" value="'+band.offsetMm+'"></label></div><div class="btn-row"><label style="flex:1">Ширина в начале, мм<input type="number" min="0.1" step="0.1" data-cascade-index="'+i+'" data-cascade-field="widthStartMm" value="'+band.widthStartMm+'"></label><label style="flex:1">Ширина в конце, мм<input type="number" min="0.1" step="0.1" data-cascade-index="'+i+'" data-cascade-field="widthEndMm" value="'+band.widthEndMm+'"></label></div></div>').join('');
 }
 function camStripGenerateCascade(){
   const top=THREE.MathUtils.clamp(Math.floor(Number(document.getElementById('cam-strip-cascade-top-count')?.value)||0),0,8);
@@ -10668,11 +10668,11 @@ function camStripGenerateCascade(){
   camStripCascadeBands=[];
   for(let i=1;i<=top;i++){
     const bandWidth=Math.max(w0,w1);
-    camStripCascadeBands.push({label:'Сверху · полоса '+i,side:'top',offsetMm:sourceHalfWidth+bandWidth/2+spacing*i,lengthPct:Math.max(30,100-i*8),widthStartMm:w0,widthEndMm:w1});
+    camStripCascadeBands.push({label:'Сверху · полоса '+i,side:'top',offsetMm:spacing*i,lengthPct:Math.max(30,100-i*8),widthStartMm:w0,widthEndMm:w1});
   }
   for(let i=1;i<=bottom;i++){
     const bandWidth=Math.max(w0,w1);
-    camStripCascadeBands.push({label:'Снизу · полоса '+i,side:'bottom',offsetMm:sourceHalfWidth+bandWidth/2+spacing*i,lengthPct:Math.max(30,100-i*8),widthStartMm:w0,widthEndMm:w1});
+    camStripCascadeBands.push({label:'Снизу · полоса '+i,side:'bottom',offsetMm:spacing*i,lengthPct:Math.max(30,100-i*8),widthStartMm:w0,widthEndMm:w1});
   }
   camStripRenderCascadeEditor();
   if(camStripEntityReady)camStripRenderPreview();
