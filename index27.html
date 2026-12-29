@@ -13362,7 +13362,8 @@ document.addEventListener('DOMContentLoaded', function(){
 
   function reliefHeightAt(x,y,depth,design) {
     let h=0;
-    if(design==='angel') h=angelHeight(x,y);\n    else if(design==='rose'){
+    if(design==='angel') h=angelHeight(x,y);
+    else if(design==='rose'){
       h=Math.max(h,roseHeight(x,y,0,34,1.05));
       h=Math.max(h,leafHeight(x,y,0,5,-25,-28,8)*.92);
       h=Math.max(h,leafHeight(x,y,0,-4,25,-31,8)*.92);
