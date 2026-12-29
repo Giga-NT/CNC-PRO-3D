@@ -12213,23 +12213,63 @@ function smoothReliefMaskField(field,width,height,iterations){
  }
  return src;
 }
-function makeImageReliefPreviewTexture(image,edgeSmooth=0){
- const canvas=document.createElement('canvas');canvas.width=512;canvas.height=Math.max(64,Math.round(512*image.naturalHeight/image.naturalWidth));
- const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0,canvas.width,canvas.height);
- const frame=ctx.getImageData(0,0,canvas.width,canvas.height),d=frame.data,corners=[];
- for(const [cx,cy] of [[0,0],[1,0],[0,1],[1,1]]){let r=0,g=0,b=0,n=0;for(let yy=0;yy<8;yy++)for(let xx=0;xx<8;xx++){const x=cx?canvas.width-1-xx:xx,y=cy?canvas.height-1-yy:yy,p=(y*canvas.width+x)*4;if(d[p+3]>200){r+=d[p];g+=d[p+1];b+=d[p+2];n++;}}if(n)corners.push([r/n,g/n,b/n]);}
+function makeImageReliefPreviewTexture(image,edgeSmooth=0,ornamentMode=true,invert=false){
+ const canvas=document.createElement('canvas');
+ const width=512,height=Math.max(64,Math.round(width*image.naturalHeight/image.naturalWidth));
+ canvas.width=width;canvas.height=height;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ ctx.clearRect(0,0,width,height);ctx.drawImage(image,0,0,width,height);
+ const frame=ctx.getImageData(0,0,width,height),d=frame.data,corners=[];
+ for(const [cx,cy] of [[0,0],[1,0],[0,1],[1,1]]){
+  let r=0,g=0,b=0,n=0;
+  for(let yy=0;yy<8;yy++)for(let xx=0;xx<8;xx++){
+   const x=cx?width-1-xx:xx,y=cy?height-1-yy:yy,p=(y*width+x)*4;
+   if(d[p+3]>200){r+=d[p];g+=d[p+1];b+=d[p+2];n++;}
+  }
+  if(n)corners.push([r/n,g/n,b/n]);
+ }
  const bg=[0,1,2].map(k=>corners.length?corners.reduce((v,c)=>v+c[k],0)/corners.length:255);
- const mask=new Float32Array(canvas.width*canvas.height);
- for(let p=0;p<d.length;p+=4){const i=p/4,dr=d[p]-bg[0],dg=d[p+1]-bg[1],db=d[p+2]-bg[2];mask[i]=(d[p+3]<=12||(d[p+3]>=245&&Math.sqrt(dr*dr+dg*dg+db*db)<=38))?0:d[p+3]/255;}
- const smooth=smoothReliefMaskField(mask,canvas.width,canvas.height,edgeSmooth);
- for(let p=0;p<d.length;p+=4)d[p+3]=Math.round(smooth[p/4]*255);
- ctx.putImageData(frame,0,0);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;return texture;
+ const scalar=new Float32Array(width*height),gray=new Float32Array(width*height);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const i=y*width+x,p=i*4,alpha=d[p+3]/255;
+  const dr=d[p]-bg[0],dg=d[p+1]-bg[1],db=d[p+2]-bg[2];
+  const distance=Math.sqrt(dr*dr+dg*dg+db*db);
+  scalar[i]=(x===0||y===0||x===width-1||y===height-1)?0:(d[p+3]<250?alpha:Math.min(1,distance/255));
+  gray[i]=(0.2126*d[p]+0.7152*d[p+1]+0.0722*d[p+2])/255;
+ }
+ // Повторяем порог и сглаживание, применяемые при построении cutter geometry.
+ if(!ornamentMode&&Number(edgeSmooth)>0){
+  const smoothed=smoothReliefMaskField(scalar,width,height,edgeSmooth);
+  scalar.set(smoothed);
+ }
+ const threshold=38/255;
+ let low=0,high=1;
+ if(ornamentMode){
+  const histogram=new Uint32Array(256);let count=0;
+  for(let i=0;i<scalar.length;i++)if(scalar[i]>=threshold){histogram[Math.max(0,Math.min(255,Math.round(gray[i]*255)))]++;count++;}
+  const percentile=t=>{const target=Math.floor(count*t);let sum=0;for(let k=0;k<256;k++){sum+=histogram[k];if(sum>=target)return k/255;}return 1;};
+  low=percentile(.02);high=percentile(.98);
+  if(high-low<.04){low=0;high=1;}
+ }
+ for(let i=0;i<scalar.length;i++){
+  const p=i*4;
+  if(scalar[i]<threshold){d[p+3]=0;continue;}
+  let tone=gray[i];
+  if(ornamentMode)tone=Math.max(0,Math.min(1,(tone-low)/Math.max(.001,high-low)));
+  if(invert)tone=1-tone;
+  // Нейтральная шкала серого показывает те же светлые/глубокие зоны,
+  // которые используются при расчёте высоты cutter.
+  const shade=Math.round(48+tone*190);
+  d[p]=shade;d[p+1]=shade;d[p+2]=shade;d[p+3]=255;
+ }
+ ctx.putImageData(frame,0,0);
+ const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;return texture;
 }
 function updateImageReliefPreview(){
  if(!getActiveStellaMesh()?.geometry)return;
  getActiveStellaMesh().geometry.computeBoundingBox();const box=getActiveStellaMesh().geometry.boundingBox;
  for(const item of reliefItems){const p=item.settings.placement,image=item.image,back=p.side==='back',width=p.width,height=width/(image.naturalWidth/image.naturalHeight);
- const texture=makeImageReliefPreviewTexture(image,item.settings.edgeSmooth);
+ const texture=makeImageReliefPreviewTexture(image,item.settings.edgeSmooth,p.mode==='ornament',item.settings.invert);
  if(!item.previewMesh){item.previewMesh=new THREE.Mesh(new THREE.PlaneGeometry(width,height),new THREE.MeshBasicMaterial({map:texture,transparent:true,opacity:.82,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2}));item.previewMesh.name='Image relief placement preview: '+item.name;item.previewMesh.renderOrder=20;scene.add(item.previewMesh);}
  else{item.previewMesh.geometry.dispose();item.previewMesh.geometry=new THREE.PlaneGeometry(width,height);item.previewMesh.material.map?.dispose();item.previewMesh.material.map=texture;item.previewMesh.material.needsUpdate=true;}
  item.previewMesh.userData.previewTexture=texture;
