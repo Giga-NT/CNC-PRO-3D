@@ -12025,7 +12025,7 @@ function camZoneBuildToolpath(){
   if(!mesh || !camZoneState.faces.size){status.textContent='Сначала выбери одну или несколько зон поверхности.';return;}
   // Read only selected triangles directly from the position/index buffers.
   // Avoid constructing metadata and edge-key strings for the entire mesh.
-  const geometry=mesh.geometry,pos=geometry.attributes.position,idx=geometry.index;
+  const sourceGeometry=mesh.geometry,pos=sourceGeometry.attributes.position,idx=sourceGeometry.index;
   if(!pos){status.textContent='У модели отсутствуют координаты вершин.';return;}
   const indexCount=idx?idx.count:pos.count;
   const triangleCount=Math.floor(indexCount/3);
