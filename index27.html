@@ -10391,6 +10391,7 @@ function camStripApplyChaikin(points,iterations=2){
 }
 const camStripUndoTokens=[];
 function camStripCancel(){
+  camStripPointUndoStack.length=0;camStripPointRedoStack.length=0;
   const status=document.getElementById('cam-strip-status');
   const wasDrawing=camStripMode||camStripPoints.length>0;
   camStripMode=false;camStripPoints=[];camStripRows=[[],[],[]];
