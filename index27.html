@@ -3177,10 +3177,9 @@ function createStellaShape() {
             const stem=w*0.18, arm=w*0.62, y1=h*0.66, y2=h*0.55, y3=h*0.43;
             shape.moveTo(-stem/2,0);shape.lineTo(stem/2,0);shape.lineTo(stem/2,y3);
             shape.lineTo(arm/2,y2);shape.lineTo(arm/2,y1);shape.lineTo(stem/2,y1);
-            shape.lineTo(stem/2,h*0.82);shape.lineTo(-stem/2,h*0.82);
-            shape.lineTo(-stem/2,y1);shape.lineTo(-arm/2,y1);shape.lineTo(-arm/2,y2);
-            shape.lineTo(-stem/2,y3);shape.closePath();shape.moveTo(-stem/2,0);
-            shape.lineTo(-stem/2,h);shape.lineTo(stem/2,h);shape.lineTo(stem/2,0);
+            shape.lineTo(stem/2,h);shape.lineTo(-stem/2,h);shape.lineTo(-stem/2,y1);
+            shape.lineTo(-arm/2,y1);shape.lineTo(-arm/2,y2);shape.lineTo(-stem/2,y3);
+            shape.closePath();
             break;
         }
         case 'catholic-cross': {
