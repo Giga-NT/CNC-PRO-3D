@@ -9539,7 +9539,7 @@ function camEndSetFacePickMode(enabled){
     document.getElementById('cam-end-face-status').textContent='Режим выбора поверхности включён: щёлкни по середине плоской грани модели. Esc — отмена.';
   }
 }
-function camEndIsArchModel(){const mesh=getActiveStellaMesh(),shape=mesh?.userData?.stellaParams?.topShape||params?.topShape;return shape==='arch'||shape==='gothic';}
+function camEndIsArchModel(){const mesh=getActiveStellaMesh(),shape=mesh?.userData?.stellaParams?.topShape||params?.topShape;return shape==='arch'||shape==='gothic'||shape==='dome'||shape==='tombstone';}
 function camEndBuildArchFrame(mesh){
  const a=mesh?.userData?.cadAnalytic,shape=mesh?.userData?.stellaParams?.topShape||params?.topShape;
  if(a?.schema!=='cnc-analytic-edge-v1'||!Array.isArray(a.segments))throw new Error('Для обработки верхней криволинейной поверхности нужен аналитический профиль модели. Пересоздай модель.');
