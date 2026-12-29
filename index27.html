@@ -13162,6 +13162,215 @@ document.addEventListener('DOMContentLoaded', function(){
   });
 })();
 </script>
+
+<style id="relief-volume-sandbox-style">
+#relief-volume-sandbox-launch{position:fixed;right:18px;bottom:18px;z-index:10020;background:#263b50;color:#fff;border:1px solid #6b879f;border-radius:9px;padding:11px 15px;font-weight:700;box-shadow:0 5px 22px #0005}
+#relief-volume-sandbox{position:fixed;inset:5vh 4vw;z-index:10021;background:#111923;color:#edf2f7;border:1px solid #536578;border-radius:12px;box-shadow:0 18px 70px #000a;display:none;grid-template-rows:auto 1fr auto;overflow:hidden}
+#relief-volume-sandbox.open{display:grid}
+#relief-volume-sandbox .rvs-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 15px;background:#1c2937;border-bottom:1px solid #405164}
+#relief-volume-sandbox .rvs-head strong{font-size:15px}
+#relief-volume-sandbox .rvs-head button,#relief-volume-sandbox .rvs-controls button{background:#34485d;color:#fff;border:1px solid #61788f;border-radius:7px;padding:7px 11px}
+#relief-volume-sandbox .rvs-stage{position:relative;min-height:240px}
+#relief-volume-sandbox canvas{display:block;width:100%;height:100%}
+#relief-volume-sandbox .rvs-note{position:absolute;left:12px;top:10px;max-width:330px;padding:8px 10px;background:#101923d9;border:1px solid #536578;border-radius:7px;font-size:12px;pointer-events:none}
+#relief-volume-sandbox .rvs-controls{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:10px 14px;background:#1c2937;border-top:1px solid #405164;font-size:13px}
+#relief-volume-sandbox .rvs-controls label{display:flex;align-items:center;gap:8px}
+#relief-volume-sandbox .rvs-controls input{width:150px}
+#relief-volume-sandbox .rvs-value{min-width:38px;font-variant-numeric:tabular-nums}
+@media(max-width:650px){#relief-volume-sandbox{inset:2vh 2vw}#relief-volume-sandbox .rvs-controls{gap:9px}#relief-volume-sandbox .rvs-note{max-width:230px}}
+</style>
+<button id="relief-volume-sandbox-launch" type="button">Тест объёмного рельефа</button>
+<section id="relief-volume-sandbox" aria-label="Изолированный тест объёмного рельефа">
+  <header class="rvs-head">
+    <strong>Эксперимент: объёмный рельеф из карты высот</strong>
+    <button id="rvs-close" type="button">Закрыть ×</button>
+  </header>
+  <div class="rvs-stage" id="rvs-stage">
+    <div class="rvs-note">Тестовая каменная пластина 120 × 160 × 18 мм. Цветочная форма создаётся как реальная деформированная поверхность с замкнутыми боковыми стенками — не плоская картинка.</div>
+  </div>
+  <footer class="rvs-controls">
+    <label>Глубина рельефа <input id="rvs-depth" type="range" min="1" max="7" step="0.25" value="4"><span class="rvs-value" id="rvs-depth-value">4.00 мм</span></label>
+    <button id="rvs-reset" type="button">Сбросить вид</button>
+  </footer>
+</section>
+<script type="module" id="relief-volume-sandbox-script">
+(() => {
+  const panel = document.getElementById('relief-volume-sandbox');
+  const launch = document.getElementById('relief-volume-sandbox-launch');
+  const close = document.getElementById('rvs-close');
+  const stage = document.getElementById('rvs-stage');
+  const depthInput = document.getElementById('rvs-depth');
+  const depthValue = document.getElementById('rvs-depth-value');
+  const reset = document.getElementById('rvs-reset');
+  let THREE_NS, renderer, scene, camera, controls, plaque, resizeObserver, animationId;
+  let initialized = false;
+
+  const smoothBell = (distance, radius, feather) => {
+    const t = Math.max(0, Math.min(1, (radius + feather - distance) / feather));
+    return t * t * (3 - 2 * t);
+  };
+  const capsule = (x, y, ax, ay, bx, by, radius) => {
+    const dx = bx - ax, dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(x - ax - t * dx, y - ay - t * dy);
+  };
+
+  function reliefDepthAt(x, y, depth) {
+    // A small procedural flower-and-stem motif, deliberately kept independent
+    // from the production relief and Boolean pipelines.
+    const radius = Math.hypot(x, y - 20);
+    const angle = Math.atan2(y - 20, x);
+    const petalEdge = 23 + 6 * Math.cos(6 * angle);
+    const petal = smoothBell(Math.abs(radius - petalEdge), 4.8, 5.2);
+    const center = smoothBell(radius, 10.5, 5);
+    const stemDistance = capsule(x, y, 0, 5, 0, -57, 3.1);
+    const stem = smoothBell(stemDistance, 1.8, 3.2);
+    const leftLeaf = smoothBell(capsule(x, y, 0, -25, -18, -38, 4.2), 2.4, 4.5);
+    const rightLeaf = smoothBell(capsule(x, y, 0, -39, 18, -51, 4.2), 2.4, 4.5);
+    const leafVein = Math.max(
+      smoothBell(capsule(x, y, -2, -27, -17, -38, 0.8), 0.6, 1.1),
+      smoothBell(capsule(x, y, 2, -41, 17, -51, 0.8), 0.6, 1.1)
+    );
+    const motif = Math.max(petal * 0.82, center, stem * 0.72, leftLeaf * 0.78, rightLeaf * 0.78, leafVein * 0.5);
+    return depth * Math.min(1, motif);
+  }
+
+  function buildPlaque(depthMm) {
+    const width = 120, height = 160, thickness = 18;
+    const nx = 180, ny = 240;
+    const positions = [], indices = [];
+    const topZ = thickness / 2, bottomZ = -thickness / 2;
+    const topIndex = (i, j) => j * (nx + 1) + i;
+    for (let j = 0; j <= ny; j++) {
+      const y = -height / 2 + height * j / ny;
+      for (let i = 0; i <= nx; i++) {
+        const x = -width / 2 + width * i / nx;
+        positions.push(x, y, topZ - reliefDepthAt(x, y, depthMm));
+      }
+    }
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const a = topIndex(i, j), b = topIndex(i + 1, j), c = topIndex(i, j + 1), d = topIndex(i + 1, j + 1);
+      indices.push(a, b, d, a, d, c);
+    }
+    const topCount = positions.length / 3;
+    // Flat underside.
+    const bottomStart = positions.length / 3;
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+      positions.push(-width / 2 + width * i / nx, -height / 2 + height * j / ny, bottomZ);
+    }
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const a = bottomStart + topIndex(i, j), b = bottomStart + topIndex(i + 1, j), c = bottomStart + topIndex(i, j + 1), d = bottomStart + topIndex(i + 1, j + 1);
+      indices.push(a, d, b, a, c, d);
+    }
+    // Four closed perimeter walls connect the displaced face to the underside.
+    const addWall = (topA, topB, bottomA, bottomB) => indices.push(topA, bottomA, bottomB, topA, bottomB, topB);
+    for (let i = 0; i < nx; i++) {
+      addWall(topIndex(i, 0), topIndex(i + 1, 0), bottomStart + topIndex(i, 0), bottomStart + topIndex(i + 1, 0));
+      addWall(topIndex(i + 1, ny), topIndex(i, ny), bottomStart + topIndex(i + 1, ny), bottomStart + topIndex(i, ny));
+    }
+    for (let j = 0; j < ny; j++) {
+      addWall(topIndex(0, j + 1), topIndex(0, j), bottomStart + topIndex(0, j + 1), bottomStart + topIndex(0, j));
+      addWall(topIndex(nx, j), topIndex(nx, j + 1), bottomStart + topIndex(nx, j), bottomStart + topIndex(nx, j + 1));
+    }
+    const geometry = new THREE_NS.BufferGeometry();
+    geometry.setAttribute('position', new THREE_NS.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const material = new THREE_NS.MeshStandardMaterial({ color: 0x343b43, roughness: 0.31, metalness: 0.08 });
+    const mesh = new THREE_NS.Mesh(geometry, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  function replacePlaque() {
+    if (plaque) {
+      scene.remove(plaque);
+      plaque.geometry.dispose();
+      plaque.material.dispose();
+    }
+    plaque = buildPlaque(Number(depthInput.value));
+    scene.add(plaque);
+    depthValue.textContent = Number(depthInput.value).toFixed(2) + ' мм';
+  }
+
+  async function initialize() {
+    if (initialized) return;
+    const THREE = await import('three');
+    const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+    THREE_NS = THREE;
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x151e28);
+    camera = new THREE.PerspectiveCamera(38, 1, 0.1, 1000);
+    camera.position.set(145, 125, 205);
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    stage.appendChild(renderer.domElement);
+    controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 0, 0);
+    controls.minDistance = 90;
+    controls.maxDistance = 500;
+    scene.add(new THREE.HemisphereLight(0xdce8f5, 0x34302b, 2.0));
+    const key = new THREE.DirectionalLight(0xffe6c6, 3.1);
+    key.position.set(-100, 150, 170);
+    key.castShadow = true;
+    scene.add(key);
+    const fill = new THREE.DirectionalLight(0x9ebde2, 1.1);
+    fill.position.set(120, 40, -100);
+    scene.add(fill);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.MeshStandardMaterial({ color: 0x202a34, roughness: 0.85 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -83;
+    floor.receiveShadow = true;
+    scene.add(floor);
+    replacePlaque();
+    resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(stage);
+    resize();
+    const animate = () => {
+      if (!panel.classList.contains('open')) return;
+      animationId = requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    };
+    animate();
+    initialized = true;
+  }
+
+  function resize() {
+    if (!renderer) return;
+    const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+  }
+
+  launch.addEventListener('click', async () => {
+    panel.classList.add('open');
+    launch.style.display = 'none';
+    try { await initialize(); if (!animationId) { const tick = () => { if (!panel.classList.contains('open')) return; animationId = requestAnimationFrame(tick); controls.update(); renderer.render(scene, camera); }; tick(); } }
+    catch (error) { stage.innerHTML = '<p style="padding:20px;color:#ffb4a8">Не удалось запустить тест: ' + String(error.message || error) + '</p>'; }
+  });
+  close.addEventListener('click', () => {
+    panel.classList.remove('open');
+    launch.style.display = '';
+    if (animationId) cancelAnimationFrame(animationId);
+    animationId = 0;
+  });
+  depthInput.addEventListener('input', () => { if (initialized) replacePlaque(); else depthValue.textContent = Number(depthInput.value).toFixed(2) + ' мм'; });
+  reset.addEventListener('click', () => {
+    if (!camera || !controls) return;
+    camera.position.set(145, 125, 205);
+    controls.target.set(0, 0, 0);
+    controls.update();
+  });
+})();
+</script>
+
 </body>
 </html>
 
