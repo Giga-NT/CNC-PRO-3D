@@ -925,7 +925,7 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
             <input id="relief-library-search" type="search" placeholder="Поиск по библиотеке..." style="width:100%;">
         </div>
         <div id="relief-library-grid" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:7px 0;"></div>
-        <div id="relief-library-count" class="import-status">Готовые элементы: 12</div>
+        <div id="relief-library-count" class="import-status">Готовые элементы: 13</div>
         <div id="relief-image-name" class="import-status">Рисунки не добавлены</div>
         <div id="relief-image-list" style="display:grid;gap:5px;margin:6px 0;"></div>
         <div class="btn-row">
@@ -12136,6 +12136,67 @@ const reliefLibraryItems = [
  <path fill="#888" d="M105 105Q63 62 35 105q32 1 54 57 12 4 21-6zm46 0q42-43 70 0-32 1-54 57-12 4-21-6z"/><path fill="#bbb" d="M91 111q-25-27-43-17 25 7 39 43zm74 0q25-27 43-17-25 7-39 43z"/>
  <path fill="none" stroke="#eee" stroke-width="2" d="M45 105q28 9 45 44m121-44q-28 9-45 44M128 100v97m-18-34q18 13 36 0m-48 1q30 24 60 0"/>
  <path fill="#777" d="M128 179q-23 25-42 33 42 4 42-33 0 37 42 33-19-8-42-33z"/><path fill="none" stroke="#aaa" stroke-width="4" d="M89 164q39 30 78 0"/></g>`},
+
+ {id:'dove-cross-arch',name:'Арочная композиция: голуби и крест',category:'memorial',svg:`
+ <defs>
+  <linearGradient id="archStone" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#777"/><stop offset=".34" stop-color="#d0d0d0"/><stop offset=".7" stop-color="#858585"/><stop offset="1" stop-color="#bdbdbd"/></linearGradient>
+  <linearGradient id="raised" x1="0" y1="0" x2=".85" y2="1"><stop stop-color="#e0e0e0"/><stop offset=".42" stop-color="#b8b8b8"/><stop offset="1" stop-color="#707070"/></linearGradient>
+  <linearGradient id="recess" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#686868"/><stop offset=".5" stop-color="#929292"/><stop offset="1" stop-color="#c5c5c5"/></linearGradient>
+  <linearGradient id="feather" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e3e3e3"/><stop offset=".55" stop-color="#b9b9b9"/><stop offset="1" stop-color="#777"/></linearGradient>
+ </defs>
+ <g>
+  <!-- Внутренняя арка и резной внешний профиль -->
+  <path d="M25 238V112C25 53 69 17 128 17s103 36 103 95v126h-15V113c0-50-37-82-88-82s-88 32-88 82v125z" fill="url(#archStone)"/>
+  <path d="M36 231V113c0-51 35-86 92-86s92 35 92 86v118h-7V113c0-46-32-78-85-78s-85 32-85 78v118z" fill="url(#recess)"/>
+  <path d="M18 238h220v8H18z" fill="url(#raised)"/>
+  <path d="M30 225h196v5H30z" fill="url(#raised)"/>
+  <path d="M40 112c0-46 33-75 88-75s88 29 88 75" fill="none" stroke="#d7d7d7" stroke-width="3" opacity=".8"/>
+  <!-- Крест в верхнем медальоне -->
+  <path d="M120 43h16v23h21v15h-21v39h-16V81H99V66h21z" fill="url(#raised)"/>
+  <path d="M124 47h8v23h21v7h-21v39h-8V77h-21v-7h21z" fill="#d2d2d2" opacity=".72"/>
+  <path d="M128 50l3 7 8 2-8 3-3 8-3-8-8-3 8-2z" fill="#777"/>
+  <!-- Левый голубь: корпус, голова, хвост и раскрытое крыло -->
+  <path d="M47 132c13-19 29-29 48-31 13-1 24 5 31 16-9 5-15 12-19 21-14 8-29 11-45 8-7-2-12-6-15-14z" fill="url(#raised)"/>
+  <path d="M54 128c14-23 32-39 52-41 13-1 22 5 28 16-14 0-25 8-34 21-13 12-28 15-46 4z" fill="url(#feather)"/>
+  <path d="M69 117c8-20 23-35 39-39 7 0 12 3 16 8-17 5-28 17-36 35z" fill="#c9c9c9"/>
+  <path d="M81 119c9-16 20-26 34-30-10 10-17 21-22 34zM95 126c8-12 17-20 28-24-8 9-13 18-17 29zM109 132c5-8 12-14 20-17-4 8-8 14-12 20z" fill="url(#recess)"/>
+  <path d="M45 132c-9 1-15 7-20 16 13-2 23-1 33 4l12-10z" fill="url(#raised)"/>
+  <path d="M48 132l-18 12 25-3z" fill="#858585"/>
+  <path d="M118 127c7-8 15-11 24-10 8 1 13 6 14 13-7 6-16 9-27 8-6-2-10-5-11-11z" fill="url(#raised)"/>
+  <path d="M146 125l13-3-8 9z" fill="#777"/>
+  <circle cx="145" cy="122" r="2.2" fill="#686868"/>
+  <path d="M91 143q-4 9-10 15m26-15q-1 10-7 17" fill="none" stroke="#777" stroke-width="3" stroke-linecap="round"/>
+  <!-- Правый голубь, зеркальная композиция -->
+  <path d="M209 132c-13-19-29-29-48-31-13-1-24 5-31 16 9 5 15 12 19 21 14 8 29 11 45 8 7-2 12-6 15-14z" fill="url(#raised)"/>
+  <path d="M202 128c-14-23-32-39-52-41-13-1-22 5-28 16 14 0 25 8 34 21 13 12 28 15 46 4z" fill="url(#feather)"/>
+  <path d="M187 117c-8-20-23-35-39-39-7 0-12 3-16 8 17 5 28 17 36 35z" fill="#c9c9c9"/>
+  <path d="M175 119c-9-16-20-26-34-30 10 10 17 21 22 34zM161 126c-8-12-17-20-28-24 8 9 13 18 17 29zM147 132c-5-8-12-14-20-17 4 8 8 14 12 20z" fill="url(#recess)"/>
+  <path d="M211 132c9 1 15 7 20 16-13-2-23-1-33 4l-12-10z" fill="url(#raised)"/>
+  <path d="M208 132l18 12-25-3z" fill="#858585"/>
+  <path d="M138 127c-7-8-15-11-24-10-8 1-13 6-14 13 7 6 16 9 27 8 6-2 10-5 11-11z" fill="url(#raised)"/>
+  <path d="M110 125l-13-3 8 9z" fill="#777"/>
+  <circle cx="111" cy="122" r="2.2" fill="#686868"/>
+  <path d="M165 143q4 9 10 15m-26-15q1 10 7 17" fill="none" stroke="#777" stroke-width="3" stroke-linecap="round"/>
+  <!-- Нижняя растительная резьба с парными листьями -->
+  <path d="M128 226C99 211 73 189 61 162M128 226c29-15 55-37 67-64" fill="none" stroke="#858585" stroke-width="7" stroke-linecap="round"/>
+  <path d="M128 225C96 205 77 184 65 164M128 225c32-20 51-41 63-61" fill="none" stroke="#d0d0d0" stroke-width="2.5" stroke-linecap="round"/>
+  <g fill="url(#raised)">
+   <path d="M86 194c-20-2-31-14-31-29 18 0 31 9 31 29z"/><path d="M73 178c-16-9-21-24-14-37 16 7 23 19 14 37z"/>
+   <path d="M103 211c-20 4-34-4-39-19 18-5 32 1 39 19z"/><path d="M170 194c20-2 31-14 31-29-18 0-31 9-31 29z"/>
+   <path d="M183 178c16-9 21-24 14-37-16 7-23 19-14 37z"/><path d="M153 211c20 4 34-4 39-19-18-5-32 1-39 19z"/>
+  </g>
+  <g fill="none" stroke="#777" stroke-width="2" opacity=".9">
+   <path d="M60 168q14 7 24 21m-15-43q13 10 12 25m-13 24q17 0 28 13m90-40q-14 7-24 21m15-43q-13 10-12 25m13 24q-17 0-28 13"/>
+  </g>
+  <!-- Центральный цветок в основании -->
+  <g transform="translate(128 213)">
+   <path d="M0-15c-10-12-22-5-16 5-13 3-9 17 3 15-1 13 13 15 13 3 0 12 14 10 13-3 12 2 16-12 3-15 6-10-6-17-16-5z" fill="url(#raised)"/>
+   <circle r="7" fill="url(#recess)"/><circle r="3" fill="#d8d8d8"/>
+  </g>
+  <!-- Резные завитки в основании арки -->
+  <path d="M31 230c10-19 25-23 34-12 7 9-1 19-10 15-6-3-4-10 1-11m169 8c-10-19-25-23-34-12-7 9 1 19 10 15 6-3 4-10-1-11" fill="none" stroke="url(#raised)" stroke-width="7" stroke-linecap="round"/>
+ </g>`},
+
 ];;
 function reliefLibrarySvg(item){
  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256">'+item.svg+'</svg>';
