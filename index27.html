@@ -1296,6 +1296,9 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
         <label>Шрифт гравировки:</label>
         <select id="sel-text-font">
             <option value="droid">Droid Sans — кириллица</option>
+            <option value="droid_bold">Droid Sans Bold — кириллица</option>
+            <option value="droid_serif">Droid Serif — кириллица</option>
+            <option value="droid_serif_bold">Droid Serif Bold — кириллица</option>
             <option value="helvetiker">Helvetiker — латиница</option>
             <option value="optimer">Optimer — латиница</option>
         </select>
@@ -1304,6 +1307,9 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
         <div class="btn-row" style="margin-bottom: 8px;">
             <button id="btn-add-line" class="primary" style="flex: 0 0 auto; padding: 4px 12px;">➕ Добавить строку</button>
             <button id="btn-clear-lines" class="danger" style="flex: 0 0 auto; padding: 4px 12px;">🗑️ Очистить все</button>
+        </div>
+        <div class="btn-row">
+            <button id="btn-text-template" type="button">📝 Вставить шаблон ФИО и дат</button>
         </div>
         <div class="btn-row">
             <label style="flex:1">Глубина (м): <input type="number" id="inp-text-depth" value="0.008" step="0.001" min="0.001" max="0.100"></label>
@@ -1318,6 +1324,7 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
         </div>
         <div class="btn-row" style="margin-top:5px;">
             <button id="btn-text-preview" class="primary">👁️ Предпросмотр в 3D</button>
+            <button id="btn-save-preview-png">📷 Сохранить PNG</button>
         </div>
         <div class="btn-row">
             <button id="btn-engrave-text" class="success" disabled>✂️ ВЫГРАВИРОВАТЬ</button>
@@ -8462,6 +8469,9 @@ function renderTextLines() {
 
 const TEXT_FONT_URLS = {
     droid: 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/fonts/droid/droid_sans_regular.typeface.json',
+    droid_bold: 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/fonts/droid/droid_sans_bold.typeface.json',
+    droid_serif: 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/fonts/droid/droid_serif_regular.typeface.json',
+    droid_serif_bold: 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/fonts/droid/droid_serif_bold.typeface.json',
     helvetiker: 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/fonts/helvetiker_regular.typeface.json',
     optimer: 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/fonts/optimer_regular.typeface.json'
 };
@@ -8496,6 +8506,22 @@ document.getElementById('btn-add-line').addEventListener('click', () => {
     });
     renderTextLines();
     updatePriceDisplay();
+});
+
+document.getElementById('btn-text-template')?.addEventListener('click', () => {
+    const startY = Math.max(0.12, Math.min(1.7, params.height * 0.68));
+    const template = [
+        { text: 'ИВАНОВ', y: startY, size: Math.min(0.11, params.width * 0.19) },
+        { text: 'ИВАН ИВАНОВИЧ', y: startY - 0.12, size: Math.min(0.065, params.width * 0.11) },
+        { text: '1950 — 2025', y: startY - 0.25, size: Math.min(0.065, params.width * 0.11) }
+    ];
+    template.forEach(item => {
+        lineIdCounter++;
+        textLines.push({ id: lineIdCounter, text: item.text, x: 0, y: item.y, size: item.size, side: activeTextSide });
+    });
+    renderTextLines();
+    updatePriceDisplay();
+    setStatus('Добавлен шаблон ФИО и дат. Замените текст на нужные данные.');
 });
 
 document.getElementById('btn-clear-lines').addEventListener('click', () => {
@@ -8577,6 +8603,24 @@ function updateTextPreview() {
 }
 
 document.getElementById('btn-text-preview').addEventListener('click', updateTextPreview);
+
+document.getElementById('btn-save-preview-png')?.addEventListener('click', () => {
+    try {
+        controls.update();
+        renderer.render(scene, camera);
+        renderer.domElement.toBlob(blob => {
+            if (!blob) {
+                setStatus('❌ Не удалось создать PNG-снимок');
+                return;
+            }
+            downloadBlob(blob, 'cnc-pro-3d-preview-' + new Date().toISOString().slice(0, 10) + '.png');
+            setStatus('✅ PNG-снимок 3D-сцены сохранён');
+        }, 'image/png');
+    } catch (error) {
+        log('PNG preview: ' + (error.stack || error.message));
+        setStatus('❌ Ошибка сохранения PNG: ' + error.message);
+    }
+});
 
 document.getElementById('btn-text-cancel').addEventListener('click', () => {
     textLineMeshes.forEach(m => {
