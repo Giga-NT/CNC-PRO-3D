@@ -10664,9 +10664,16 @@ function camStripGenerateCascade(){
   const spacing=Number(document.getElementById('cam-strip-cascade-spacing')?.value||8);
   if(!Number.isFinite(spacing)||spacing<=0)throw new Error('Расстояние между полосами должно быть больше нуля.');
   const w0=Number(document.getElementById('cam-strip-w0')?.value||12),w1=Number(document.getElementById('cam-strip-w1')?.value||12);
+  const sourceHalfWidth=Math.max(w0,w1)/2;
   camStripCascadeBands=[];
-  for(let i=1;i<=top;i++)camStripCascadeBands.push({label:'Сверху · полоса '+i,side:'top',offsetMm:spacing*i,lengthPct:Math.max(30,100-i*8),widthStartMm:w0,widthEndMm:w1});
-  for(let i=1;i<=bottom;i++)camStripCascadeBands.push({label:'Снизу · полоса '+i,side:'bottom',offsetMm:spacing*i,lengthPct:Math.max(30,100-i*8),widthStartMm:w0,widthEndMm:w1});
+  for(let i=1;i<=top;i++){
+    const bandWidth=Math.max(w0,w1);
+    camStripCascadeBands.push({label:'Сверху · полоса '+i,side:'top',offsetMm:sourceHalfWidth+bandWidth/2+spacing*i,lengthPct:Math.max(30,100-i*8),widthStartMm:w0,widthEndMm:w1});
+  }
+  for(let i=1;i<=bottom;i++){
+    const bandWidth=Math.max(w0,w1);
+    camStripCascadeBands.push({label:'Снизу · полоса '+i,side:'bottom',offsetMm:sourceHalfWidth+bandWidth/2+spacing*i,lengthPct:Math.max(30,100-i*8),widthStartMm:w0,widthEndMm:w1});
+  }
   camStripRenderCascadeEditor();
   if(camStripEntityReady)camStripRenderPreview();
   const status=document.getElementById('cam-strip-status');if(status)status.textContent='Каскад настроен: '+camStripCascadeBands.length+' дополнительных полос. Настрой длину и ширину каждой, затем построй превью.';
@@ -10690,10 +10697,16 @@ function camStripBuildAllRows(){
       const sourceSamples=sourceCurve.getPoints(160).map(p=>({x:p.x,y:p.y}));
       const result=camStripBuild(sourceSamples,{preparedPath:true});
       built.push({rowIndex:0,label:'Исходная полоса',...result});
+      const sideEdge={top:Math.max(Number(document.getElementById('cam-strip-w0')?.value||12),Number(document.getElementById('cam-strip-w1')?.value||12))/2,bottom:Math.max(Number(document.getElementById('cam-strip-w0')?.value||12),Number(document.getElementById('cam-strip-w1')?.value||12))/2};
       camStripCascadeBands.forEach((band,index)=>{
-        const signedOffset=(band.side==='top'?1:-1)*Math.abs(Number(band.offsetMm));
+        const side=band.side==='top'?'top':'bottom';
+        const halfWidth=Math.max(Number(band.widthStartMm)||0,Number(band.widthEndMm)||0)/2;
+        const requestedGap=Math.max(0,Number(band.offsetMm)||0);
+        const centerOffset=sideEdge[side]+halfWidth+requestedGap;
+        const signedOffset=(side==='top'?1:-1)*centerOffset;
         const path=camStripMakeOffsetPath(prepared,signedOffset,band.lengthPct);
         const item=camStripBuild(path,{preparedPath:true,widthStartMm:band.widthStartMm,widthEndMm:band.widthEndMm});
+        sideEdge[side]=centerOffset+halfWidth;
         built.push({rowIndex:index+1,label:band.label,...item});
       });
     }else{
