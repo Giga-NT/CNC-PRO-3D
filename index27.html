@@ -940,7 +940,7 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
         <label>Тип рельефа:
             <select id="relief-mode" style="width:100%;margin-top:4px;">
                 <option value="heightmap" selected>Объёмное изображение (акант, скульптура)</option>
-                <option value="ornament">Комбинированный орнамент (выпуклые элементы + углублённые контуры)</option>
+                <option value="ornament">Орнаментальный рельеф (разная глубина внутри камня)</option>
             </select>
         </label>
         <div class="draw-instructions" id="relief-mode-help">Для фотографий и готовых grayscale-карт высот сохраняет перепады яркости.</div>
@@ -12137,7 +12137,7 @@ function removeReliefItem(id){const i=reliefItems.findIndex(x=>x.id===id);if(i<0
 document.getElementById('btn-add-relief-image').addEventListener('click',()=>reliefFileInput.click());
 document.getElementById('btn-relief-select-all').addEventListener('click',()=>{reliefItems.forEach(x=>{if(!x.cut)x.selected=true;});renderReliefItemList();});
 document.getElementById('btn-relief-select-none').addEventListener('click',()=>{reliefItems.forEach(x=>x.selected=false);renderReliefItemList();});
-reliefModeInput.addEventListener('change',()=>{document.getElementById('relief-mode-help').textContent=reliefModeInput.value==='ornament'?'Для плоской графики: контуры становятся более глубокими, внутренние области — выпуклыми; яркость добавляет небольшую вариацию глубины.':'Для фотографий и готовых grayscale-карт высот сохраняет перепады яркости.';});
+reliefModeInput.addEventListener('change',()=>{document.getElementById('relief-mode-help').textContent=reliefModeInput.value==='ornament'?'Для орнамента: контуры вырезаются глубже, внутренние участки остаются ближе к исходной поверхности. Ничего не выступает за исходную толщину камня.':'Для фотографий и готовых grayscale-карт высот сохраняет перепады яркости.';});
 function disposeImageReliefPreview(){for(const item of reliefItems){if(item.previewMesh){scene.remove(item.previewMesh);item.previewMesh.geometry?.dispose();item.previewMesh.material?.map?.dispose();item.previewMesh.material?.dispose();item.previewMesh=null;}}if(imageReliefMesh){scene.remove(imageReliefMesh);imageReliefMesh.geometry?.dispose();imageReliefMesh.material?.dispose();imageReliefMesh=null;}if(imageReliefPreviewTexture){imageReliefPreviewTexture.dispose();imageReliefPreviewTexture=null;}}
 function smoothReliefMaskField(field,width,height,iterations){
  const passes=Math.max(0,Math.min(4,Math.round(Number(iterations)||0)));
