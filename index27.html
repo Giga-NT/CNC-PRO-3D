@@ -9543,7 +9543,11 @@ function camEndIsArchModel(){const mesh=getActiveStellaMesh(),shape=mesh?.userDa
 function camEndBuildArchFrame(mesh){
  const a=mesh?.userData?.cadAnalytic,shape=mesh?.userData?.stellaParams?.topShape||params?.topShape;
  if(a?.schema!=='cnc-analytic-edge-v1'||!Array.isArray(a.segments))throw new Error('Для обработки верхней криволинейной поверхности нужен аналитический профиль модели. Пересоздай модель.');
- const candidates=a.segments.filter(seg=>{const c=seg.curve;if(!c||typeof c.getPoint!=='function'||typeof c.getTangent!=='function')return false;const ys=[0,.25,.5,.75,1].map(t=>seg.pointAt(t).y),hi=Math.max(...ys),lo=Math.min(...ys);return hi-lo>1e-4&&ys[2]>=hi-Math.max(1e-4,(hi-lo)*.15);});
+ const profileSamples=a.segments.map(segment=>{const curve=segment?.curve;if(!curve||typeof curve.getPoint!=='function'||typeof curve.getTangent!=='function')return null;const ys=Array.from({length:21},(_,i)=>segment.pointAt(i/20).y);return {segment,min:Math.min(...ys),max:Math.max(...ys)};}).filter(Boolean);
+ const profileTop=profileSamples.length?Math.max(...profileSamples.map(item=>item.max)):-Infinity;
+ const profileHeight=Math.max(0.001,(mesh.geometry?.boundingBox?.max?.y||profileTop)-(mesh.geometry?.boundingBox?.min?.y||0));
+ const topTolerance=Math.max(0.00015,profileHeight*0.015);
+ const candidates=profileSamples.filter(item=>item.max-item.min>1e-4&&item.max>=profileTop-topTolerance).map(item=>item.segment);
  const expected=shape==='gothic'?2:1;
  if(candidates.length!==expected)throw new Error('Не удалось однозначно определить верхнюю криволинейную поверхность в CAD-профиле (найдено сегментов: '+candidates.length+').');
  const ordered=candidates.map(segment=>({segment,reverse:segment.pointAt(0).x>segment.pointAt(1).x})).sort((x,y)=>Math.min(x.segment.pointAt(0).x,x.segment.pointAt(1).x)-Math.min(y.segment.pointAt(0).x,y.segment.pointAt(1).x));
@@ -9666,7 +9670,20 @@ function camEndPickSurfaceAtEvent(event){
     log('[CAM END PICK] Луч не пересёк геометрию активной стелы.');
     return;
   }
-  const normal=hit.face.normal.clone().normalize(),axis=['x','y','z'].sort((a,b)=>Math.abs(normal[b])-Math.abs(normal[a]))[0];
+  const normal=hit.face.normal.clone().normalize();
+  // Gothic/arched crowns are curved side surfaces, not one planar mesh face.
+  // Route clicks on the crown band to the retained analytic top profile instead
+  // of trying to reconstruct a single plane from tessellated triangles.
+  if(camEndIsArchModel()){
+    mesh.geometry.computeBoundingBox();
+    const bounds=mesh.geometry.boundingBox,localHit=mesh.worldToLocal(hit.point.clone());
+    const height=Math.max(1e-6,bounds.max.y-bounds.min.y);
+    if(localHit.y>=bounds.max.y-height*0.30){
+      log('[CAM END PICK] Верхняя криволинейная зона; направляю выбор на аналитический профиль; y='+localHit.y.toFixed(5)+'.');
+      camEndSelectFace('y+');return;
+    }
+  }
+  const axis=['x','y','z'].sort((a,b)=>Math.abs(normal[b])-Math.abs(normal[a]))[0];
   if(Math.abs(normal[axis])<0.999){try{camEndFaceFrame=camEndBuildArbitraryFaceFrame(hit,mesh);}catch(error){document.getElementById('cam-end-face-status').textContent=error.message;log('[CAM END PICK] Наклонная грань не выбрана: '+error.message);return;}
    log('[CAM END PICK] Выбрана наклонная грань; normal='+JSON.stringify(normal.toArray())+'; contourPoints='+camEndFaceFrame.contour.length+'.');camEndSelectFace('t+');return;}
   const id=axis+(normal[axis]>=0?'+':'-');log('[CAM END PICK] Щелчок по грани; face='+id+'; normal='+JSON.stringify(normal.toArray())+'.');camEndSelectFace(id);
