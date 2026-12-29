@@ -980,6 +980,25 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
         <div id="relief-status" class="import-status">Добавь один или несколько рисунков.</div>
     </div>
 
+    <div class="control-group" id="cascade-relief-panel">
+        <h3>🪜 Каскадный рельеф — свободная форма</h3>
+        <div class="draw-instructions">Рисуй произвольные замкнутые контуры на плоскости лицевой поверхности. Каждый завершённый контур становится отдельной ступенью. Тяни точки для изменения формы.</div>
+        <canvas id="cascade-draw-canvas" width="600" height="360" style="width:100%;height:220px;background:var(--canvas-bg);border:1px dashed var(--canvas-border);border-radius:5px;touch-action:none;display:block;"></canvas>
+        <label>Глубина текущей ступени: <span class="val" id="cascade-depth-value">3</span> мм</label>
+        <input type="range" id="cascade-depth" min="1" max="20" step="0.5" value="3">
+        <div class="btn-row">
+            <button type="button" id="cascade-finish" class="primary">✓ Завершить контур</button>
+            <button type="button" id="cascade-undo">↶ Убрать точку</button>
+        </div>
+        <div class="btn-row">
+            <button type="button" id="cascade-remove-level" class="danger">Удалить последнюю ступень</button>
+            <button type="button" id="cascade-clear">Очистить всё</button>
+        </div>
+        <div class="draw-instructions" id="cascade-level-list">Ступени ещё не созданы.</div>
+        <button type="button" id="cascade-apply" class="success" style="width:100%;">✂ Создать каскад на стеле</button>
+        <div id="cascade-status" class="import-status">Выбери стелу и нарисуй первый контур.</div>
+    </div>
+
     <div class="control-group">
         <h3>✏️ Контур выреза (2D)</h3>
 
@@ -12939,6 +12958,145 @@ document.getElementById('btn-cut-selected-reliefs').addEventListener('click', as
     }
 });
 
+
+
+/* ============================================================
+   FREEFORM CASCADE RELIEF — editable polygon steps + CSG
+   ============================================================ */
+(function initCascadeReliefTool(){
+    const canvas = document.getElementById('cascade-draw-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const depthInput = document.getElementById('cascade-depth');
+    const depthValue = document.getElementById('cascade-depth-value');
+    const levelsNode = document.getElementById('cascade-level-list');
+    const statusNode = document.getElementById('cascade-status');
+    const finishButton = document.getElementById('cascade-finish');
+    const undoButton = document.getElementById('cascade-undo');
+    const removeButton = document.getElementById('cascade-remove-level');
+    const clearButton = document.getElementById('cascade-clear');
+    const applyButton = document.getElementById('cascade-apply');
+    let points = [];
+    let levels = [];
+    let dragIndex = -1;
+    let pointerDown = false;
+    const pointRadius = 9;
+    const setMessage = message => { statusNode.textContent = message; };
+    const getPoint = event => {
+        const rect = canvas.getBoundingClientRect();
+        return {
+            x: clamp((event.clientX - rect.left) / rect.width * canvas.width, 0, canvas.width),
+            y: clamp((event.clientY - rect.top) / rect.height * canvas.height, 0, canvas.height)
+        };
+    };
+    const nearestPoint = p => {
+        let found = -1, distance = 14;
+        points.forEach((q, i) => {
+            const d = Math.hypot(q.x-p.x, q.y-p.y);
+            if (d < distance) { distance = d; found = i; }
+        });
+        return found;
+    };
+    function redraw(){
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        ctx.fillStyle = isLightTheme() ? '#f5f5f5' : '#202020';
+        ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.strokeStyle = isLightTheme() ? 'rgba(0,0,0,.12)' : 'rgba(255,255,255,.09)';
+        ctx.lineWidth=1;
+        for(let x=0;x<canvas.width;x+=30){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,canvas.height);ctx.stroke();}
+        for(let y=0;y<canvas.height;y+=30){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);ctx.stroke();}
+        levels.forEach((level,i)=>{
+            const hue = 190 + (i*37)%120;
+            ctx.beginPath();
+            level.points.forEach((p,j)=>j?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+            ctx.closePath();
+            ctx.fillStyle = 'hsla('+hue+',75%,55%,.15)';
+            ctx.strokeStyle = 'hsl('+hue+',85%,60%)';
+            ctx.lineWidth=3;ctx.fill();ctx.stroke();
+            ctx.fillStyle = isLightTheme() ? '#222' : '#fff';
+            ctx.font='bold 15px sans-serif';
+            const center=level.points.reduce((a,p)=>({x:a.x+p.x/level.points.length,y:a.y+p.y/level.points.length}),{x:0,y:0});
+            ctx.fillText((i+1)+' · '+level.depth+' мм',center.x,center.y);
+        });
+        if(points.length){
+            ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+            if(points.length>=3)ctx.closePath();
+            ctx.strokeStyle='#ffb74d';ctx.lineWidth=3;ctx.setLineDash([7,4]);ctx.stroke();ctx.setLineDash([]);
+            points.forEach((p,i)=>{
+                ctx.beginPath();ctx.arc(p.x,p.y,pointRadius,0,Math.PI*2);
+                ctx.fillStyle=i===dragIndex?'#fff':'#ff9800';ctx.fill();
+                ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.stroke();
+            });
+        }
+        levelsNode.textContent = levels.length
+            ? levels.map((level,i)=>'Ступень '+(i+1)+': '+level.points.length+' точек, глубина '+level.depth+' мм').join(' · ')
+            : 'Ступени ещё не созданы.';
+    }
+    function finishLevel(){
+        if(points.length<3){setMessage('Для ступени нужно минимум 3 точки.');return;}
+        if(Math.abs(polygonArea(points))<100){setMessage('Контур слишком маленький.');return;}
+        levels.push({points:points.map(p=>({...p})),depth:Number(depthInput.value)});
+        points=[];dragIndex=-1;redraw();setMessage('Контур сохранён как ступень '+levels.length+'. Можно рисовать следующий.');
+    }
+    canvas.addEventListener('pointerdown',event=>{
+        if(event.button!==undefined&&event.button!==0)return;
+        const p=getPoint(event),near=nearestPoint(p);
+        pointerDown=true;canvas.setPointerCapture(event.pointerId);
+        if(near>=0){dragIndex=near;return;}
+        points.push(p);redraw();
+    });
+    canvas.addEventListener('pointermove',event=>{
+        if(!pointerDown||dragIndex<0)return;
+        points[dragIndex]=getPoint(event);redraw();
+    });
+    const endDrag=()=>{pointerDown=false;dragIndex=-1;};
+    canvas.addEventListener('pointerup',endDrag);
+    canvas.addEventListener('pointercancel',endDrag);
+    canvas.addEventListener('dblclick',event=>{event.preventDefault();finishLevel();});
+    finishButton.addEventListener('click',finishLevel);
+    undoButton.addEventListener('click',()=>{if(points.length){points.pop();redraw();setMessage('Последняя точка удалена.');}});
+    removeButton.addEventListener('click',()=>{if(levels.length){levels.pop();redraw();setMessage('Последняя ступень удалена.');}});
+    clearButton.addEventListener('click',()=>{points=[];levels=[];redraw();setMessage('Каскад очищен.');});
+    depthInput.addEventListener('input',()=>{depthValue.textContent=depthInput.value;});
+    applyButton.addEventListener('click',async()=>{
+        if(points.length>=3){setMessage('Сначала заверши текущий контур кнопкой «Завершить контур».');return;}
+        if(!levels.length){setMessage('Сначала нарисуй хотя бы одну ступень.');return;}
+        const target=getActiveStellaMesh();
+        if(!target){setMessage('Выбери стелу с одной сеткой.');return;}
+        if(typeof runCSG!=='function'||typeof createCutterBrush!=='function'){setMessage('CSG-модуль недоступен.');return;}
+        applyButton.disabled=true;
+        const cutters=[];
+        try{
+            target.geometry.computeBoundingBox();
+            const box=target.geometry.boundingBox;
+            const width=box.max.x-box.min.x,height=box.max.y-box.min.y;
+            if(!(width>0&&height>0))throw new Error('Не удалось определить габариты лицевой поверхности.');
+            for(let i=0;i<levels.length;i++){
+                const level=levels[i];
+                const shape=new THREE.Shape();
+                level.points.forEach((p,j)=>{
+                    const x=box.min.x+(p.x/canvas.width)*width;
+                    const y=box.max.y-(p.y/canvas.height)*height;
+                    if(j===0)shape.moveTo(x,y);else shape.lineTo(x,y);
+                });
+                shape.closePath();
+                const depth=Math.max(.001,Math.min(level.depth/1000,(box.max.z-box.min.z)-.001));
+                const geometry=new THREE.ExtrudeGeometry(shape,{depth:depth+.002,bevelEnabled:false,curveSegments:2});
+                geometry.computeVertexNormals();
+                const z=box.max.z-depth-.001;
+                cutters.push(createCutterBrush(geometry,new THREE.Vector3(0,0,z),new THREE.Vector3(1,1,1),0));
+            }
+            const success=await runCSG(cutters,'Каскадный рельеф ('+levels.length+' ступеней)',()=>{
+                setMessage('Каскад применён к стеле. Операцию можно отменить общей кнопкой Ctrl+Z.');
+            },SUBTRACTION,null,true);
+            if(!success)throw new Error('Операция CSG не завершилась.');
+        }catch(error){
+            cutters.forEach(c=>{if(c&&c.geometry)c.geometry.dispose();});
+            setMessage('Не удалось создать каскад: '+error.message);
+        }finally{applyButton.disabled=false;}
+    });
+    redraw();
+})();
 
 /* END IMAGE RELIEF MODULE */
 
