@@ -12023,9 +12023,25 @@ function camZoneBuildToolpath(){
   const status=document.getElementById('cam-toolpath-status');
   const mesh=getActiveStellaMesh();
   if(!mesh || !camZoneState.faces.size){status.textContent='Сначала выбери одну или несколько зон поверхности.';return;}
-  const allFaces=camZoneGeometryFaces(mesh);
+  // Read only selected triangles directly from the position/index buffers.
+  // Avoid constructing metadata and edge-key strings for the entire mesh.
+  const geometry=mesh.geometry,pos=geometry.attributes.position,idx=geometry.index;
+  if(!pos){status.textContent='У модели отсутствуют координаты вершин.';return;}
+  const indexCount=idx?idx.count:pos.count;
+  const triangleCount=Math.floor(indexCount/3);
   const faces=[];
-  for(const id of camZoneState.faces){const face=allFaces[id];if(face)faces.push(face);}
+  for(const id of camZoneState.faces){
+    if(!Number.isInteger(id)||id<0||id>=triangleCount)continue;
+    const offset=id*3;
+    const ia=idx?idx.getX(offset):offset;
+    const ib=idx?idx.getX(offset+1):offset+1;
+    const ic=idx?idx.getX(offset+2):offset+2;
+    const a=new THREE.Vector3().fromBufferAttribute(pos,ia);
+    const b=new THREE.Vector3().fromBufferAttribute(pos,ib);
+    const c=new THREE.Vector3().fromBufferAttribute(pos,ic);
+    const faceNormal=new THREE.Vector3().subVectors(b,a).cross(new THREE.Vector3().subVectors(c,a)).normalize();
+    faces.push({id,a,b,c,normal:faceNormal});
+  }
   if(!faces.length){status.textContent='Не удалось прочитать выбранные треугольники.';return;}
 
   const normal=new THREE.Vector3();
