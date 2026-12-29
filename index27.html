@@ -727,6 +727,15 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
  *,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
 }
 </style>
+<style id="cam-strip-mobile-toolbar-style">
+#cam-strip-mobile-toolbar{display:none}
+@media(max-width:600px){
+ #cam-strip-mobile-toolbar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:10000;display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:8px;background:rgba(25,31,40,.96);border:1px solid #667386;border-radius:13px;box-shadow:0 5px 24px rgba(0,0,0,.45)}
+ #cam-strip-mobile-toolbar.active{display:grid}
+ #cam-strip-mobile-toolbar button{min-width:0;min-height:48px;margin:0;padding:7px 5px;border-radius:8px;font-size:13px;font-weight:700;white-space:normal;touch-action:manipulation}
+ #cam-strip-mobile-toolbar [data-action="finish"]{grid-column:span 2}
+}
+</style>
 <style id="iphone14-mobile-overrides">
 /* iPhone 14 / narrow touch screens: remove competing legacy layout rules. */
 @media (max-width: 600px) {
@@ -10276,7 +10285,7 @@ document.getElementById('cam-end-export').addEventListener('click',()=>document.
 /* ============================================================
    CAM DECORATIVE STRIP — multi-point smooth recessed channel
    ============================================================ */
-let camStripMode=false, camStripPoints=[], camStripRows=[[],[],[]], camStripActiveRow=1, camStripBuildMode='single', camStripPreviewMeshes=[], camStripBuiltRows=[], camStripChaikinEnabled=false, camStripTarget=null, camStripPreview=null, camStripPreviewCutter=null, camStripPreviewMirror=null, camStripPreviewMirrorCutter=null, camStripPreviewOutline=null, camStripEntityReady=false, camStripSurfaceGrid=null, camStripPointMarkers=null;
+let camStripMode=false, camStripMobileOrbitMode=false, camStripControlsWasEnabled=null, camStripPoints=[], camStripRows=[[],[],[]], camStripActiveRow=1, camStripBuildMode='single', camStripPreviewMeshes=[], camStripBuiltRows=[], camStripChaikinEnabled=false, camStripTarget=null, camStripPreview=null, camStripPreviewCutter=null, camStripPreviewMirror=null, camStripPreviewMirrorCutter=null, camStripPreviewOutline=null, camStripEntityReady=false, camStripSurfaceGrid=null, camStripPointMarkers=null;
 const camStripPointUndoStack=[],camStripPointRedoStack=[];
 function camStripCommitActiveRow(){camStripRows[camStripActiveRow]=camStripPoints.map(p=>p.clone());}
 function camStripCapturePointState(){return{rows:camStripRows.map(row=>row.map(p=>p.clone())),points:camStripPoints.map(p=>p.clone()),activeRow:camStripActiveRow};}
@@ -10524,6 +10533,54 @@ function camStripAskChaikin(){
     document.body.appendChild(overlay);
   });
 }
+function camStripSetMobilePointMode(active){
+  if(active){
+    if(camStripControlsWasEnabled===null)camStripControlsWasEnabled=controls.enabled;
+    camStripMobileOrbitMode=false;
+    controls.enabled=false;
+  }else{
+    camStripMobileOrbitMode=false;
+    if(camStripControlsWasEnabled!==null)controls.enabled=camStripControlsWasEnabled;
+    camStripControlsWasEnabled=null;
+  }
+  const bar=document.getElementById('cam-strip-mobile-toolbar');
+  if(bar){bar.classList.toggle('active',!!active);bar.querySelector('[data-action="orbit"]').textContent=camStripMobileOrbitMode?'Вернуться к точкам':'Вращать обзор';}
+}
+function camStripToggleMobileOrbit(){
+  if(!camStripMode)return;
+  camStripMobileOrbitMode=!camStripMobileOrbitMode;
+  controls.enabled=camStripMobileOrbitMode;
+  const button=document.querySelector('#cam-strip-mobile-toolbar [data-action="orbit"]');
+  if(button)button.textContent=camStripMobileOrbitMode?'Вернуться к точкам':'Вращать обзор';
+  const st=document.getElementById('cam-strip-status');
+  if(st)st.textContent=camStripMobileOrbitMode?'Режим обзора: вращай и приближай модель. Нажми «Вернуться к точкам», чтобы продолжить.':'Режим точек: камера зафиксирована. Можно ставить и перемещать точки.';
+}
+function camStripExitPointMode(message='Построение точек отменено. Уже вырезанные полосы сохранены.'){
+  camStripMode=false;camStripPoints=[];camStripRows=[[],[],[]];
+  camStripPointUndoStack.length=0;camStripPointRedoStack.length=0;
+  camStripDraggingPoint=-1;camStripClearPreview();camStripEntityReady=false;
+  camStripClearPointMarkers();camStripClearSurfaceGrid();camStripUpdatePointControls();
+  document.getElementById('cam-strip-start')?.classList.remove('active-tool');
+  camStripSetMobilePointMode(false);
+  const status=document.getElementById('cam-strip-status');if(status)status.textContent=message;
+}
+function camStripInitMobileToolbar(){
+  if(document.getElementById('cam-strip-mobile-toolbar'))return;
+  const bar=document.createElement('div');bar.id='cam-strip-mobile-toolbar';
+  bar.innerHTML='<button type="button" data-action="undo">↶ Отменить точку</button><button type="button" data-action="redo">↷ Повторить</button><button type="button" data-action="finish" class="success">Завершить</button><button type="button" data-action="orbit">Вращать обзор</button><button type="button" data-action="cancel" class="danger">Отмена построения</button>';
+  document.body.appendChild(bar);
+  bar.addEventListener('pointerdown',e=>{if(e.target.closest('button')){e.preventDefault();e.stopPropagation();}},true);
+  bar.addEventListener('click',e=>{
+    const action=e.target.closest('button')?.dataset.action;if(!action)return;
+    e.preventDefault();e.stopPropagation();
+    if(action==='undo'){if(!camStripUndoPoint())document.getElementById('cam-strip-status').textContent='Нет предыдущей точки для отмены.';}
+    if(action==='redo'){if(!camStripRedoPoint())document.getElementById('cam-strip-status').textContent='Нет точки для повтора.';}
+    if(action==='finish')camStripFinishPoints();
+    if(action==='orbit')camStripToggleMobileOrbit();
+    if(action==='cancel')camStripExitPointMode();
+  });
+}
+camStripInitMobileToolbar();
 async function camStripFinishPoints(){
   if(camStripPoints.length<3){
     const status=document.getElementById('cam-strip-status');
@@ -10534,6 +10591,7 @@ async function camStripFinishPoints(){
   const useChaikin=await camStripAskChaikin();
   camStripChaikinEnabled=useChaikin;
   camStripMode=false;
+  camStripSetMobilePointMode(false);
   document.getElementById('cam-strip-start')?.classList.remove('active-tool');
   camStripUpdatePointControls();
   camStripRenderSurfaceGrid();
@@ -10928,7 +10986,7 @@ document.getElementById('cam-strip-start')?.addEventListener('click',()=>{
   camStripCommitActiveRow();
   if(camStripRows[1].length===0&&camStripRows[camStripActiveRow].length===0)camStripActiveRow=1;
   camStripPoints=camStripRows[camStripActiveRow].map(p=>p.clone());
-  camStripMode=true;document.getElementById('cam-strip-start')?.classList.add('active-tool');
+  camStripMode=true;camStripSetMobilePointMode(true);document.getElementById('cam-strip-start')?.classList.add('active-tool');
   camStripRenderSurfaceGrid();camStripRenderPointMarkers();camStripUpdatePointControls();
   const st=document.getElementById('cam-strip-status');
   if(st)st.textContent='Построение исходной траектории: расставляй точки по ЦЕНТРАЛЬНОМУ ряду. Левый и правый ряды формируются из центральной проекции.';
@@ -10970,17 +11028,7 @@ document.addEventListener('keydown',e=>{
     // Escape only exits the current drawing/preview tool. A committed CSG cut
     // is a completed model operation and must only be reverted via Undo.
     e.preventDefault();e.stopImmediatePropagation();
-    camStripMode=false;
-    camStripPoints=[];
-    camStripRows=[[],[],[]];
-    camStripClearPreview();
-    camStripEntityReady=false;
-    camStripClearPointMarkers();
-    camStripClearSurfaceGrid();
-    camStripUpdatePointControls();
-    document.getElementById('cam-strip-start')?.classList.remove('active-tool');
-    const status=document.getElementById('cam-strip-status');
-    if(status)status.textContent='Режим построения закрыт. Уже вырезанные полосы сохранены.';
+    camStripExitPointMode();
   }
 },true);
 document.getElementById('cam-strip-reset')?.addEventListener('click',()=>camStripReset());
@@ -11000,6 +11048,7 @@ function camStripGetSurfacePointFromEvent(e){
   return local;
 }
 renderer.domElement.addEventListener('pointerdown',e=>{
+  if(camStripMode&&camStripMobileOrbitMode)return;
   if(e.button!==0)return;
   const rect=renderer.domElement.getBoundingClientRect();
   const mouse=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
@@ -11016,6 +11065,7 @@ renderer.domElement.addEventListener('pointerdown',e=>{
   const markerHit=anyMarkerHit;
   if(markerHit){
     e.preventDefault();e.stopImmediatePropagation();
+    if(camStripMode)camStripPushPointUndo();
     camStripDraggingPoint=markerHit.object.userData.camStripPointIndex;
     renderer.domElement.setPointerCapture?.(e.pointerId);
     const st=document.getElementById('cam-strip-status');
