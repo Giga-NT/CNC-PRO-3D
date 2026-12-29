@@ -10569,7 +10569,7 @@ function camStripBuild(pointsOverride=null,buildOptions={}){
     const lateral=new THREE.Vector3(-tangent.y,tangent.x,0).normalize();
     let width=w0+(w1-w0)*t;
     if(roundEnds&&endRadius>0){
-      const taper=distance<0?Math.sqrt(Math.max(0,1-Math.pow(distance/endRadius+1,2))):distance>length?Math.sqrt(Math.max(0,1-Math.pow((distance-length)/endRadius,2))):1;
+      const taper=distance<0?Math.sqrt(Math.max(0,1-Math.pow(distance/endRadius,2))):distance>length?Math.sqrt(Math.max(0,1-Math.pow((distance-length)/endRadius,2))):1;
       width*=Math.max(0.015,taper);
     }
     const localDepth=depthAt(t);
