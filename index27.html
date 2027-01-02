@@ -2194,6 +2194,42 @@ function removeUndoHistoryEntry(state) {
     const index = operationUndoHistory.findIndex(entry => entry.state === state);
     if (index >= 0) operationUndoHistory.splice(index, 1);
 }
+
+// Undo snapshots duplicate complete BufferGeometry objects. Limit their combined
+// typed-array footprint so long sessions with dense CSG models cannot grow without bound.
+const UNDO_HISTORY_MEMORY_LIMIT = 128 * 1024 * 1024;
+function getUndoGeometryBytes(geometry) {
+    if (!geometry) return 0;
+    let bytes = 0;
+    const countAttribute = attribute => {
+        if (!attribute) return;
+        const data = attribute.data && attribute.data.array ? attribute.data.array : attribute.array;
+        if (data && Number.isFinite(data.byteLength)) bytes += data.byteLength;
+    };
+    for (const attribute of Object.values(geometry.attributes || {})) countAttribute(attribute);
+    for (const attributes of Object.values(geometry.morphAttributes || {})) {
+        if (Array.isArray(attributes)) attributes.forEach(countAttribute);
+    }
+    countAttribute(geometry.index);
+    return bytes;
+}
+function trimUndoHistoryMemory() {
+    let bytes = operationUndoHistory.reduce((total, entry) =>
+        total + getUndoGeometryBytes(entry && entry.state && entry.state.geometry), 0);
+    while (bytes > UNDO_HISTORY_MEMORY_LIMIT && operationUndoHistory.length > 1) {
+        const oldestEntry = operationUndoHistory.shift();
+        const state = oldestEntry && oldestEntry.state;
+        if (!state) continue;
+        const primaryIndex = undoStack.indexOf(state);
+        if (primaryIndex >= 0) undoStack.splice(primaryIndex, 1);
+        const assemblyIndex = assemblyUndoStack.indexOf(state);
+        if (assemblyIndex >= 0) assemblyUndoStack.splice(assemblyIndex, 1);
+        const stateBytes = getUndoGeometryBytes(state.geometry);
+        if (state.geometry) state.geometry.dispose();
+        state.geometry = null;
+        bytes = Math.max(0, bytes - stateBytes);
+    }
+}
 function pushAssemblyUndo(mesh, label = 'Изменение сборки') {
     if (!mesh || !mesh.geometry) return null;
     const state = {
@@ -2207,6 +2243,7 @@ function pushAssemblyUndo(mesh, label = 'Изменение сборки') {
         if (oldest.geometry) oldest.geometry.dispose();
     }
     operationUndoHistory.push({ kind: 'assembly', state, label });
+    trimUndoHistoryMemory();
     syncUndoButtonState();
     return state;
 }
@@ -6701,6 +6738,7 @@ function pushUndo(label = 'Изменение геометрии') {
         if (oldest && oldest.geometry) oldest.geometry.dispose();
     }
     operationUndoHistory.push({ kind: 'primary', state, label });
+    trimUndoHistoryMemory();
     syncUndoButtonState();
     return state;
 }
