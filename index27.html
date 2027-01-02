@@ -1638,7 +1638,7 @@ button:disabled{opacity:.42;box-shadow:none;transform:none}
       <label>Смещение Y, мм</label><input id="cam-strip-offset-y" type="number" step="1" value="0">
       <label>Поворот в плоскости, °</label><input id="cam-strip-rotation" type="number" step="1" value="0">
       <label>Сечение канала</label>
-      <select id="cam-strip-profile"><option value="u">U — округлое</option><option value="v">V — угловое</option><option value="square">Квадратное — прямой шов</option></select>
+      <select id="cam-strip-profile"><option value="u">U — округлое</option><option value="v">V — к центру</option><option value="a">A — от центра в стороны</option><option value="square">Квадратное — прямой шов</option></select>
       <div class="checkbox-row"><label><input type="checkbox" id="cam-strip-mirror"> Зеркально продублировать шов</label></div>
       <div class="checkbox-row" style="margin-top:8px;padding:8px 10px;border:1px solid var(--border);border-radius:7px;background:var(--input-bg)">
         <label for="chk-remove-detached-fragments"><input type="checkbox" id="chk-remove-detached-fragments"> 🧹 Удалять отделившиеся фрагменты после вырезания полосы</label>
@@ -10746,11 +10746,16 @@ function camStripBuild(pointsOverride=null,buildOptions={}){
   const cross=[];
   if(profile==='square'){
     // Open rectangular groove: vertical walls and a flat bottom.
-    // Keep only a small overcut outside the stone for a clean preview; the
-    // old -2 profile combined with the *2 multiplier protruded four depths.
+    // Keep only a small overcut outside the stone for a clean preview.
     cross.push([-0.5,-0.5],[0.5,-0.5],[0.5,0],[0.5,1],[-0.5,1],[-0.5,0]);
+  }else if(profile==='a'){
+    // Reverse-V undercut: a narrow entry at the centre line opens sideways
+    // deeper inside the stone. The surface itself stays flat; no raised ridge.
+    // A small finite slit keeps the swept solid non-degenerate for CSG.
+    const slit=0.035;
+    cross.push([-slit,-0.5],[slit,-0.5],[slit,0],[0.5,1],[-0.5,1],[-slit,0]);
   }else{
-    // Small 0.5-depth overcut above the surface, not a huge floating body.
+    // V/U groove: broad opening at the surface narrows toward its floor.
     cross.push([-0.5,-0.5],[0.5,-0.5],[0.5,0]);
     for(let i=sections.length-2;i>0;i--)cross.push([sections[i][0],sections[i][1]]);
     cross.push([-0.5,0]);
@@ -11265,7 +11270,7 @@ function camStripLoadDefinition(){
       if(!Number.isFinite(value))throw new Error('В сохранённых параметрах отсутствует корректное значение '+id+'.');
       document.getElementById(id).value=String(value);
     }
-    if(!['front','back'].includes(data.side)||!['u','v','square'].includes(data.profile))throw new Error('Неизвестная сторона или тип сечения.');
+    if(!['front','back'].includes(data.side)||!['u','v','a','square'].includes(data.profile))throw new Error('Неизвестная сторона или тип сечения.');
     document.getElementById('cam-strip-side').value=data.side;
     document.getElementById('cam-strip-profile').value=data.profile;
     document.getElementById('cam-strip-mirror').checked=!!data.mirror;
