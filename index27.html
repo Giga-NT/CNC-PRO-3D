@@ -2926,7 +2926,11 @@ function isMeshValid(mesh) {
 const transformControl = new TransformControls(camera, renderer.domElement);
 transformControl.addEventListener('dragging-changed', e => {
     controls.enabled = !e.value;
-    if (!e.value) updateAssemblyTransformFields();
+    if (!e.value) {
+        updateAssemblyTransformFields();
+        // Persist actual model movement when the user finishes dragging the gizmo.
+        scheduleProjectAutosave();
+    }
 });
 transformControl.addEventListener('change', () => {
     if (selectedAssemblyTarget && transformControl.object === selectedAssemblyTarget) {
@@ -7441,6 +7445,8 @@ async function runCSG(cutters, label, onSuccess, operation = null, onProgress = 
 
         clearCutPreview();
         if (onSuccess) onSuccess(success);
+        // Save completed geometry edits, but do not serialize the model for camera-only gestures.
+        scheduleProjectAutosave();
         log('[CSG PERF] runCSG total: ' + (performance.now() - csgTotalStartedAt).toFixed(1) + ' ms');
         showLoading(false);
         return true;
@@ -8630,11 +8636,13 @@ document.addEventListener('input', event => {
 document.addEventListener('change', event => {
     if (event.target.closest('#sidebar, #cnc-topbar')) scheduleProjectAutosave();
 }, true);
+// Sidebar/topbar controls can change project parameters. Ordinary 3D canvas
+// clicks and camera gestures must not trigger a full GLTF export/autosave.
 document.addEventListener('click', event => {
-    if (event.target.closest('#sidebar, #cnc-topbar, #canvas-container')) scheduleProjectAutosave();
+    if (event.target.closest('#sidebar, #cnc-topbar')) scheduleProjectAutosave();
 }, true);
 document.addEventListener('pointerup', event => {
-    if (event.target.closest('#draw-canvas, #profile-canvas, #canvas-container')) scheduleProjectAutosave();
+    if (event.target.closest('#draw-canvas, #profile-canvas')) scheduleProjectAutosave();
 }, true);
 window.addEventListener('beforeunload', () => {
     if (autosavePending) runProjectAutosave();
